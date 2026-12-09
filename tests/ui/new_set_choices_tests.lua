@@ -16,7 +16,8 @@ local function plain(s) return (tostring(s or ""):gsub("|c%x%x%x%x%x%x%x%x", "")
 Main.Open("lists")
 M.Advance(0.2)
 local t = plain(M.Texts(CrownFallMain))
-check(t:find("Officers make one from pasted names, the guild's ranks or a copy.", 1, true), "the empty page names the three ways")
+-- decision 163: with no List Set yet there's nothing to copy, so the line names the other two ways
+check(t:find("An officer makes one from pasted names or the guild's ranks.", 1, true), "the empty page names the ways to make one")
 check(not t:find("or an import", 1, true), "and no import")
 
 -- New List Set: three choices, none of them an import

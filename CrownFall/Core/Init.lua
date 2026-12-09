@@ -392,7 +392,7 @@ function ns.FlushImports()
 		if a and a.done then
 			G.imports[hash] = nil
 			n = n + ns.AddEntries(log, true)
-			ns.Print(string.format(L["Signed off: %s's string joined the Log (%d entries)."], tostring(a.from or "?"), n))
+			ns.Print(string.format(L["Every sign-off is in, so %s's string joined the Log, with %s new to your copy."], tostring(a.from or "?"), ns.Codec.Entries(n)))
 		elseif not a or not E.AskOpen(a, ns.Now()) then
 			if a then G.imports[hash] = nil end
 		end
@@ -492,7 +492,7 @@ function ns.WriteReadable()
 		ns.db.readable = {
 			guild = currentKey,
 			written = C.ISODate(ns.Now(), off) .. " " .. C.Time24(ns.Now(), off) .. " " .. L["realm time"],
-			howTo = L["Each line is one row; columns are separated by tabs. Paste the lines into a spreadsheet."],
+			howTo = L["Each line is one row, with tabs between the columns. Paste the lines into a spreadsheet."],
 			log = lines(C.Readable(G, { what = "log", offset = off })),
 			positions = lines(C.Readable(G, { what = "positions", offset = off, curWeek = cur })),
 			attendance = lines(C.Readable(G, { what = "attendance", offset = off })),
@@ -522,7 +522,7 @@ ns.On("PLAYER_LOGIN", function()
 	local missing = {}
 	for _, f in ipairs(ns.FILES) do if not ns.loaded[f] then missing[#missing + 1] = f end end
 	if #missing > 0 then
-		ns.Print(string.format(L["Some of CrownFall's files didn't load (%s). Please restart the game fully, not just /reload."], table.concat(missing, ", ")))
+		ns.Print(string.format(L["Some of CrownFall's files didn't load: %s. Please restart the game fully, not just /reload."], table.concat(missing, ", ")))
 	end
 	ns.Signal("Login")
 end)

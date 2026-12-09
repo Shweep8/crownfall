@@ -31,9 +31,10 @@ check(C.SettingLine(G, "askArmor", false, true) == "Let raiders Need armor that 
 local function started(ask)
 	return plain(C.Describe(G, { k = "raid-start", id = "x1", set = "none", fixed = { topN = 5, answerTime = 60, legendaryLC = true, askArmor = ask } }))
 end
-check(started(true):find("Fixed for this Raid: top 5, 60s to answer, legendary items LC on, raiders can Need other armor types.", 1, true),
+-- decision 164 (batch 5, E9 A): each part the way Settings says it
+check(started(true):find("Fixed for this Raid: new members and Guests start below the top 5, 60 seconds to answer, legendary items are LC and raiders can Need other armor types.", 1, true),
 	"on: raiders can Need other armor types")
-check(started(false):find("Fixed for this Raid: top 5, 60s to answer, legendary items LC on, raiders can't Need other armor types.", 1, true),
+check(started(false):find("Fixed for this Raid: new members and Guests start below the top 5, 60 seconds to answer, legendary items are LC and raiders can't Need other armor types.", 1, true),
 	"off: raiders can't Need other armor types")
 check(not started(true):find("ask about other armor types", 1, true), "no more ask about other armor types on or off")
 

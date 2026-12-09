@@ -1,5 +1,62 @@
 # CrownFall changelog
 
+## 0.3.0 (9 Dec 2026)
+
+Copies share changes sooner, a call that combat pauses is fair to everyone in it, and CrownFall's words are shorter
+and plainer.
+
+*Heads up:*
+
+- *When combat pauses a call, the countdown now waits until combat ends, and up to 30 seconds more for anyone asked
+  who's still in combat. Then everyone gets at least 10 seconds to answer. The Loot Master needs 0.3.0 for this.
+  Raiders on 0.2.0 still get the call, without the lines that say why it paused.*
+- *Asking the other copies for what yours is missing works once every 30 seconds, from the round arrow at the bottom
+  of the window, /cf sync or Check again on Settings' Guild tab. Your copy still asks by itself whenever it's
+  behind.*
+- *Many of CrownFall's words are new: shorter, and "combat" where they said "fight". What each button does is the
+  same.*
+
+New:
+
+- **How your copy stands.** The footer, left of the version, says Up to date as of a time, Catching up with how many
+  changes are left, Asking the other copies, Behind the officers' copies or No officer's copy heard from yet. Hover it
+  for what it means. The round arrow beside it asks the other copies now, for raiders too.
+- **Combat during a call.** If combat pauses a call with less than 10 seconds left, everyone gets 10 seconds once it
+  ends. The Loot Master's CrownFall also pauses the countdown for anyone asked who's still in combat, up to 30
+  seconds a call, and Need or Pass, Up for bids and the mini panel say who it's waiting for. The call still closes
+  once everyone answers, and Close now still works. A callout under Loot and bids on Settings' Guild tab says so
+  ahead of time.
+
+Changed:
+
+- **Sharing is faster.** A copy says hello as soon as the guild roster is read, and a fresh install asks for
+  everything at once. A copy that's behind hears from an officer's copy within 2 seconds, down from 5 to 10, and asks
+  for what it's missing within a second, down from 4. Anything that waited for combat goes out right after it ends.
+  While its Raid runs, the Loot Master's copy leaves catch-ups to the other copies, so its calls never wait behind
+  one.
+- **One ask at a time.** Each copy answers one ask from each person every 25 seconds, so a copy that asks more often
+  gets no more answers.
+- **Guests** are explained where they show: pugs and anyone else from outside the guild.
+- **Combat, not fight.** Every line you see says combat, the game's own word.
+- **Plainer words.** 125 lines are shorter and plainer: Settings' help lines, raid night, the Lists and List Sets, the
+  Log and its lines, chat lines, tooltips and the mini panel. An Award in the Log reads "Ada Brightwater won Cruel
+  Barb from 3rd on the Weapon List." Plurals read right, like "1 more officer" and "1 second". The /cf help puts a
+  colon after each command.
+- **A newer version** reads "CrownFall 0.3.0 is out. You have 0.2.0."
+- **Every copy box** says Cmd+C on a Mac too.
+- **Mark as a guild member** is the new name of the Player menu's Joined the guild. The Log still says Joined the
+  guild.
+
+Fixed:
+
+- /cf sync in combat said CrownFall would wait, though it did nothing. It now says "Not while in combat. Try again
+  once combat ends."
+- Officer Tasks' line for a List Set to delete for good read "Old Raids was archived Wed 9 Dec". It now says "was
+  archived on Wed 9 Dec".
+- The Export tab said the game checks were for this week, though they're never reset. It now says they're what the
+  game let CrownFall do so far.
+- The mini panel's Close tooltip was wrong. It now says "Closes the mini panel. Click the crown to open it again."
+
 ## 0.2.0 (9 Dec 2026)
 
 CrownFall's first release: Suicide Kings Lists for your guild, calls for bids, Awards and one shared Log, gathered

@@ -159,7 +159,7 @@ function MM.HideCrown()
 	ns.you.crown, ns.you.mini, ns.you.keepCrown = "never", false, false
 	if panel then panel:Hide() end
 	if crown then crown:Hide() end
-	ns.Print(L["The crown is hidden. To bring it back: Settings, Player, Show the crown button. The minimap button and /cf still open the window."])
+	ns.Print(L["The crown is hidden. To bring it back, pick Always or Only in raids under Show the crown button on Settings' Player tab. The minimap button and /cf still open the window."])
 	if ns.Main and ns.Main.IsShown() then ns.Main.Dirty() end
 end
 
@@ -243,7 +243,7 @@ local function makePanel()
 	f.close = UI.Button(f.bar, "", 24, 24, nil, "icon")
 	UI.SetIcon(f.close, UI.ICON.close, 10)
 	f.close:SetPoint("RIGHT", -5, 0)
-	UI.Tip(f.close, L["Close"], L["Closes the mini panel. Right-click the crown to bring it back."])
+	UI.Tip(f.close, L["Close"], L["Closes the mini panel. Click the crown to open it again."])
 	f.close:SetScript("OnClick", function()
 		if ns.you then ns.you.keepCrown = false end
 		MM.ShowPanel(false)
@@ -360,6 +360,9 @@ function MM.Render()
 			for _, pid in ipairs(bidders) do names[#names + 1] = pid == top and UI.Color(E.PlayerName(g, pid), T.gold) or E.PlayerName(g, pid) end
 			b:Text(UI.Color(L["Bidders"] .. ": ", T.dim) .. (#names > 0 and table.concat(names, ", ") or L["none yet"]), { font = "small" })
 			if call.open then b:Dim(string.format(L["%d seconds left."], math.ceil(Sync.Left()))) end
+			-- held for raiders still in a fight (decision 158), or a fight paused it near its end (decision 157)
+			local note = Sync.HoldLine() or Sync.AfterFightLine()
+			if note then b:Text(note, { font = "small", color = T.gem2 }) end
 			if top and up and call.key == up.key then
 				b:Button(string.format(L["Award to %s"], E.First(E.PlayerName(g, top)) or "?"), function() ns.Main.DoAward(g, mine, up, call, top) end,
 					{ style = "primary", h = 26, disabled = call.open or locked, why = call.open and L["Award waits while the call is open. Close now ends it early."] or nil })
@@ -379,6 +382,8 @@ function MM.Render()
 			if call then
 				if call.open and not call.timeUp then
 					b:Text(string.format(L["%d seconds left."], math.ceil(Sync.Left())), { color = T.gold, font = "smallBold" })
+					local note = Sync.HoldLine() or Sync.AfterFightLine()
+					if note then b:Text(note, { font = "small", color = T.gem2 }) end
 					if tag ~= "waitlist" and tag ~= "notasked" and tag ~= "auto" then
 						b:Button(L["Show Need or Pass"], function() D.NeedOrPass(true) end, { style = tag == "waiting" and "primary" or nil, h = 26, disabled = locked })
 					end

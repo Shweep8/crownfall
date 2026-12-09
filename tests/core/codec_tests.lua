@@ -69,10 +69,10 @@ do
 	E.AddLoot(G, ctx, rid, { name = "Wightlord Vexx" }, { { id = 5, name = "Fang of the Drowned King", q = 4, class = 2, sub = 7 } })
 	local up = E.UpNow(G, rid)
 	E.Award(G, ctx, rid, up.key, E.ListByName(G, sid, "Weapon"), E.PlayerOfChar(G, "Pell Harrow"), { E.PlayerOfChar(G, "Pell Harrow") }, { { p = E.PlayerOfChar(G, "Pell Harrow"), a = "N", r = 1234 } })
-	local s = assert(C.Export(G, "Wanderers Rest-Forever", "Thalos Brightward", ctx.now))
+	local s = assert(C.Export(G, "Example Guild-Forever", "Thalos Brightward", ctx.now))
 	check(s:sub(1, 4) == "CF1:", "the string starts CF1:")
 	local data = assert(C.Import(s .. "\n"))
-	check(#data.log == #G.log and data.guild == "Wanderers Rest-Forever", "every entry comes back")
+	check(#data.log == #G.log and data.guild == "Example Guild-Forever", "every entry comes back")
 	local G2 = E.NewGuild(); G2.log = data.log; G2.anchor = 0
 	E.Rebuild(G2, ctx.now)
 	check(core.names(G2, E, E.ListByName(G2, sid, "Weapon")) == core.names(G, E, E.ListByName(G, sid, "Weapon")), "the same Lists from the imported Log")
@@ -93,7 +93,8 @@ do
 	local a = C.ParseAnswer(p2)
 	check(k2 == "A" and a.a == "N" and a.rep == "1234" and not a.auto, "an answer")
 	-- words
-	check(C.Describe(G, G.log[#G.log]):find("Pell Harrow wins Fang of the Drowned King on the Weapon List"), "the Award in words")
+	-- decision 164: past, with where they stood before it
+check(C.Describe(G, G.log[#G.log]):find("Pell Harrow won Fang of the Drowned King from ", 1, true) and C.Describe(G, G.log[#G.log]):find(" on the Weapon List.", 1, true), "the Award in words")
 	check(C.ListText(G, E.ListByName(G, sid, "Weapon")):find("1%. Mirelle Dawnmere") or C.ListText(G, E.ListByName(G, sid, "Weapon")):find("1%. Kaelith"), "the text list for Discord")
 	local summary = C.NightSummary(G, G.log, "Fri 4 Dec")
 	check(summary:find("<t:%d+:t>"), "Discord time tags")

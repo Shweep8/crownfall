@@ -86,7 +86,7 @@ M.Click(CrownFallMenu, "^Test in a dungeon%.%.%.$")
 M.Click(CrownFallMenu, "^Deadmines$")
 Main.Render()
 check(M.Find(CrownFallMain, "^Deadmines %(test%)$", "Button")[1] ~= nil, "the For button says Deadmines (test)")
-check(raidSays("Deadmines (test)", "For testing: starting a Raid in Deadmines picks this List Set."), "and its tooltip says what it does")
+check(raidSays("Deadmines (test)", "This List Set is for testing. Starting a Raid in Deadmines picks it."), "and its tooltip says what it does")
 M.Click(CrownFallMain, "^Deadmines %(test%)$")
 local tick = M.Find(CrownFallMenu, "^Deadmines %(test%)$", "CheckButton")[1]
 local raid1 = M.Find(CrownFallMenu, "^Barrow Deeps$", "CheckButton")[1]
@@ -232,12 +232,12 @@ M.instance = { name = "Hall of Thanes", type = "party", id = 3065 }
 Main.StartRaid(hyLater.id)
 local d0 = CrownFallDialog and CrownFallDialog:IsShown() and M.Texts(CrownFallDialog) or ""
 check(d0:find("You're in Hall of Thanes, and Hyjal later is for Hyjal Summit. Start on Hyjal later anyway?", 1, true)
-	and not d0:find("from then on", 1, true), "in a dungeon, it asks as for any other List Set, and nothing changes")
+	and not d0:find("It becomes", 1, true), "in a dungeon, it asks as for any other List Set, and nothing changes")
 M.Click(CrownFallDialog, "^Not now$")
 M.instance = { name = "Zul'Gurub", type = "raid", id = 309 }
 Main.StartRaid(hyLater.id)
 local d1 = CrownFallDialog and CrownFallDialog:IsShown() and M.Texts(CrownFallDialog) or ""
-check(d1:find("You're in Zul'Gurub, and Hyjal later is for Hyjal Summit. Start on Hyjal later anyway? It's for Zul'Gurub from then on.", 1, true),
+check(d1:find("You're in Zul'Gurub, and Hyjal later is for Hyjal Summit. Start on Hyjal later anyway? It becomes Zul'Gurub's List Set.", 1, true),
 	"in a raid of another name, it asks, and says what yes does")
 M.Click(CrownFallDialog, "^Not now$")
 check(Raid.Mine() == nil and hyLater.inst.id == nil, "Not now: no Raid, and it stays Hyjal Summit's")

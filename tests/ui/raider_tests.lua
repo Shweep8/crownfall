@@ -143,7 +143,7 @@ local logText = M.Texts(CrownFallMain)
 check(logText:find("You raided with Bram Oakhart's group.", 1, true), "Just me says who you raided with")
 check(logText:find("before this night", 1, true), "and your Positions before and after the night")
 local logTips = M.Tips(CrownFallMain)
-check(logTips:find("Times follow your game clock (realm time", 1, true), "the Log says which clock it shows, in its (i) (decisions 43, 72 and 139)")
+check(logTips:find("Times follow your game clock, set to realm time", 1, true), "the Log says which clock it shows, in its (i) (decisions 43, 72 and 139)")
 check(logTips:find("Everything both groups did, one night at a time. Read-only.", 1, true), "a raider reads the Log intro in the (i) (decisions 72 and 139)")
 ns.Main.log.just = false
 

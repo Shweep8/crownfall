@@ -602,7 +602,7 @@ local function flushKill(k)
 	if not k.trash and not k.recorded then
 		for _, other in ipairs(Raid.kills) do
 			if other ~= k and other.t < k.t and not other.recorded and not other.nothing then
-				ns.Print(string.format(L["%s was looted before %s, which died first. If %s can't be looted any more, record Nothing to bid for it."], k.name or "?", other.name or "?", other.name or "?"))
+				ns.Print(string.format(L["%s was looted before %s, which died first. If %s can't be looted anymore, press Nothing to bid beside it in the loot queue."], k.name or "?", other.name or "?", other.name or "?"))
 			end
 		end
 	end

@@ -390,7 +390,7 @@ do
 	check(e and #e.answers >= 3, "the Award keeps the call's answers")
 	check(C.AnswersLine(G, e.answers):find("Need"), "the answers in one line")
 	-- the answers survive a CF1 round trip
-	local s = assert(C.Export(G, "Wanderers Rest-Forever", "Thalos Brightward", ctx.now))
+	local s = assert(C.Export(G, "Example Guild-Forever", "Thalos Brightward", ctx.now))
 	local data = assert(C.Import(s))
 	local back
 	for _, x in ipairs(data.log) do if x.id == e.id then back = x end end

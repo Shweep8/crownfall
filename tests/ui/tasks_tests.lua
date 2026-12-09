@@ -123,7 +123,8 @@ check(words:find("Deleting Deadmines for good: 2 of 3 sign-offs", 1, true), "sig
 -- ---------------------------------------------------------------- a newer CrownFall
 ns.Sync:OnComm("CrownFall", C.Pack("H", "9.9.9", 1, 0, "", ""), "GUILD", "Cora-Vell")
 M.Advance(0.2)
-check(taskTexts():find("Update CrownFall: 9.9.9 is out", 1, true), "a newer CrownFall")
+-- decision 165 (K2)
+check(taskTexts():find("Update to CrownFall 9.9.9", 1, true), "a newer CrownFall")
 
 for _, x in ipairs(M.errors) do print("error: " .. x) end
 check(#M.errors == 0, "no errors caught")

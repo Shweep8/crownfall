@@ -11,7 +11,7 @@ function C.TocFiles()
 	return files
 end
 
--- opts: officer (rank 0 when true, else 2), group (party members), roster
+-- opts: settle (seconds to run the clock after the login events; 30 when not given)
 function C.Start(opts)
 	opts = opts or {}
 	local ns = {}
@@ -27,7 +27,7 @@ function C.Start(opts)
 	M.Fire("PLAYER_LOGIN")
 	M.Fire("PLAYER_ENTERING_WORLD", true, false)
 	M.Fire("GUILD_ROSTER_UPDATE")
-	M.Advance(30)
+	M.Advance(opts.settle or 30)
 	return M, ns
 end
 

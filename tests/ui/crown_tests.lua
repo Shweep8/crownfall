@@ -101,7 +101,8 @@ check(not CrownFallMiniPanel:IsShown() and CrownFallCrown:IsShown(), "with Alway
 CrownFallCrown:Click("RightButton")
 M.Click(CrownFallMenu, "^Hide the crown$")
 check(ns.you.crown == "never" and not CrownFallCrown:IsShown(), "Hide the crown puts it away for good")
-check(M.printed[#M.printed]:find("To bring it back: Settings, Player, Show the crown button.", 1, true), "and says how to bring it back")
+-- decision 165: says what to pick, and on which tab
+check(M.printed[#M.printed]:find("To bring it back, pick Always or Only in raids under Show the crown button on Settings' Player tab.", 1, true), "and says how to bring it back")
 MM.Refresh()
 check(not CrownFallCrown:IsShown(), "it stays away")
 Main.Open("settings", "you")
@@ -114,7 +115,7 @@ local function under(f, root) while f do if f == root then return true end f = f
 local forYou = M.Find(CrownFallMain, "^Player$", "Button")[1]
 check(forYou and under(forYou, CrownFallMain.pin.content), "the sub tabs are in the strip that doesn't scroll")
 check(not under(forYou, CrownFallMain.left.content), "not on the page that scrolls")
-check(M.Texts(CrownFallMain):find("Never hides it, and so does Hide the crown on its right-click.", 1, true), "For you says Never hides the crown")
+check(M.Texts(CrownFallMain):find("Never hides the crown, the same as Hide the crown on its right-click menu.", 1, true), "For you says Never hides the crown")
 M.Click(CrownFallMain, "^Guild$")
 M.Advance(0.2)
 check(M.Texts(CrownFallMain):find("Officers' copies", 1, true) and CrownFallMain.pin.scroll:IsShown(), "another sub tab, the strip still there")
@@ -139,7 +140,7 @@ check(G.settings.flagAt == 5 and CrownFallDialog:IsShown(), "the note box stays 
 M.combat = true
 M.Fire("PLAYER_REGEN_DISABLED")
 check(not CrownFallDialog:IsShown(), "a fight closes the box")
-check(M.printed[#M.printed]:find("A fight started, so CrownFall closed its box. Nothing was changed.", 1, true), "and says so")
+check(M.printed[#M.printed]:find("You entered combat, so CrownFall closed its box. Nothing was changed.", 1, true), "and says so")
 M.combat = false
 M.Fire("PLAYER_REGEN_ENABLED")
 for _, x in ipairs(M.errors) do print("error: " .. x) end

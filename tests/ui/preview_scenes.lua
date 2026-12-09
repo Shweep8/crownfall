@@ -5,6 +5,17 @@ local M = require("cf_mock")
 require("cf_preview").Live()
 local S = {}
 
+-- Pictures for the CurseForge page show a night in Dec 2026 and the version in the TOC. The tests keep the mock's own
+-- clock and version; only the previews move the clock a year on, and the weekly reset with it.
+local YEAR = 365 * 86400
+M.now = M.now + YEAR
+local reset = C_DateAndTime.GetWeeklyResetStartTime
+C_DateAndTime.GetWeeklyResetStartTime = function() return reset() + YEAR end
+local toc = io.open("CrownFall/CrownFall.toc")
+local version = toc and toc:read("*a"):match("## Version:%s*(%S+)")
+if toc then toc:close() end
+if version then C_AddOns.GetAddOnMetadata = function(_, key) return key == "Version" and version or nil end end
+
 -- the game's class and quality colours, so names and items show as they will in the game
 local CLASS = { WARRIOR = "c69b6d", PALADIN = "f48cba", HUNTER = "aad372", ROGUE = "fff468", PRIEST = "ffffff",
 	SHAMAN = "0070dd", MAGE = "3fc7eb", WARLOCK = "8788ee", DRUID = "ff7c0a" }
@@ -28,32 +39,32 @@ function S.Night(opts)
 	local roster = {}
 	for _, m in ipairs(A) do roster[#roster + 1] = m end
 	for _, m in ipairs(B) do roster[#roster + 1] = m end
-	M.guild = "Wanderers Rest"
+	M.guild = "Example Guild"
 	M.me = { "Thalos", "Brightward" }
 	M.myClass = "PALADIN"
 	M.SetRoster(roster)
 	M.SetGroup({ A[2], A[3], A[4], A[5] })
-	M.instance = { name = "The Deadmines", type = "party", id = 36 }
+	M.instance = { name = "Onyxia's Lair", type = "raid", id = 249 }
 	local _, ns = client.Start()
 	local E, Main = ns.Engine, ns.Main
 	local G = ns.Guild()
 	local names = {}
 	for _, m in ipairs(roster) do names[#names + 1] = { name = m[1] .. " " .. m[2], class = m[3] } end
-	local set = ns.Record("CreateSet", "Deadmines", { id = 36, name = "The Deadmines" }, nil, names, "paste")
+	local set = ns.Record("CreateSet", "Onyxia's Lair", { id = 249, name = "Onyxia's Lair" }, nil, names, "paste")
 	Main.sid = set.set.id
 	ns.Raid.Start(set.set.id)
 	M.Advance(1)
 	local r = ns.Raid.Mine()
 	S.ns, S.G, S.raid, S.sid = ns, G, r, set.set.id
 	if opts.loot ~= false then
-		local barb = M.Item(5191, "Cruel Barb", 3, 2, 7, "INVTYPE_WEAPON")
-		local cloak = M.Item(5193, "Cape of the Brotherhood", 3, 4, 1, "INVTYPE_CLOAK")
-		local ring = M.Item(1156, "Lavishly Jeweled Ring", 3, 4, 0, "INVTYPE_FINGER")
-		M.Fire("ENCOUNTER_END", 1144, "Edwin VanCleef", 1, 5, 1, { { creatureID = 639 } })
+		local barb = M.Item(17075, "Vis'kag the Bloodletter", 4, 2, 7, "INVTYPE_WEAPON")
+		local cloak = M.Item(17078, "Sapphiron Drape", 4, 4, 1, "INVTYPE_CLOAK")
+		local ring = M.Item(18813, "Ring of Binding", 4, 4, 0, "INVTYPE_FINGER")
+		M.Fire("ENCOUNTER_END", 1084, "Onyxia", 1, 40, 1, { { creatureID = 10184 } })
 		M.loot = {
-			{ link = barb, name = "Cruel Barb", q = 3, guid = "Creature-0-1-36-1-639-0001" },
-			{ link = cloak, name = "Cape of the Brotherhood", q = 3, guid = "Creature-0-1-36-1-639-0001" },
-			{ link = ring, name = "Lavishly Jeweled Ring", q = 3, guid = "Creature-0-1-36-1-639-0001" },
+			{ link = barb, name = "Vis'kag the Bloodletter", q = 4, guid = "Creature-0-1-249-1-10184-0001" },
+			{ link = cloak, name = "Sapphiron Drape", q = 4, guid = "Creature-0-1-249-1-10184-0001" },
+			{ link = ring, name = "Ring of Binding", q = 4, guid = "Creature-0-1-249-1-10184-0001" },
 		}
 		M.Fire("LOOT_OPENED")
 		M.Advance(3)
@@ -68,9 +79,9 @@ function S.Call(ns)
 	M.Click(CrownFallMain, "^Call for bids$")
 	M.Advance(0.3)
 	local call = ns.Sync.call
-	M.Item(2169, "Buzzer Blade", 2, 2, 7, "INVTYPE_WEAPON")
+	M.Item(12940, "Dal'Rend's Sacred Charge", 3, 2, 7, "INVTYPE_WEAPON")
 	ns.Sync:OnComm("CrownFall", "K|" .. call.id, "PARTY", "Kaelith-Ashveil")
-	ns.Sync:OnComm("CrownFall", "A|" .. call.id .. "|N|2169|", "PARTY", "Kaelith-Ashveil")
+	ns.Sync:OnComm("CrownFall", "A|" .. call.id .. "|N|12940|", "PARTY", "Kaelith-Ashveil")
 	ns.Sync:OnComm("CrownFall", "K|" .. call.id, "PARTY", "Mirelle-Dawnmere")
 	ns.Sync:OnComm("CrownFall", "A|" .. call.id .. "|P||", "PARTY", "Mirelle-Dawnmere")
 	M.Advance(0.2)
@@ -136,9 +147,9 @@ SCENES.award = function()
 end
 SCENES.looking = function()
 	local ns = S.Night({ loot = false })
-	ns.Record("CreateSet", "Wailing Caverns", nil, nil, { { name = "Thalos Brightward", class = "PALADIN" }, { name = "Kaelith Ashveil", class = "ROGUE" } }, "paste")
+	ns.Record("CreateSet", "Barrow Deeps", nil, nil, { { name = "Thalos Brightward", class = "PALADIN" }, { name = "Kaelith Ashveil", class = "ROGUE" } }, "paste")
 	local g = ns.Guild()
-	ns.Main.sid = ns.Engine.SetByName(g, "Wailing Caverns")
+	ns.Main.sid = ns.Engine.SetByName(g, "Barrow Deeps")
 	ns.Main.lid = nil
 	ns.Main.Open("lists")
 	M.Advance(0.2)
@@ -191,12 +202,12 @@ end
 SCENES.items = function()
 	local ns, G = S.Night({ loot = false })
 	local E = ns.Engine
-	M.Item(5191, "Cruel Barb", 3, 2, 7, "INVTYPE_WEAPON")
-	local cloak = M.Item(5193, "Cape of the Brotherhood", 3, 4, 1, "INVTYPE_CLOAK")
+	M.Item(17075, "Vis'kag the Bloodletter", 4, 2, 7, "INVTYPE_WEAPON")
+	local cloak = M.Item(17078, "Sapphiron Drape", 4, 4, 1, "INVTYPE_CLOAK")
 	local pearl = M.Item(5498, "Small Lustrous Pearl", 2, 7, 0, "")
 	local claw = M.Item(5200, "Impaling Harpoon", 3, 2, 6, "INVTYPE_2HWEAPON")
 	ns.Main.SetLootRule({ id = 5498, link = pearl, name = "Small Lustrous Pearl" }, "always")
-	ns.Main.SetLootRule({ id = 5193, link = cloak, name = "Cape of the Brotherhood" }, "never")
+	ns.Main.SetLootRule({ id = 17078, link = cloak, name = "Sapphiron Drape" }, "never")
 	local mirelle = { me = "Mirelle Dawnmere", now = M.now, rank = 1, anchor = G.anchor }
 	E.SetLootRule(G, mirelle, { id = 5200, link = claw, name = "Impaling Harpoon" }, "always")
 	ns.Main.Open("settings", "lc")
@@ -288,7 +299,7 @@ SCENES.altpick = function()
 end
 SCENES.sets = function()
 	local ns = S.Night({ loot = false })
-	ns.Record("CreateSet", "Wailing Caverns", nil, nil, { { name = "Thalos Brightward", class = "PALADIN" }, { name = "Kaelith Ashveil", class = "ROGUE" } }, "paste")
+	ns.Record("CreateSet", "Barrow Deeps", nil, nil, { { name = "Thalos Brightward", class = "PALADIN" }, { name = "Kaelith Ashveil", class = "ROGUE" } }, "paste")
 	ns.Main.Open("sets")
 	M.Advance(0.2)
 	return CrownFallMain
@@ -332,7 +343,7 @@ SCENES.raidpage = function()
 	return CrownFallMain
 end
 SCENES.empty = function()
-	M.guild = "Wanderers Rest"
+	M.guild = "Example Guild"
 	M.SetRoster(A)
 	local _, ns = client.Start()
 	ns.Main.Open("lists")
@@ -390,13 +401,13 @@ end
 
 -- A raider's view: the Loot Master's entries arrive over the guild channel, then a call for an item
 local function raider()
-	M.guild = "Wanderers Rest"
+	M.guild = "Example Guild"
 	M.me, M.myClass, M.rank = { "Varra", "Quillfeather" }, "MAGE", 2
 	local roster = {}
 	for _, m in ipairs(A) do roster[#roster + 1] = m end
 	M.SetRoster(roster)
 	M.SetGroup({ A[1], A[2], A[3], A[5] })
-	M.instance = { name = "The Deadmines", type = "party", id = 36 }
+	M.instance = { name = "Onyxia's Lair", type = "raid", id = 249 }
 	local _, ns = client.Start()
 	local E, C = ns.Engine, ns.Codec
 	local G = ns.Guild()
@@ -406,13 +417,13 @@ local function raider()
 	local function lm() return { me = "Thalos Brightward", now = M.now, rank = 0, anchor = G.anchor } end
 	local names = {}
 	for _, m in ipairs(A) do names[#names + 1] = { name = m[1] .. " " .. m[2], class = m[3] } end
-	local set = E.CreateSet(BG, lm(), "Deadmines", { id = 36, name = "The Deadmines" }, nil, names, "paste")
-	local start = E.StartRaid(BG, lm(), set.set.id, { id = 36, name = "The Deadmines" })
+	local set = E.CreateSet(BG, lm(), "Onyxia's Lair", { id = 249, name = "Onyxia's Lair" }, nil, names, "paste")
+	local start = E.StartRaid(BG, lm(), set.set.id, { id = 249, name = "Onyxia's Lair" })
 	local st = {}
 	for pid in pairs(BG.listSets[set.set.id].members) do st[pid] = "P" end
 	E.SetStatus(BG, lm(), start.raid, st)
-	M.Item(5191, "Cruel Barb", 3, 2, 7, "INVTYPE_WEAPON")
-	E.AddLoot(BG, lm(), start.raid, { name = "Edwin VanCleef" }, { { id = 5191, name = "Cruel Barb", q = 3, class = 2, sub = 7, loc = "INVTYPE_WEAPON" } })
+	M.Item(17075, "Vis'kag the Bloodletter", 4, 2, 7, "INVTYPE_WEAPON")
+	E.AddLoot(BG, lm(), start.raid, { name = "Onyxia" }, { { id = 17075, name = "Vis'kag the Bloodletter", q = 4, class = 2, sub = 7, loc = "INVTYPE_WEAPON" } })
 	M.sent = {}
 	ns.Sync:SendCommMessage("CrownFall", "E|-|" .. C.PackEntries(BG.log), "GUILD")
 	M.Advance(10)
@@ -420,7 +431,7 @@ local function raider()
 	M.sent = {}
 	for _, x in ipairs(pieces) do M.Fire("CHAT_MSG_ADDON", x.prefix, x.text, "GUILD", "Thalos-Brightward") end
 	M.Advance(1)
-	ns.Sync:OnComm("CrownFall", C.Call("c1", start.raid, 5191, "Weapon", 60) .. "|", "PARTY", "Thalos-Brightward")
+	ns.Sync:OnComm("CrownFall", C.Call("c1", start.raid, 17075, "Weapon", 60) .. "|", "PARTY", "Thalos-Brightward")
 	M.Advance(0.3)
 	return ns
 end
@@ -443,14 +454,78 @@ SCENES.raidermini = function()
 	return CrownFallMiniPanel
 end
 
+-- A fight paused the call near its end (decision 157): the Loot Master's call box, and a raider's windows
+local function fightNearEnd(ns)
+	local call = ns.Sync.call
+	call.deadline = GetTime() + 4
+	M.combat = true
+	M.Fire("PLAYER_REGEN_DISABLED")
+	M.Advance(0.5)
+	M.combat = false
+	M.Fire("PLAYER_REGEN_ENABLED")
+	M.Advance(0.3)
+end
+SCENES.afterfight = function()
+	local ns = S.Night()
+	S.Call(ns)
+	fightNearEnd(ns)
+	if CrownFallNeedOrPass then CrownFallNeedOrPass:Hide() end
+	tall(ns)
+	return CrownFallMain
+end
+SCENES.afterfightnp = function()
+	local ns = raider()
+	ns.Sync:OnComm("CrownFall", "U|c1|10|1", "PARTY", "Thalos-Brightward")
+	M.Advance(0.3)
+	return CrownFallNeedOrPass
+end
+SCENES.afterfightmini = function()
+	local ns = raider()
+	ns.Sync:OnComm("CrownFall", "U|c1|10|1", "PARTY", "Thalos-Brightward")
+	M.Advance(0.3)
+	CrownFallNeedOrPass.close:Click()
+	ns.Main.Minimize()
+	M.Advance(0.3)
+	return CrownFallMiniPanel
+end
+-- Held for raiders still in a fight (decision 158): the Loot Master's call box, and a raider's Need or Pass
+SCENES.holdcall = function()
+	local ns = S.Night()
+	local call = S.Call(ns)
+	-- Varra has CrownFall and hasn't answered; she's still fighting
+	for unit, m in pairs(M.group) do
+		if m.first == "Varra" then
+			ns.Sync:OnComm("CrownFall", "K|" .. call.id, "PARTY", "Varra-Quillfeather")
+			m.combat = true
+		end
+	end
+	M.Advance(0.5)
+	if CrownFallNeedOrPass then CrownFallNeedOrPass:Hide() end
+	tall(ns)
+	return CrownFallMain
+end
+SCENES.holdnp = function()
+	local ns = raider()
+	ns.Sync:OnComm("CrownFall", "W|c1|2|Kaelith Ashveil,Mirelle Dawnmere", "PARTY", "Thalos-Brightward")
+	M.Advance(0.3)
+	return CrownFallNeedOrPass
+end
+SCENES.settingsfight = function()
+	local ns = S.Night()
+	ns.Main.Open("settings", "guild")
+	M.Advance(0.2)
+	tall(ns, 980, 1400)
+	return CrownFallMain
+end
+
 -- Long words (self-audit C12 to C14): a long item name over the red armor line, a long name with tags in the List, and
 -- a 12-hour clock in Latest winners
 SCENES.longnp = function()
 	M.myClass = "PALADIN"
 	local ns = S.Night({ loot = false })
 	local robe = M.Item(7001, "Robes of the Drowned King's Forgotten Archmage", 4, 4, 1, "INVTYPE_CHEST")
-	M.Fire("ENCOUNTER_END", 1144, "Edwin VanCleef", 1, 5, 1, { { creatureID = 639 } })
-	M.loot = { { link = robe, name = "Robes of the Drowned King's Forgotten Archmage", q = 4, guid = "Creature-0-1-36-1-639-0001" } }
+	M.Fire("ENCOUNTER_END", 1084, "Onyxia", 1, 40, 1, { { creatureID = 10184 } })
+	M.loot = { { link = robe, name = "Robes of the Drowned King's Forgotten Archmage", q = 4, guid = "Creature-0-1-249-1-10184-0001" } }
 	M.Fire("LOOT_OPENED")
 	M.Advance(3)
 	S.Call(ns)

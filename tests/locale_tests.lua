@@ -27,6 +27,11 @@ table.sort(missing); table.sort(stale)
 check(#missing == 0, "every word the code uses is in enUS.lua (missing: " .. table.concat(missing, " | ") .. "); run python3 tools/make_locale.py")
 check(#stale == 0, "enUS.lua holds no unused words (" .. table.concat(stale, " | ") .. "); run python3 tools/make_locale.py")
 check(L["something never written"] == "something never written", "a missing key shows as itself")
+-- decision 160 (Shweep: "'in combat' is the correct terminology not still fighting"): no word players see says fight
+local fights = {}
+for k in pairs(used) do if k:lower():find("fight") then fights[#fights + 1] = k end end
+table.sort(fights)
+check(#fights == 0, "players read \"in combat\", never \"fight\" (" .. table.concat(fights, " | ") .. ")")
 for _, path in ipairs({ "CrownFall/CHANGELOG.md", "CrownFall/CrownFall.toc", "CrownFall/Libs/README.txt" }) do
 	local f = io.open(path, "rb")
 	check(f ~= nil, path .. " exists")

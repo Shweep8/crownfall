@@ -25,7 +25,7 @@ end
 Main.Open("settings", "guild")
 M.Advance(0.2)
 local words = M.Texts(CrownFallMain)
-check(words:find("Sign-offs needed", 1, true) and words:find("Only the guild master can change this.", 1, true), "Settings, Guild has Sign-offs needed")
+check(words:find("Sign-offs needed", 1, true) and words:find("once this is set, only the guild master can change it.", 1, true), "Settings, Guild has Sign-offs needed")
 -- someone who isn't the guild master sees it, greyed
 local rank = M.rank
 M.rank = 1

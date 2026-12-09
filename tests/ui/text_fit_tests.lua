@@ -8,7 +8,7 @@ local Fit = require("cf_fit")
 local A = { { "Thalos", "Brightward", "PALADIN", 0 }, { "Mirelle", "Dawnmere", "PRIEST", 1 }, { "Kaelith", "Ashveil", "ROGUE" },
 	{ "Varra", "Quillfeather", "MAGE" }, { "Fenwick", "Hale", "ROGUE" }, { "Corvin", "Ashveil", "WARRIOR", 1 },
 	{ "Hargan", "Tidecaller", "SHAMAN" } }
-M.guild = "Wanderers Rest"
+M.guild = "Example Guild"
 M.me = { "Thalos", "Brightward" }
 M.myClass = "PALADIN"
 M.SetRoster(A)

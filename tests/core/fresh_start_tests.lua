@@ -179,7 +179,7 @@ do
 	check(select(2, E.AskStartOver(G, { me = GM, now = now + 1, rank = 0 }, "Guild")) == "already-asked", "one way of starting again at a time")
 	check(select(2, E.AskFreshStart(G, { me = GM, now = now + 1, rank = 0 })) == "already-asked", "and one ask")
 	local s1 = assert(E.SignAsk(G, { me = BRAM, now = now + 2 }, ask.id))
-	check(s1.k == "sign" and C.Describe(G, s1):find("trim the Log (2 of 3)", 1, true), "a sign-off: " .. C.Describe(G, s1))
+	check(s1.k == "sign" and C.Describe(G, s1):find("signed off on trimming the Log (2 of 3)", 1, true), "a sign-off: " .. C.Describe(G, s1))
 	local so = assert(E.SignAsk(G, { me = CORA, now = now + 3 }, ask.id))
 	check(so.k == "start-over" and so.mode == "keep" and #so.asks == 2 and E.ValidStartOver(so), "the third is the fresh start, carrying the ask and the sign-off")
 	check(state(G, now + 3) == before, "the same Lists: " .. diff(before, state(G, now + 3)))

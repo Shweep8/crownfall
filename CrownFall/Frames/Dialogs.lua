@@ -1399,7 +1399,7 @@ ns.On("PLAYER_REGEN_DISABLED", function()
 	if dlg and dlg:IsShown() then
 		dlg:Hide()
 		if dlg.onCancel then dlg.onCancel() end
-		ns.Print(L["A fight started, so CrownFall closed its box. Nothing was changed."])
+		ns.Print(L["You entered combat, so CrownFall closed its box. Nothing was changed."])
 	end
 end)
 
@@ -1425,7 +1425,7 @@ end
 
 -- Text to copy: all of it selected (decision 92: "Press Ctrl+C, then paste...")
 function D.ShowText(title, text, hint)
-	local f = D.Show({ title = title, text = hint or L["Press Ctrl+C to copy."], box = text, readOnly = true, selectAll = true, width = 560, boxHeight = 240,
+	local f = D.Show({ title = title, text = hint or L["Press Ctrl+C to copy, or Cmd+C on a Mac."], box = text, readOnly = true, selectAll = true, width = 560, boxHeight = 240,
 		buttons = { { L["Done"], nil, focus = true } } })
 	f.isConfirm = false
 	return f
@@ -1596,6 +1596,22 @@ local function makeNP()
 	f.where:SetWidth(280)
 	f.armor = UI.Text(f, "smallBold")
 	f.armor:SetPoint("TOPLEFT", f.icon, "BOTTOMLEFT", 0, -8)
+	-- a fight paused the call near its end (decision 157): a callout with a lavender bar, as in the main window
+	f.fight = CreateFrame("Frame", nil, f)
+	f.fight:SetWidth(332)
+	local fbg = f.fight:CreateTexture(nil, "BACKGROUND")
+	fbg:SetAllPoints(f.fight)
+	fbg:SetColorTexture(BOX.notice.fill[1], BOX.notice.fill[2], BOX.notice.fill[3], 1)
+	local fbar = f.fight:CreateTexture(nil, "BORDER")
+	fbar:SetColorTexture(T.gem2[1], T.gem2[2], T.gem2[3], 1)
+	fbar:SetWidth(3)
+	fbar:SetPoint("TOPLEFT", f.fight, "TOPLEFT", 0, 0)
+	fbar:SetPoint("BOTTOMLEFT", f.fight, "BOTTOMLEFT", 0, 0)
+	f.fight.text = UI.Text(f.fight, "small")
+	f.fight.text:SetPoint("TOPLEFT", f.fight, "TOPLEFT", 13, -7)
+	f.fight.text:SetWidth(332 - 13 - 10)
+	f.fight.text:SetTextColor(T.ink[1], T.ink[2], T.ink[3])
+	f.fight:Hide()
 	f.need = UI.Button(f, L["Need"], 130, 44)
 	f.pass = UI.Button(f, L["Pass"], 130, 44)
 	f.need:GetFontString():SetFontObject(UI.F.section)
@@ -1676,6 +1692,19 @@ function D.NeedOrPassRefresh()
 	else
 		np.armor:Hide()
 		y = y + 6
+	end
+	-- held for raiders still in a fight (decision 158), or given at least 10 seconds after one (decision 157)
+	local afterFight = ns.Sync.HoldLine() or ns.Sync.AfterFightLine()
+	if afterFight then
+		np.fight.text:SetText(afterFight)
+		local h = math.floor((np.fight.text:GetStringHeight() or 14) + 14 + 0.5)
+		np.fight:SetHeight(h)
+		np.fight:ClearAllPoints()
+		np.fight:SetPoint("TOPLEFT", np, "TOPLEFT", 14, -math.floor(y + 0.5))
+		np.fight:Show()
+		y = y + h + 10
+	else
+		np.fight:Hide()
 	end
 	local needTop = math.max(100, math.floor(y + 0.5))
 	np.need:ClearAllPoints()
