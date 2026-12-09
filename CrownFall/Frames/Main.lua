@@ -2097,10 +2097,16 @@ function M.CallBox(b, g, r, up, call, locked)
 		for _, pid in ipairs(pids) do
 			b:Row(26)
 			b:Text(cname(g, pid), { color = T.no })
-			local pressed = call.e.pressed[pid]
-			b:Button(pressed and L["Need (pressed)"] or L["Need"], function() Sync.PressNeed(pid) end,
-				{ h = 24, disabled = locked, tip = pressed and L["Press again to take it back."] or nil,
-				  colors = pressed and { fill = T.segP, edge = hex2("2f8a57"), text = T.segPText } or nil })
+			-- decision 166: "+ Need" is a button until it's pressed; then it's how things stand, a green Need pill, with
+			-- Take back beside it, so what can be pressed looks pressable and the call's own buttons stand apart
+			if call.e.pressed[pid] then
+				b:Tag(L["Need"], "green")
+				b:Button(L["Take back"], function() Sync.PressNeed(pid) end, { style = "link", h = 18, disabled = locked,
+					tip = L["Takes back the Need pressed for them, so they're not a bidder anymore."] })
+			else
+				b:Button(L["Need"], function() Sync.PressNeed(pid) end, { h = 24, disabled = locked, icon = UI.ICON.plus,
+					iconSize = 12, tipTitle = L["Need"], tip = L["Counts as their Need for this item, so they join the bidders."] })
+			end
 			b:EndRow()
 		end
 		b:Dim(note)
@@ -2130,6 +2136,11 @@ function M.CallBox(b, g, r, up, call, locked)
 		b:Dim(L["Roll them in or link them as an alt in Attendance. Their Need counts once they're on the Lists."])
 		b:Button(L["Open Attendance"], function() M.Open("attendance") end, { style = "link", h = 18 })
 		b:BoxEnd()
+	end
+	-- a line between the raiders above and the call's own buttons (decision 166), when anything is above
+	if #lists.waiting + #lists.passed + #lists.auto + #lists.cant + #lists.nocf + #lists.none + #lists.unknown > 0 then
+		b:Gap(2)
+		b:Rule()
 	end
 	b:Row(26)
 	if call.open then
