@@ -114,7 +114,7 @@ local function under(f, root) while f do if f == root then return true end f = f
 local forYou = M.Find(CrownFallMain, "^Player$", "Button")[1]
 check(forYou and under(forYou, CrownFallMain.pin.content), "the sub tabs are in the strip that doesn't scroll")
 check(not under(forYou, CrownFallMain.left.content), "not on the page that scrolls")
-check(M.Texts(CrownFallMain):find("Never hides it, and so does Hide the crown on its right-click.", 1, true), "For you says Never hides the crown")
+check(M.Texts(CrownFallMain):find("Never hides the crown, the same as Hide the crown on its right-click menu.", 1, true), "For you says Never hides the crown")
 M.Click(CrownFallMain, "^Guild$")
 M.Advance(0.2)
 check(M.Texts(CrownFallMain):find("Officers' copies", 1, true) and CrownFallMain.pin.scroll:IsShown(), "another sub tab, the strip still there")

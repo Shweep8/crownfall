@@ -451,7 +451,7 @@ do
 	G.pending = { { k = "setting", reset = true, vals = { topN = 3, answerTime = 60 }, was = { topN = 5 }, rec = "Bram Oakhart", t = M.now } }
 	ns.Main.Open("settings", "guild")
 	ns.Main.Render()
-	local _, n = M.Texts(CrownFallMain):gsub("Waiting for the Raid to end", "")
+	local _, n = M.Texts(CrownFallMain):gsub("takes effect once no Raid is running", "")
 	check(n == 1, "a held Reset shows one waiting line, for the one setting it changes: " .. n)
 	G.pending = was
 	ns.Main.Render()

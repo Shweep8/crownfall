@@ -94,7 +94,7 @@ ns.Main.Open("settings", "you")
 M.Advance(0.2)
 local box = M.Find(CrownFallMain, "^Play a sound when Need or Pass comes up$", "CheckButton")[1]
 check(box ~= nil and box:GetChecked(), "For you has Play a sound when Need or Pass comes up, checked")
-check(box and box.tipText and box.tipText:find("taskbar flashes too", 1, true), "its tooltip says the taskbar flashes too")
+check(box and box.tipText and box.tipText:find("its taskbar icon flashes too", 1, true), "its tooltip says the taskbar flashes too")
 box:Click()
 M.Advance(0.2)
 check(ns.you.callSound == false, "unchecking it turns the sound off")

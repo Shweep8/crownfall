@@ -3178,7 +3178,7 @@ local function lastChanged(b, g, key)
 	-- two officers changed it at about the same time (decision 57)
 	local clash = g.settingClash and g.settingClash[key]
 	if clash then
-		b:Text(string.format(L["%s and %s both changed this at about the same time. %s's, the later one, is in force; both are in the Log."], clash.a or "?", clash.b or "?", clash.b or "?"), { font = "small", color = T.amber })
+		b:Text(string.format(L["%s and %s changed this at about the same time. %s's came later, so it's in force. Both are in the Log."], clash.a or "?", clash.b or "?", clash.b or "?"), { font = "small", color = T.amber })
 	end
 	-- a change recorded before its officer's copy heard of a running Raid waits for the Raid to end (decision 57)
 	for _, e in ipairs(g.pending or {}) do
@@ -3189,7 +3189,7 @@ local function lastChanged(b, g, key)
 		elseif e.key == key then val = e.val end
 		if val ~= nil then
 			local _, words = C.SettingWords(key, val)
-			b:Text(string.format(L["Waiting for the Raid to end: %s changed this to %s. It takes effect once no Raid is running."], e.rec or "?", words), { font = "small", color = T.amber })
+			b:Text(string.format(L["%s changed this to %s. It takes effect once no Raid is running."], e.rec or "?", words), { font = "small", color = T.amber })
 		end
 	end
 end
@@ -3203,7 +3203,7 @@ local function lockLine(g)
 	end
 	local names = {}
 	for _, r in ipairs(running) do names[#names + 1] = r.lm == ns.Me() and L["yours"] or (r.lm .. "'s") end
-	return string.format(L["Locked while %d Raids are running: %s. These can change once they've all ended."], #running, table.concat(names, ", ")), true
+	return string.format(L["Locked while %d Raids are running: %s. These unlock once they've all ended."], #running, table.concat(names, ", ")), true
 end
 
 
@@ -3242,7 +3242,7 @@ local function qualityLine(b, g, canEdit, why)
 	b:Seg(items, drafted(g, "minQuality"), function(q) setDraft(g, "minQuality", q) end, { h = 28, disabled = not canEdit, why = why })
 	b:EndRow()
 	draftMark(b, g, "minQuality")
-	b:Dim(L["Loot at this quality or better joins the loot queue, from bosses and trash alike. Loot exceptions, under Loot, go their own way."])
+	b:Dim(L["Loot at this quality or better joins the loot queue, from bosses and trash. Loot exceptions on the Loot tab overrule this."])
 	lastChanged(b, g, "minQuality")
 end
 
@@ -3293,8 +3293,8 @@ end
 local COPY = {
 	same = { L["Same as yours"], "green" },
 	behind = { L["Behind yours"], "amber", L["It catches up by itself once that officer is online and out of combat."] },
-	ahead = { L["Has more than yours"], "blue", L["Yours is catching up by itself; the round arrow at the bottom asks now."] },
-	differs = { L["Different newest change"], "amber", L["Each has a change the other hasn't seen yet. They swap them by themselves; if two changes clash, the Log says so."] },
+	ahead = { L["Has more than yours"], "blue", L["Yours is catching up by itself. The round arrow at the bottom asks now."] },
+	differs = { L["Different newest change"], "amber", L["Each has a change the other hasn't seen yet. They swap them by themselves. If two changes clash, the Log says so."] },
 }
 function M.Copies(b)
 	-- Check again sits on the heading's line, not on a line of its own under the box (decision 133)
@@ -3309,7 +3309,7 @@ function M.Copies(b)
 	b:Text(L["Officers' copies"], { font = "section", width = math.max(40, b:RowRoom()) })
 	b:EndRow()
 	b:Gap(-4)
-	b:Dim(L["Each officer's CrownFall says hello when it changes something or catches up. Here's how the last hello from each, since you logged in, compares with yours."])
+	b:Dim(L["How each officer's CrownFall compares with yours, from its last hello since you logged in. A copy says hello when it changes something or catches up."])
 	b:BoxStart("group", { padX = 12, padY = 8, gap = 8 })
 	local list = {}
 	for _, c in pairs(Sync.copies) do list[#list + 1] = c end
@@ -3338,7 +3338,7 @@ function M.GuildSettings(b, g)
 	if locked then b:Glyph(UI.ICON.lock, 12, T.amber) end
 	b:Text(locked and lockText or (off and L["Only officers can change these."] or L["Your officers choose these. You can read them here."]),
 		{ font = "small", color = locked and T.amber or T.dim })
-	b:InfoTip(L["Guild settings"], L["Each change goes in the Log, so every officer has the same settings. Officers and Lists, and Loot and bids, can't change while a Raid is running, so every Raid keeps the same rules from start to finish."])
+	b:InfoTip(L["Guild settings"], L["Every change goes in the Log, and every officer gets it. Officers and Lists, and Loot and bids, lock while a Raid is running, so each Raid keeps the same rules start to finish."])
 	b:EndRow()
 	local lockGlyph = locked and UI.ICON.lock or nil
 	if off then M.Copies(b) end
@@ -3347,7 +3347,7 @@ function M.GuildSettings(b, g)
 	b:BoxStart("group", { padX = 12, padY = 10, gap = 12 })
 	-- who counts as an officer (decision 79): guild ranks
 	b:Text(L["Who counts as an officer"], { font = "bold" })
-	b:Dim(L["Members of the checked ranks run Raids, award loot and change these settings. The guild master always counts. Only the guild master can change this."])
+	b:Dim(L["The checked ranks run Raids, award loot and change these settings. The guild master always counts, and once this is set, only the guild master can change it."])
 	local ranks = ns.Ranks()
 	local cur = {}
 	for _, n in ipairs(drafted(g, "officerRanks") or {}) do cur[n] = true end
@@ -3400,15 +3400,15 @@ function M.GuildSettings(b, g)
 	b:Dim(L["Changing this number doesn't change asks already waiting."])
 	lastChanged(b, g, "signoffs")
 	b:Rule({ color = T.sep })
-	numberLine(b, g, "topN", L["New members and Guests start below the top"], L["A new Player rolls in at a random spot below this many Players on each List."], canLocked)
+	numberLine(b, g, "topN", L["New members and Guests start below the top"], L["Each new member or Guest gets a random spot below this many Players on each List."], canLocked)
 	b:BoxEnd()
 	b:Section(L["Loot and bids"], { glyph = lockGlyph })
 	b:BoxStart("group", { padX = 12, padY = 10, gap = 12 })
 	qualityLine(b, g, canLocked, locked and L["Locked while a Raid is running."] or nil)
 	b:Rule({ color = T.sep })
-	checkLine(b, g, "legendaryLC", L["Make legendary items LC"], L["Legendary items are LC by themselves: officers decide who gets them. You can make other items LC under Loot."], canLocked)
+	checkLine(b, g, "legendaryLC", L["Make legendary items LC"], L["Legendary items go to loot council: officers decide who gets them. You can make other items LC on the Loot tab."], canLocked)
 	b:Rule({ color = T.sep })
-	numberLine(b, g, "answerTime", L["Time to answer Need or Pass (seconds)"], L["From 15 to 180, in steps of 15. Everyone with CrownFall gets this long to answer. The call closes early once everyone has."], canLocked)
+	numberLine(b, g, "answerTime", L["Time to answer Need or Pass (seconds)"], L["Everyone with CrownFall gets this long to answer. The call closes early once everyone answers. From 15 to 180 seconds, in steps of 15."], canLocked)
 	b:Rule({ color = T.sep })
 	-- decision 140 (Shweep, 8 Dec: "maybe we at least word it a bit better?", then "choice A for first one")
 	checkLine(b, g, "askArmor", L["Let raiders Need armor that isn't their type"], L["Like mail for a paladin. When it's off, CrownFall passes for them, the same as items they can't use. When it's on, they're asked, and their window says \"Not your armor type.\" in red."], canLocked)
@@ -3419,16 +3419,16 @@ function M.GuildSettings(b, g)
 		{ font = "small", color = T.no })
 	b:BoxEnd()
 	b:Section(L["Missed weeks and Guests"])
-	b:Dim(string.format(L["Change these any time. They take effect at the weekly reset (%s), so nothing changes tonight."], ns.Day(ns.CurWeek() + 7 * 86400)))
+	b:Dim(string.format(L["Change these any time. They take effect at the weekly reset on %s, so nothing changes tonight."], ns.Day(ns.CurWeek() + 7 * 86400)))
 	b:BoxStart("group", { padX = 12, padY = 10, gap = 12 })
-	checkLine(b, g, "missedOn", L["Keep track of missed weeks"], L["Anyone who missed every Raid this week, in either group, gets one more. Guests never do."], can)
+	checkLine(b, g, "missedOn", L["Keep track of missed weeks"], L["Anyone who misses every Raid in a week, in either group, gets a missed week. Guests never do."], can)
 	b:Rule({ color = T.sep })
-	numberLine(b, g, "flagAt", L["Flag someone after this many missed weeks in a row"], L["The officer decides any move; CrownFall only flags."], can)
+	numberLine(b, g, "flagAt", L["Flag someone after this many missed weeks in a row"], L["CrownFall only marks them Flagged. Any move is up to an officer."], can)
 	b:Rule({ color = T.sep })
 	numberLine(b, g, "guestWeeks", L["Keep an away Guest's spot for this many raid weeks"], L["Guests are pugs and anyone else from outside the guild."], can)
 	b:BoxEnd()
 	b:BoxStart("warn", { gap = 12 })
-	b:Text(UI.Color(L["Forgot to end a Raid?"], T.white) .. " " .. L["CrownFall ends it for you 6 hours after the last thing was recorded, or at the weekly reset, and notes it in the Log. Officers who leave the raid while it's still running get a gentle reminder."], { font = "small", color = T.no })
+	b:Text(UI.Color(L["Forgot to end a Raid?"], T.white) .. " " .. L["CrownFall ends it 6 hours after the Raid's last Log entry, or at the weekly reset, and says so in the Log. An officer who leaves the raid group while it's running gets a reminder."], { font = "small", color = T.no })
 	b:BoxEnd()
 	if off then
 		-- the confirm names each change (decision 57)
@@ -3676,8 +3676,8 @@ function M.AddSpecial(b, g)
 end
 
 function M.LCSettings(b, g)
-	b:Section(L["LC items"], { tip = L["LC means loot council: officers decide who gets these items. The winner still drops to the bottom, like any Award. Change the list any time. Once an item's call for bids opens, though, it stays as it is until the Award."]
-		.. " " .. L["Legendary items count too while Make legendary items LC is on in Guild."] })
+	b:Section(L["LC items"], { tip = L["LC means loot council: officers decide who gets these items. The winner still drops to the bottom, like any Award. Change the list any time, except for an item that's up for bids."]
+		.. " " .. L["Legendary items are LC too while Make legendary items LC is checked on the Guild tab."] })
 	if M.settingsShown.lc then
 		b:BoxStart("notice", { gap = 8 })
 		b:Text(L["Another officer changed this list since you last looked."], { font = "small" })
@@ -3724,7 +3724,7 @@ function M.KindSettings(b, g)
 	end
 	b:Row(16)
 	b:Dim(L["Which List each kind of item goes to."])
-	b:InfoTip(L["Kinds of items"], L["A List Set without that List uses the usual one: weapons Weapon, armor Armor, tokens Tier. An item you moved to a List by hand stays there."])
+	b:InfoTip(L["Kinds of items"], L["If a List Set doesn't have the List picked here, the item goes to its usual List: weapons to Weapon, armor to Armor, tokens to Tier. An item an officer moved by hand stays where they put it."])
 	b:EndRow()
 	local names, seen = {}, {}
 	for _, set in ipairs(E.SetsInOrder(g, false)) do
@@ -3790,7 +3790,7 @@ end
 
 local RULE_TAG = { always = { L["Always include"], "green" }, never = { L["Always skip"], "grey" } }
 function M.LootRules(b, g)
-	b:Section(L["Loot exceptions"], { tip = string.format(L["Loot joins the loot queue at %s or better (Guild). Always include: an item joins whatever its quality, like a sought-after blue. Always skip: it never joins, like a crafting material nobody bids on. Change these any time; they count for loot from then on."],
+	b:Section(L["Loot exceptions"], { tip = string.format(L["Loot at %s or better joins the loot queue, as set on the Guild tab. Always include: the item joins whatever its quality, like a sought-after blue. Always skip: it never joins, like a crafting material nobody bids on. Change these any time. They count for loot from then on."],
 		C.QualityName(g.settings.minQuality)) })
 	if M.settingsShown.lootRules then
 		b:BoxStart("notice", { gap = 8 })
@@ -3842,7 +3842,7 @@ end
 
 function M.YouSettings(b, g)
 	local locked = fight()
-	b:Dim(L["These only affect you. Change them any time outside combat."])
+	b:Dim(L["These change CrownFall for you only. Change them any time out of combat."])
 	-- decision 133: a group's choices side by side, round, where they fit on one line
 	b:Section(L["In combat"])
 	b:BoxStart("group", { gap = 12 })
@@ -3863,8 +3863,8 @@ function M.YouSettings(b, g)
 	radio(b, L["Never"], ns.you.crown == "never", crownHow("never"), locked)
 	b:EndRow()
 	-- its right-click locks it too (decision 152)
-	b:Dim(L["The crown opens and closes the mini panel. Right-click it to open the window, lock it in place or hide it. Drag it to move it."])
-	b:Dim(L["Never hides it, and so does Hide the crown on its right-click. The minimap button and /cf still open the window."])
+	b:Dim(L["Click the crown to open or close the mini panel. Right-click it to open the window, lock it in place or hide it. Drag it to move it."])
+	b:Dim(L["Never hides the crown, the same as Hide the crown on its right-click menu. The minimap button and /cf still open the window."])
 	b:BoxEnd()
 	-- decision 112: the way the mini panel opens from the crown; named for the crown (decision 149; Shweep, 9 Dec: "also
 	-- call it "The Crown's mini panel opens"")
@@ -3902,14 +3902,16 @@ function M.YouSettings(b, g)
 	b:Text(L["Crown and mini panel"], { width = 160 })
 	b:Seg(steps, UI.Size("crownScale"), yours(function(v) if ns.Minimap then ns.Minimap.SetSize(v) end; M.Dirty() end), { h = 26, disabled = locked })
 	b:EndRow()
-	b:Dim(L["The main window's size goes for its pop-ups and the Need or Pass window too. Each stays where you put it."])
+	b:Dim(L["The main window's size also sets its pop-ups and the Need or Pass window. Each window stays where you put it."])
 	b:BoxEnd()
 	b:Section(L["Times in the Log"])
 	b:BoxStart("group", { gap = 12 })
 	local kind, hours = ns.ClockKind()
 	-- the heading says Times in the Log already: the line says which (decision 133)
 	b:Text(string.format(kind == "local" and L["Local time, %d-hour"] or L["Realm time, %d-hour"], hours), { font = "bold" })
-	b:Dim(L["Each Log entry shows when it happened the way your game clock does, and so do the times in Attendance and the loot list. For local time or a 24-hour clock, change the game's clock settings. Hover a time in the Log for the date and your own time."])
+	-- the hover shows the other clock: your local time on realm time, realm time on local (decision 161)
+	b:Dim(string.format(L["The Log, Attendance and the loot list follow your game clock. To change it, use the game's clock settings. Hover a time in the Log for its date and %s."],
+		kind == "local" and L["realm time"] or L["your local time"]))
 	b:BoxEnd()
 	b:Section(L["Other"])
 	b:BoxStart("group", { gap = 12 })
@@ -3917,7 +3919,7 @@ function M.YouSettings(b, g)
 	-- decision 150: the sound when Need or Pass comes up by itself; the taskbar flash has no switch, it only shows when
 	-- you're in another window
 	b:Check(L["Play a sound when Need or Pass comes up"], ns.you.callSound ~= false, yours(function(on) ns.you.callSound = on; M.Dirty() end),
-		{ disabled = locked, tip = L["The ready check sound, when a call for bids asks you. If you're in another window, the game's icon on your taskbar flashes too."] })
+		{ disabled = locked, tip = L["Plays the ready check sound when a call for bids asks you. If the game isn't in front, its taskbar icon flashes too."] })
 	b:Check(L["Show the minimap button"], not ns.you.minimap.hide, yours(function(on) ns.you.minimap.hide = not on; if ns.Minimap then ns.Minimap.Refresh() end; M.Dirty() end), { disabled = locked })
 	b:BoxEnd()
 	-- its button and what else it puts back, on one line (decision 133)
@@ -3950,7 +3952,7 @@ M.EXPORT_WARN = 3000
 function M.ExportSettings(b, g)
 	local off = ns.RealmOffset()
 	b:Section(L["For a spreadsheet"])
-	b:Dim(L["Everything that happened, in rows to paste into a spreadsheet: for looking it all over if something goes wrong."])
+	b:Dim(L["Rows to paste into a spreadsheet, for looking things over if something goes wrong."])
 	b:BoxStart("group", { gap = 12 })
 	b:Label(L["What"], T.dim)
 	radio(b, L["The Log (every entry)"], M.exp.what == "log", function() M.exp.what = "log" end)
@@ -4001,7 +4003,7 @@ function M.ExportSettings(b, g)
 		end
 		local function make()
 			local text = C.Readable(g, { what = M.exp.what, month = M.exp.what == "log" and M.exp.month or nil, night = M.exp.what == "log" and M.exp.night or nil, offset = off, curWeek = ns.CurWeek() })
-			D.ShowText(L["Make the export"], text, L["Press Ctrl+C, then paste into a spreadsheet. Each line is a row; columns are separated by tabs. Times are realm time."])
+			D.ShowText(L["Make the export"], text, L["Press Ctrl+C, then paste into a spreadsheet. Each line is a row, with tabs between columns. Times are realm time."])
 		end
 		-- a big one can pause the game while it's made and copied: say so first (decision 116)
 		if rows > M.EXPORT_WARN then
@@ -4013,7 +4015,7 @@ function M.ExportSettings(b, g)
 	end, { style = "primary", h = 28 })
 	b:BoxEnd()
 	b:Section(L["For CrownFall"])
-	b:Dim(L["A CrownFall string holds everything, the Log included: a backup, or a copy for a new officer."])
+	b:Dim(L["A CrownFall string holds everything, the Log included. Keep one as a backup, or give one to a new officer."])
 	b:Row(28)
 	b:Button(L["Make the CrownFall string"], function()
 		local s, why = C.Export(g, ns.GuildKey(), ns.Me(), ns.Now())
@@ -4023,11 +4025,11 @@ function M.ExportSettings(b, g)
 	if canAct() then b:Button(L["Import a CrownFall string..."], function() M.Import() end, { disabled = fight() }) end
 	b:EndRow()
 	b:Section(L["In the saved file"])
-	b:Dim(L["CrownFall also writes the same rows into its saved file each time you log out or /reload: WTF, Account, your account, SavedVariables, CrownFall.lua, under readable. CrownFall never reads it back. A game crash skips that write."])
+	b:Dim(L["CrownFall also writes these rows to its saved file each time you log out or /reload. They're under readable in WTF > Account > your account > SavedVariables > CrownFall.lua. CrownFall never reads them back, and a game crash skips the write."])
 	local rd = ns.db and ns.db.readable
 	if rd and rd.written then b:Text(string.format(L["Last written: %s."], rd.written), { color = T.dim, font = "small" }) end
 	b:Section(L["Game checks"])
-	b:Dim(L["What the game allowed CrownFall to do this week. If something didn't work, copy these for Shweep."])
+	b:Dim(L["What the game let CrownFall do this week. If something didn't work, copy these into your bug report."])
 	local names = {}
 	for k in pairs(ns.db and ns.db.checks or {}) do names[#names + 1] = k end
 	table.sort(names)

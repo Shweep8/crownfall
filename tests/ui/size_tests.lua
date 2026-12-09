@@ -29,7 +29,7 @@ Main.Open("settings", "you")
 M.Advance(0.2)
 local t = M.Texts(CrownFallMain)
 check(t:find("Main window", 1, true) and t:find("Crown and mini panel", 1, true), "For you has Size: Main window, Crown and mini panel")
-check(t:find("The main window's size goes for its pop-ups and the Need or Pass window too. Each stays where you put it.", 1, true), "with what each covers")
+check(t:find("The main window's size also sets its pop-ups and the Need or Pass window. Each window stays where you put it.", 1, true), "with what each covers")
 local function steps(label) return #M.Find(CrownFallMain, "^" .. label .. "$", "Button") end
 check(steps("80%%") == 2 and steps("90%%") == 2 and steps("100%%") == 2 and steps("110%%") == 2 and steps("125%%") == 2,
 	"each row offers 80% 90% 100% 110% 125%")

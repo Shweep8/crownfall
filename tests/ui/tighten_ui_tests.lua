@@ -48,9 +48,9 @@ check(sid ~= nil, "a List Set to work with")
 Main.Open("settings", "guild")
 M.Advance(0.2)
 check(texts():find("Only officers can change these.", 1, true), "one short line at the top says who changes these")
-check(not texts():find("Each change goes in the Log", 1, true), "the rest isn't a line on the page")
-check(tips():find("Each change goes in the Log, so every officer has the same settings.", 1, true)
-	and tips():find("can't change while a Raid is running, so every Raid keeps the same rules from start to finish.", 1, true),
+check(not texts():find("Every change goes in the Log", 1, true), "the rest isn't a line on the page")
+check(tips():find("Every change goes in the Log, and every officer gets it.", 1, true)
+	and tips():find("lock while a Raid is running, so each Raid keeps the same rules start to finish.", 1, true),
 	"it's in the (i) beside it, with when they lock")
 check(shownTextures(CrownFallMain, UI.ICON.lock) == 0, "no Raid, no lock")
 
@@ -168,9 +168,9 @@ check(#M.Find(CrownFallMain, "^Make it LC$", "Button") == 1 and #M.Find(CrownFal
 	and #M.Find(CrownFallMain, "^Always skip$", "Button") == 1, "with Make it LC, Always include and Always skip, once each")
 check(#M.Find(CrownFallMain, "^Mark LC$", "Button") == 0 and not texts():find("Mark an item LC", 1, true) and not texts():find("Add one:", 1, true),
 	"the two boxes it replaces are gone")
-check(tips():find("LC means loot council", 1, true) and tips():find("Legendary items count too", 1, true), "LC items' help is in its (i)")
-check(tips():find("Loot joins the loot queue at Rare or better (Guild).", 1, true), "Loot exceptions' help in its (i)")
-check(not texts():find("LC means loot council", 1, true) and not texts():find("Loot joins the loot queue at", 1, true), "neither is a paragraph on the page")
+check(tips():find("LC means loot council", 1, true) and tips():find("Legendary items are LC too", 1, true), "LC items' help is in its (i)")
+check(tips():find("Loot at Rare or better joins the loot queue, as set on the Guild tab.", 1, true), "Loot exceptions' help in its (i)")
+check(not texts():find("LC means loot council", 1, true) and not texts():find("as set on the Guild tab", 1, true), "neither is a paragraph on the page")
 local box
 walk(CrownFallMain, function(f) if f.purpose == "special item" then box = f end end)
 check(box ~= nil, "the box")
