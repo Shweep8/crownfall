@@ -60,7 +60,7 @@ M.Click(CrownFallMain, "^Shuffle$")
 check(CrownFallDialog:IsShown(), "Shuffle asks first")
 local words = M.Texts(CrownFallDialog)
 check(words:find("Armor becomes Weapon reversed", 1, true), "it says Armor becomes Weapon reversed")
-check(words:find("Say why; it goes in the Log.", 1, true) and CrownFallDialog.fields[1]:IsShown(), "and asks why")
+check(words:find("Add a reason for the Log.", 1, true) and CrownFallDialog.fields[1]:IsShown(), "and asks why")
 local w0 = ord(weapon)
 M.Click(CrownFallDialog, "^Shuffle$")
 check(CrownFallDialog:IsShown() and ord(weapon) == w0, "no reason: it stays open and nothing moves")
@@ -75,7 +75,7 @@ check(last.k == "shuffle" and C.Describe(G, last):find("Reason: We pasted last s
 Main.lid = tier
 Main.Render()
 M.Click(CrownFallMain, "^Shuffle$")
-check(M.Texts(CrownFallDialog):find("It shuffles on its own; the other Lists stay as they are.", 1, true), "Tier says it shuffles alone")
+check(M.Texts(CrownFallDialog):find("Everyone on it gets a new random Position. The other Lists stay as they are.", 1, true), "Tier says it shuffles alone")
 M.Click(CrownFallDialog, "^Keep it$")
 
 -- ---------------------------------------------------------------- after the first Raid: greyed, with the reason

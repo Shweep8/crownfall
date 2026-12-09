@@ -79,7 +79,7 @@ M.Advance(0.2)
 Main.FilterMenu(CrownFallMain)
 local text = M.Texts(CrownFallMenu)
 check(text:find("Only during a Raid", 1, true), "Only our raid, with no Raid running: Only during a Raid")
-check(text:find("Pick an item first", 1, true), "Only who can use it, with no item picked: Pick an item first")
+check(text:find("No item is up now", 1, true), "Only who can use it, with no item up: No item is up now (decision 163)")
 check(text:find("No Guests are away", 1, true), "Show Guests who aren't here, with none away: No Guests are away")
 check(not text:find("(0)", 1, true) and text:find("Show Guests who aren't here", 1, true), "and no count of none")
 UI = ns.UI

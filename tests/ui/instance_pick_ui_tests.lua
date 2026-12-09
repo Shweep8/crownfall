@@ -86,7 +86,7 @@ M.Click(CrownFallMenu, "^Test in a dungeon%.%.%.$")
 M.Click(CrownFallMenu, "^Deadmines$")
 Main.Render()
 check(M.Find(CrownFallMain, "^Deadmines %(test%)$", "Button")[1] ~= nil, "the For button says Deadmines (test)")
-check(raidSays("Deadmines (test)", "For testing: starting a Raid in Deadmines picks this List Set."), "and its tooltip says what it does")
+check(raidSays("Deadmines (test)", "This List Set is for testing. Starting a Raid in Deadmines picks it."), "and its tooltip says what it does")
 M.Click(CrownFallMain, "^Deadmines %(test%)$")
 local tick = M.Find(CrownFallMenu, "^Deadmines %(test%)$", "CheckButton")[1]
 local raid1 = M.Find(CrownFallMenu, "^Barrow Deeps$", "CheckButton")[1]

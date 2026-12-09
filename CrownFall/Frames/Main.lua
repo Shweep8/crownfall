@@ -829,7 +829,7 @@ function M.DeleteWords(g, s)
 	local ask = n <= 1 and string.format(L["Delete %s for good?"], s.name) or string.format(L["Ask to delete %s for good?"], s.name)
 	local takes = E.IsTestSet(s) and L["It's a List Set for testing, so one officer is enough. It's deleted as soon as you confirm."]
 		or needWords(n, L["Sign-offs needed is 1, so the List Set is deleted as soon as you confirm."])
-	return ask .. " " .. takes .. " " .. L["Then it's gone from every copy and can't be restored. Its Log entries stay."]
+	return ask .. " " .. takes .. " " .. L["Then its Lists and Positions are gone from every copy and can't be restored. Its Log entries stay."]
 end
 function M.ConfirmDelete(g, s)
 	local n = E.DeleteNeed(g, s.id)
@@ -1231,7 +1231,7 @@ function M.FilterMenu(anchor)
 			{ text = L["Only our raid"], checked = ns.you.ourRaid and true or false, keep = true, disabled = not r, why = L["Only during a Raid"],
 				tip = L["Shows Present and Waitlist Players. Hides Absent Players and the other group."],
 				fn = function(on) ns.you.ourRaid = on; M.Dirty() end },
-			{ text = L["Only who can use it"], checked = M.filter.can, keep = true, disabled = not item, why = L["Pick an item first"],
+			{ text = L["Only who can use it"], checked = M.filter.can, keep = true, disabled = not item, why = L["No item is up now"],
 				fn = function(on) M.filter.can = on; M.Dirty() end },
 			{ text = away > 0 and string.format(L["Show Guests who aren't here (%d)"], away) or L["Show Guests who aren't here"],
 				checked = M.filter.guests, keep = true, disabled = away == 0, why = L["No Guests are away"],
@@ -1339,7 +1339,7 @@ local function makeRow(parent)
 	return b
 end
 
-local function playerTip(g, sid, pid)
+local function playerTip(g, sid, pid, ask)
 	local t = { E.PlayerName(g, pid) }
 	local alts = E.Alts(g, pid)
 	if #alts > 0 then
@@ -1350,11 +1350,25 @@ local function playerTip(g, sid, pid)
 	local pl = g.players[pid]
 	if pl and pl.guest then
 		t[#t + 1] = L["Guest: not in the guild, like a pug or a friend from another guild."]
-		if awayGuests(g, sid)[pid] then t[#t + 1] = string.format(L["Spot kept for up to %d raid weeks."], g.settings.guestWeeks or 4) end
+		-- decision 163: what happens, with the plural right
+		local weeks = g.settings.guestWeeks or 4
+		if awayGuests(g, sid)[pid] then
+			t[#t + 1] = weeks == 1 and L["If they miss a raid week, CrownFall takes them off this List Set."]
+				or string.format(L["If they miss %d raid weeks in a row, CrownFall takes them off this List Set."], weeks)
+		end
 	end
 	if pl and pl.note and pl.note ~= "" then t[#t + 1] = L["Note"] .. ": " .. pl.note end
 	local missed, flagged = E.Missed(g, sid, pid, ns.CurWeek())
-	if missed > 0 then t[#t + 1] = string.format(flagged and L["Missed %d weeks in a row. Flagged: the officer decides any move."] or L["Missed %d weeks in a row."], missed) end
+	-- decision 163: one week as Attendance says it, and Flagged in the words of Settings (batch 2, G12)
+	if missed > 0 then
+		local text = missed == 1 and L["Missed last week."] or string.format(L["Missed %d weeks in a row."], missed)
+		if flagged then text = text .. " " .. L["CrownFall marks them Flagged. Any move is up to an officer."] end
+		t[#t + 1] = text
+	end
+	-- decision 163: what the row's "Taking off?" tag means, for raiders too
+	if ask then
+		t[#t + 1] = string.format(L["%s asked to take them off this List Set. %d of %d officers have signed off."], ask.rec, #ask.signs, E.AskNeed(ask))
+	end
 	if canList(sid) then t[#t + 1] = "|cff999999" .. L["Click for moves, notes and characters."] .. "|r" end
 	return t
 end
@@ -1365,7 +1379,7 @@ function M.Lists(b, g, sid)
 	local set = sid and g.listSets[sid]
 	if not set then
 		b:Heading(L["No List Sets yet"])
-		b:Text(L["A List Set holds the Lists for one raid: Weapon, Armor and Tier. Officers make one from pasted names, the guild's ranks or a copy."])
+		b:Text(L["A List Set holds the Lists for one raid, like Weapon, Armor and Tier. An officer makes one from pasted names or the guild's ranks."])
 		b:Row(28)
 		if canAct() then b:Button(L["New List Set"], function() M.Open("newset") end, { style = "primary", h = 28, icon = UI.ICON.plus, iconSize = 12 }) end
 		b:Button(L["List Sets..."], function() M.Open("sets") end, { h = 28 })
@@ -1482,14 +1496,14 @@ function M.Lists(b, g, sid)
 			row:Fill(pos, cname(g, pid), tags, st, missOn and not (pl and pl.guest) and missed or nil, flagged, look, faded)
 			row.sep:SetShown(not first)
 			first = false
-			row.tip = playerTip(g, sid, pid)
+			row.tip = playerTip(g, sid, pid, offAsked[pid])
 			row:SetScript("OnClick", function(self) if canList(sid) then M.PlayerMenu(self, g, sid, l.id, pid) end end)
 		end
 	end
 	b:BoxEnd()
 	b:Row()
 	b:Button(L["Copy for Discord"], function() D.ShowText(L["Copy for Discord"], C.ListText(g, l.id, awayGuests(g, sid))) end,
-		{ icon = UI.ICON.copy, iconSize = 13, tip = L["The List as text, one name per line, to paste into Discord."] })
+		{ icon = UI.ICON.copy, iconSize = 13, tip = L["The List as numbered lines, ready to paste into Discord. Guests who aren't here are left out."] })
 	if canList(sid) then
 		-- decision 107: Lists shuffle only until the List Set's first Raid, with a reason
 		local canShuffle = E.CanShuffle(g, l.id)
@@ -1505,8 +1519,8 @@ function M.ShuffleList(g, lid)
 	local l = g.lists[lid]
 	if not l then return end
 	local pair = E.ShufflePartner(g, lid)
-	local text = pair and string.format(L["Shuffle the %s List? Everyone on it gets a new random Position, and %s becomes %s reversed, as they started. Undo can't reverse a Shuffle. Say why; it goes in the Log."], l.name, g.lists[pair].name, l.name)
-		or string.format(L["Shuffle the %s List? Everyone on it gets a new random Position. It shuffles on its own; the other Lists stay as they are. Undo can't reverse a Shuffle. Say why; it goes in the Log."], l.name)
+	local text = pair and string.format(L["Shuffle the %s List? Everyone on it gets a new random Position, and %s becomes %s reversed, as the two Lists started. Undo can't reverse a Shuffle. Add a reason for the Log."], l.name, g.lists[pair].name, l.name)
+		or string.format(L["Shuffle the %s List? Everyone on it gets a new random Position. The other Lists stay as they are. Undo can't reverse a Shuffle. Add a reason for the Log."], l.name)
 	D.Show({ title = L["Shuffle"], text = text, fields = { { L["Reason"], "" } }, buttons = {
 		{ L["Shuffle"], function(t) local e = act("Shuffle", lid, t); return not e end },
 		{ L["Keep it"], nil, focus = true },
@@ -1578,7 +1592,7 @@ function M.PlayerMenu(anchor, g, sid, lid, pid)
 	local name = E.PlayerName(g, pid)
 	local items = { { title = true, text = name } }
 	local function move(dir)
-		D.Show({ title = dir < 0 and L["Move up"] or L["Move down"], text = string.format(L["Move %s on the %s List. A reason is needed; it goes in the Log."], name, g.lists[lid].name),
+		D.Show({ title = dir < 0 and L["Move up"] or L["Move down"], text = string.format(L["Move %s on the %s List. Add a reason for the Log."], name, g.lists[lid].name),
 			fields = { { L["How many places"], "1" }, { L["Reason"], "" } }, buttons = {
 				{ dir < 0 and L["Move up"] or L["Move down"], function(_, _, v)
 					local n = tonumber(v[1])
@@ -1601,14 +1615,14 @@ function M.PlayerMenu(anchor, g, sid, lid, pid)
 	items[#items + 1] = { text = L["Characters..."], fn = function() M.Characters(g, pid) end }
 	local pl = g.players[pid]
 	if pl and pl.guest and ns.roster[pl.main] then
-		items[#items + 1] = { text = L["Joined the guild"], fn = function() act("GuestJoined", pid) end }
+		items[#items + 1] = { text = L["Mark as a guild member"], fn = function() act("GuestJoined", pid) end }
 	end
 	-- decision 118: it takes the guild's Sign-offs needed, the one who asks included (decision 119)
 	local a = E.OpenAsk(g, "remove-player", sid .. "|" .. pid, ns.Now())
 	if not a then
 		items[#items + 1] = { text = L["Take off this List Set..."], fn = function() M.RemoveAsk(g, sid, pid) end, disabled = fight() }
 	elseif not E.HasSigned(g, a, ns.Me()) then
-		items[#items + 1] = { text = string.format(L["Sign off: take them off (%d of %d)..."], #a.signs, E.AskNeed(a)), fn = function() M.RemoveSign(a) end, disabled = fight() }
+		items[#items + 1] = { text = string.format(L["Sign off on taking them off (%d of %d)..."], #a.signs, E.AskNeed(a)), fn = function() M.RemoveSign(a) end, disabled = fight() }
 	elseif E.SamePerson(g, a.rec, ns.Me()) then
 		items[#items + 1] = { text = L["Withdraw the ask to take them off"], fn = function() act("WithdrawAsk", a.id) end, disabled = fight() }
 	else
@@ -1622,14 +1636,14 @@ function M.RemoveAsk(g, sid, pid)
 	local name, set, n = E.PlayerName(g, pid), g.listSets[sid], E.Need(g)
 	local q = n <= 1 and string.format(L["Take %s off every List of %s?"], name, set.name) or string.format(L["Ask to take %s off every List of %s?"], name, set.name)
 	D.Show({ title = L["Take off"], width = 460,
-		text = q .. " " .. needWords(n, L["Sign-offs needed is 1, so they come off as soon as you confirm."]) .. " " .. L["Then their Positions are lost. A reason goes in the Log."],
+		text = q .. " " .. needWords(n, L["Sign-offs needed is 1, so they come off as soon as you confirm."]) .. " " .. L["Then they lose their Positions. Any reason you add goes in the Log."],
 		fields = { { L["Reason"], "" } }, buttons = {
 			{ n <= 1 and L["Take off"] or L["Ask"], function(t) local e = act("AskRemove", sid, pid, t); return not e end },
 			{ L["Keep them"], nil, focus = true },
 		} })
 end
 function M.RemoveSign(a)
-	local text = string.format(L["%s asked to take %s off every List of %s. Once %d officers have signed off, their Positions are lost on every copy."], a.rec, tostring(a.name), tostring(a.sname), E.AskNeed(a))
+	local text = string.format(L["%s asked to take %s off every List of %s. Once %d officers have signed off, they lose their Positions on every copy."], a.rec, tostring(a.name), tostring(a.sname), E.AskNeed(a))
 	if a.note then text = text .. "\n\n" .. string.format(L["Reason: %s"], a.note) end
 	D.Confirm(L["Sign off"], text, L["Sign off"], function() act("SignAsk", a.id) end, L["Not now"])
 end
@@ -1649,7 +1663,7 @@ function M.Characters(g, pid)
 	for key, c in pairs(pl.chars) do if key ~= pl.main then choices[#choices + 1] = { c.name, c.name } end end
 	table.sort(choices, function(a, b) return a[1] < b[1] end)
 	D.Show({ title = string.format(L["%s's characters"], E.PlayerName(g, pid)), text = table.concat(lines, "\n") .. "\n\n" .. L["Link an alt by its full name, or pick an alt below to make it the main or unlink it."],
-		fields = { { L["Alt to link (full name)"], "" } }, choices = #choices > 0 and choices or nil, buttons = {
+		fields = { { L["Alt's full name"], "" } }, choices = #choices > 0 and choices or nil, buttons = {
 			{ L["Link"], function(t)
 				if not t or t:match("^%s*$") then ns.Print(M.Why("no-name")); return true end
 				local m = ns.roster[E.Key(t) or ""]
@@ -1665,7 +1679,7 @@ function M.Characters(g, pid)
 				if callOpen() then ns.Print(L["Close the call for bids first, then change characters."]); return true end
 				local mainName = E.PlayerName(g, pid)
 				ns.After(0, function()
-					D.Confirm(L["Unlink"], string.format(L["Unlink %s from %s? They stop using %s's spots."], choice, mainName, mainName),
+					D.Confirm(L["Unlink"], string.format(L["Unlink %s from %s? %s's Need won't count for %s anymore."], choice, mainName, choice, mainName),
 						L["Unlink"], function() act("Unlink", pid, choice) end, L["Keep it"])
 				end)
 			end, disabled = #choices == 0 },
@@ -4128,7 +4142,10 @@ function M.SetsPage(b, g)
 	b:Row(28)
 	b:Button(L["Back"], function() M.Open("lists") end, { h = 26, tip = L["Back to the Lists"] })
 	b:Text(L["List Sets"], { font = "heading", color = T.gold })
-	b:InfoTip(L["List Sets"], string.format(L["Anyone can read the List Sets. Officers make new ones, copy, rename and archive them. An archived List Set can be restored, or deleted for good with officers' sign-offs (Sign-offs needed: %d). One officer deletes a List Set for testing."], E.Need(g)))
+	-- decision 163: the number in words, never "1 officers'"
+	local need = E.Need(g)
+	b:InfoTip(L["List Sets"], need <= 1 and L["Anyone can read the List Sets. Officers make new ones, and copy, rename and archive them. An officer can restore an archived List Set or delete one for good."]
+		or string.format(L["Anyone can read the List Sets. Officers make new ones, and copy, rename and archive them. An officer can restore an archived List Set. Deleting one for good takes %d officers' sign-offs, but one officer can delete a List Set for testing."], need))
 	if canAct() then b:Button(L["New List Set"], function() M.ns = nil; M.Open("newset") end, { style = "primary", h = 28, right = true, disabled = fight() }) end
 	b:EndRow()
 	if not canAct() then b:Dim(L["Read-only."]) end
@@ -4164,7 +4181,7 @@ function M.SetsPage(b, g)
 				end
 			else
 				b:Button(L["Sign off"], function()
-					D.Confirm(L["Sign off"], string.format(L["Sign off on deleting %s for good? Once %d officers have signed off, it's gone from every copy: its Lists, Positions and Players' places on it. Its Log entries stay."], s.name, E.AskNeed(a)), L["Sign off"], function() act("SignAsk", a.id) end, L["Not now"])
+					D.Confirm(L["Sign off"], string.format(L["Sign off on deleting %s for good? Once %d officers have signed off, its Lists and Positions are gone from every copy and can't be restored. Its Log entries stay."], s.name, E.AskNeed(a)), L["Sign off"], function() act("SignAsk", a.id) end, L["Not now"])
 				end, { style = "link", h = 20, right = true, disabled = fight() })
 			end
 		end
@@ -4194,7 +4211,7 @@ function M.SetsPage(b, g)
 			end, { style = "link", h = 20, right = true, disabled = fight() })
 		elseif canAct() then
 			b:Button(L["Archive"], function()
-				D.Confirm(L["Archive"], string.format(L["Archive %s? It leaves the list for everyone. Its Lists, Positions and Log are kept, and an officer can restore it."], s.name), L["Archive"], function() act("DeleteSet", s.id) end, L["Keep it"])
+				D.Confirm(L["Archive"], string.format(L["Archive %s? It moves to Archived List Sets, which only officers see. Its Lists, Positions and Log are kept, and an officer can restore it."], s.name), L["Archive"], function() act("DeleteSet", s.id) end, L["Keep it"])
 			end, { style = "link", h = 20, right = true, disabled = fight() or inUse[s.id], why = inUse[s.id] and string.format(L["%s is in use tonight. You can archive it once no Raid is using it."], s.name) or nil })
 			b:Button(L["Copy"], function() M.ns = { how = "copy", from = s.id, name = "" }; M.Open("newset") end, { style = "link", h = 20, right = true, disabled = fight() })
 			b:Button(L["Rename"], function()
@@ -4229,7 +4246,8 @@ function M.SetsPage(b, g)
 	for _, s in ipairs(E.SetsInOrder(g, true)) do if s.deleted then archived[#archived + 1] = s end end
 	if #archived > 0 and officer() then
 		b:Section(L["Archived List Sets"])
-		b:Dim(string.format(L["Only officers see these. Restore one, or delete it for good with officers' sign-offs (Sign-offs needed: %d)."], E.Need(g)))
+		b:Dim(need <= 1 and L["Only officers see these. Restore one to bring it back as it was, or delete one for good."]
+			or string.format(L["Only officers see these. Restore one to bring it back as it was. Deleting one for good takes %d officers' sign-offs."], need))
 		card(archived, true)
 	end
 end
@@ -4451,7 +4469,7 @@ function M.NewSetPage(b, g)
 	b:Row(28)
 	local test = M.IsDungeon(inst)
 	b:Button(inst and (test and string.format(L["%s (test)"], inst.name) or inst.name) or L["Pick a raid"], function(self) M.InstanceMenu(self, g, st) end,
-		{ w = 260, h = 26, tip = inst and (test and string.format(L["For testing: starting a Raid in %s picks this List Set."], inst.name)
+		{ w = 260, h = 26, tip = inst and (test and string.format(L["This List Set is for testing. Starting a Raid in %s picks it."], inst.name)
 			or string.format(L["Starting a Raid in %s picks this List Set."], inst.name))
 			or L["The raid it's for. Starting a Raid there picks this List Set."] })
 	b:EndRow()
@@ -4490,10 +4508,10 @@ function M.NewSetPage(b, g)
 			b:Text(table.concat(list, ", "), { font = "small" })
 		end
 		names(L["Already in CrownFall"], T.P, p.known)
-		names(L["Alts (counted as their Player)"], T.O, p.alts)
-		names(L["New names (they become new Players)"], T.gold, p.new)
-		names(L["Listed twice (counted once)"], T.dim, p.twice)
-		names(L["First names two Players share (type the last name)"], T.red, p.firstOnly)
+		names(L["Alts, counted as their Player"], T.O, p.alts)
+		names(L["New Players"], T.gold, p.new)
+		names(L["Listed twice, counted once"], T.dim, p.twice)
+		names(L["First names two Players share. Paste them with last names."], T.red, p.firstOnly)
 		names(L["Not names"], T.red, p.bad)
 		b:Text(string.format(L["%d Players."], #p.list), { font = "bold" })
 		rule = M.StartRule(st.shuffle and "shuffle" or "paste")
