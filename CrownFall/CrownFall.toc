@@ -1,0 +1,28 @@
+## Interface: 16001
+## Title: CrownFall
+## Notes: Suicide Kings loot lists for your guild: Lists, calls for bids, Awards and one shared Log.
+## Version: 0.2.0
+## X-Date: 2026-12-09
+## Author: Shweep
+## IconTexture: Interface\AddOns\CrownFall\Media\icon.tga
+## Category: Raids
+## SavedVariables: CrownFallDB
+## AddonCompartmentFunc: CrownFall_OnAddonCompartmentClick
+
+Libs\LibStub\LibStub.lua
+Libs\CallbackHandler-1.0\CallbackHandler-1.0.lua
+Libs\LibDataBroker-1.1\LibDataBroker-1.1.lua
+Libs\LibDBIcon-1.0\LibDBIcon-1.0.lua
+Libs\LibDeflate\LibDeflate.lua
+Libs\AceComm-3.0\ChatThrottleLib.lua
+Libs\AceComm-3.0\AceComm-3.0.lua
+Locale\enUS.lua
+Core\Engine.lua
+Core\Codec.lua
+Core\Init.lua
+Core\Raid.lua
+Core\Sync.lua
+Core\Slash.lua
+Frames\Dialogs.lua
+Frames\Main.lua
+Frames\Minimap.lua
