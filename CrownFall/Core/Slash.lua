@@ -1,0 +1,61 @@
+-- CrownFall Slash: /crownfall and /cf.
+local ADDON, ns = ...
+local L, E, C = ns.L, ns.Engine, ns.Codec
+ns.loaded.Slash = true
+
+local function printList(name)
+	local G = ns.Guild()
+	if not G then ns.Print(L["Join a guild to use CrownFall: its Lists belong to your guild."]); return end
+	local sid = ns.Raid.DefaultSet()
+	if not sid then ns.Print(L["No List Sets yet. An officer makes one under List Sets."]); return end
+	local lists = E.SetLists(G, sid)
+	local pick = lists[1]
+	for _, l in ipairs(lists) do if name and l.name:lower() == name:lower() then pick = l end end
+	if not pick then return end
+	for line in (C.ListText(G, pick.id) .. "\n"):gmatch("(.-)\n") do ns.Print(line) end
+end
+
+local function printChecks()
+	local any = false
+	for name, c in pairs(ns.db and ns.db.checks or {}) do
+		any = true
+		ns.Print(string.format("%s: %d %s, %d %s%s", name, c.yes or 0, L["yes"], c.no or 0, L["no"], c.last and (" (" .. c.last .. ")") or ""))
+	end
+	if not any then ns.Print(L["No game checks recorded yet."]) end
+end
+
+local HELP = {
+	"/cf - " .. L["open or close the window"],
+	"/cf list [List] - " .. L["print a List in chat"],
+	"/cf export - " .. L["open Settings > Export"],
+	"/cf sync - " .. L["ask other copies for anything you're missing"],
+	"/cf checks - " .. L["what the game allowed and refused so far"],
+	"/cf version - " .. L["your CrownFall version"],
+}
+
+SLASH_CROWNFALL1, SLASH_CROWNFALL2 = "/crownfall", "/cf"
+SlashCmdList.CROWNFALL = function(msg)
+	local cmd, rest = (msg or ""):match("^%s*(%S*)%s*(.-)%s*$")
+	cmd = (cmd or ""):lower()
+	if cmd == "" then
+		if ns.Main then ns.Main.Toggle() end
+	elseif cmd == "help" then
+		for _, line in ipairs(HELP) do ns.Print(line) end
+	elseif cmd == "list" then
+		printList(rest ~= "" and rest or nil)
+	elseif cmd == "export" then
+		if ns.Main then ns.Main.Open("settings", "export") end
+	elseif cmd == "sync" then
+		if ns.InFight() then ns.Print(L["CrownFall waits until combat ends."]); return end
+		ns.Sync.requested = nil
+		ns.Sync.Hello()
+		ns.Sync.Request()
+		ns.Print(L["Asked the other copies for anything you're missing."])
+	elseif cmd == "checks" then
+		printChecks()
+	elseif cmd == "version" then
+		ns.Print(ns.VERSION)
+	else
+		for _, line in ipairs(HELP) do ns.Print(line) end
+	end
+end

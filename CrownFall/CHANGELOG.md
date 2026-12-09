@@ -1,0 +1,494 @@
+# CrownFall changelog
+
+## 0.1.0-beta14 (9 Dec 2026)
+
+Sizes for the window and the crown, a lock for the crown, a sound when a call asks you, and Attendance that reads
+right with two Raids running at once.
+
+*Heads up:*
+
+- *When Need or Pass comes up for a call, the game's ready check sound plays and its icon on your taskbar flashes. To
+  stop the sound, uncheck Play a sound when Need or Pass comes up under Settings, For you.*
+- *New List Set starts from pasted names, the guild's ranks or a copy. Import a CrownFall string... is still on
+  Settings, Export.*
+- *Still a beta for testing. Keep the old sheet going alongside it.*
+
+New:
+
+- **Size.** Settings, For you, Size has a row for Main window and one for Crown and mini panel, each from 80% to 125%.
+  The main window's size goes for its pop-ups and the Need or Pass window too. Each stays where you put it, and a big
+  window never runs off your screen. Reset my settings puts both back at 100%.
+- **Lock the crown.** Right-click the crown and pick Lock the crown. Then neither the crown nor the mini panel's top
+  bar drags it. A small lock shows in its corner while your mouse is over it. Unlock the crown is in the same menu.
+- **A sound and a flash for a call.** When Need or Pass comes up by itself for a call, the ready check sound plays and
+  the game's icon on your taskbar flashes, so you don't miss it in another window. Show Need or Pass doesn't play it.
+
+Changed:
+
+- **Attendance with two Raids.** An officer who isn't in a Raid's group sees it read-only, by the List Set they pick,
+  with whose group it is and where. A Player in the other List Set's Raid says which group they're in tonight, with
+  no buttons, so nobody is in two Raids at once. The Raid bar names each Raid running.
+- **New List Set** has three ways to start: pasted names, the guild's ranks or a copy. A CrownFall string brings back
+  the guild's whole Log, so Import stays on Settings, Export.
+- **The Log's Filter** is a little taller, so it shows whole without a scroll bar.
+- **Officer Tasks.** The checklist in the title bar says Officer Tasks for an officer.
+- **The guild's name** beside CrownFall in the title bar is green.
+- **Kinds of items** on Settings, Loot has soft lines between its columns.
+- **The Crown's mini panel opens** is the new name of that section on Settings, For you.
+
+## 0.1.0-beta13 (8 Dec 2026)
+
+Clearer words for the armor setting and Sign-offs needed, a crown that stays on your screen, and round choices in
+every menu where you pick one.
+
+*Heads up:*
+
+- *A click on the crown that closes the mini panel leaves the crown on your screen, so the next click opens the panel
+  again. Close on the mini panel puts both away.*
+- *Still a beta for testing. Keep the old sheet going alongside it.*
+
+Changed:
+
+- **The armor setting** on Settings, Guild is now "Let raiders Need armor that isn't their type", with an example
+  under it and what off and on do. The Log's Raid started line says the same: "raiders can Need other armor types."
+  It works as before.
+- **The crown** stays on your screen when a click on it closes the mini panel, through a reload too. Close on the mini
+  panel, Hide the crown or a pick under Show the crown button puts it away. With Only in raids, it still goes after
+  the raid. Its frame is silver now, to match the crown.
+- **Round choices in menus.** Where you can pick only one, the choices are round with a dot on the one picked: the
+  Raid menu in New List Set, Test in a dungeon, the List Set menu, and Export's month and night. Menus where several
+  can be on keep square boxes.
+- **Sign-offs needed** on Settings, Guild has 1, 2 and 3 beside its heading and plainer words. The six actions it
+  covers sit three across, each with a small gold mark.
+
+## 0.1.0-beta12 (8 Dec 2026)
+
+The screens are tighter. Help you only need once sits in an (i), Attendance and the Log take less room, and a click
+on the crown is the mini panel.
+
+*Heads up:*
+
+- *A click on the crown opens and closes the mini panel, and nothing else. To open the window, right-click the crown
+  or use the mini panel's button.*
+- *Settings, Loot has one box for an item now. Drag the item in or type its ID, then press Make it LC, Always include
+  or Always skip.*
+- *Still a beta for testing. Keep the old sheet going alongside it.*
+
+Changed:
+
+- **Help in an (i).** Lines that say the same thing every night now sit in an (i) you can hover: beside the List
+  names, on the Loot heading, beside the Log's Find box, at the top of Settings, Guild, and on LC items and Loot
+  exceptions. A raider's Read-only line stays on the page.
+- **Attendance, one line each.** A player's row is one line unless there's something to say. Someone Present outside
+  the raid group, or Absent in it, says so in amber.
+- **The Log.** Who recorded an entry is on its title line. An attendance entry names each status once: "Marked
+  Present: Fenwick Hale, Varra Quillfeather." The Filter button looks like the one on the Lists.
+- **Guild settings** say the lock once, at the top, and each locked group has a small lock on its heading.
+- **Settings, Loot** has one box for an item, under Add an item, with Make it LC, Always include and Always skip.
+- **Kinds of items** on Settings, Loot is three columns, each kind with its List in a small dropdown. A kind moved
+  off its usual List shows the List in gold. Hover it to see who moved it.
+- **New List.** How it starts is round choices, with Shuffled picked to begin with. The kinds are in three columns,
+  and one line under them says what moves from where.
+- **Round choices.** Every box where you pick one (Award Without Suicide, Add someone, a Player's characters) has
+  round choices with a dot, side by side.
+- **The crown.** Its tooltip is one line. A click opens and closes the mini panel and leaves the window as it is.
+- **Where you stand** says "4th of 5", and says where you stand among those Present only when it's different.
+
+## 0.1.0-beta11 (8 Dec 2026)
+
+You can make a List Set for any of Forever's raids now, before the game lists them, and the amber dot is round.
+
+*Heads up:*
+
+- *Every officer should update, so every copy picks the same List Set when a Raid starts.*
+- *New List Set no longer has Not listed: pick the raid it's for. A List Set made Not listed before still takes the
+  raid of its first Raid.*
+- *Still a beta for testing. Keep the old sheet going alongside it.*
+
+New:
+
+- **Forever's raids, ready now.** New List Set's Raid menu lists Barrow Deeps, Hyjal Summit and Onyxia's Lair, even
+  before the game's Group Finder does. Pick one, and starting a Raid in that raid picks the List Set, before or after
+  the game lists it. The Log notes the first Raid there. Raids that open later come in an update.
+
+Changed:
+
+- **Plainer words.** For is now Raid. Its menu is one list of raids, then a line and Test in a dungeon...
+- **Starting in another raid.** Starting a List Set in a raid other than the one it's for asks first. If it was picked
+  before the game listed its raid, the question says it's for this raid from then on.
+- **The amber dot** on the tasks icon, the bell and the Settings tab is round and lit from above. The dot in a round
+  choice is round too.
+
+## 0.1.0-beta10 (8 Dec 2026)
+
+Guild settings wait for Save changes, the things that can't be undone have names that say what they do, and menus fit
+their words.
+
+*Heads up:*
+
+- *Changes on Settings, Guild wait until you press Save changes. Until then nothing goes in the Log or to the other
+  officers.*
+- *Start over is now Erase all Lists and history, and a fresh start is Trim the Log. Both sit in Reset and clean up,
+  at the bottom of Settings, Guild, with Reset the guild's settings.*
+- *The tasks icon and the bell show a small amber dot in place of a number. Hover for how many.*
+- *Still a beta for testing. Keep the old sheet going alongside it.*
+
+New:
+
+- **Save changes.** On Settings, Guild, a change you make waits. A line under the sub tabs counts the changes not
+  saved yet, beside Discard and Save changes, and the Settings tab gets an amber dot. Each changed setting says Not
+  saved yet, with what's in force now. Putting one back takes it off the count. Save changes puts one Log entry for
+  each setting that really changed, however many times you pressed + or -. The changes wait while you switch sub tabs
+  or close the window, until a reload.
+
+Changed:
+
+- **Names that say what they do.** Erase all Lists and history and Trim the Log, everywhere they show: the buttons,
+  the boxes, the sign-offs, the tasks list and the Log.
+- **Reset and clean up.** Trim the Log, Reset the guild's settings and Erase all Lists and history each take one row,
+  with the name and buttons on one line and what it does under it. The sign-offs they need are said once, above them.
+  An ask that's waiting shows on its row, with who has signed off.
+- **Sign-offs needed** says it in a short line, then lists the six things it covers by name. When it's 1, each box
+  says exactly what happens as soon as you confirm.
+- **Menus fit their words.** A menu widens for its longest choice, and a longer one wraps onto a second line. A menu
+  opened near the right of your screen opens to the left.
+- **The Log's Filter menu** starts with Show (Just me, Only my groups, Every night and Hide undone entries), then Kind
+  of entry and List as round choices of one, then Clear filters once a filter is on. The Lists' Filter menu says why a
+  choice can't apply in fewer words.
+- **More room on Settings.** A setting nobody has changed no longer says so under itself. Check again sits beside
+  Officers' copies. On Player, In combat and Show the crown button put their choices side by side, and the mini
+  panel's four ways sit the way they do around the crown. A line marks where the sub tabs end and the page begins.
+- **Words.** Boxes say check and uncheck. The tasks list leads with what you'd sign off on.
+
+Fixed:
+
+- Settings no longer shows Export on top of Guild, Loot and Player for a moment as it opens.
+- A setting changed to the value it already has no longer goes in the Log.
+
+## 0.1.0-beta9 (8 Dec 2026)
+
+A List Set made for testing can go on one officer's word, and raiders no longer see an empty tasks icon.
+
+*Heads up:*
+
+- *Raiders no longer see the tasks icon in the title bar, since nothing in it was for them. It shows up when a newer
+  CrownFall is out.*
+- *Every officer should update, so a test List Set an officer deletes goes from their copy too.*
+- *Still a beta for testing. Keep the old sheet going alongside it.*
+
+New:
+
+- **Delete a test List Set.** A List Set made for a test dungeon reads, say, Deadmines (test) on the List Sets page,
+  with Delete for good... on its row. One officer confirms and it's gone from every copy, whatever Sign-offs needed
+  says. A List Set for a raid still takes the guild's sign-offs, and one that picked up a dungeon from its first Raid
+  isn't a test one.
+
+Changed:
+
+- **The tasks icon** is for officers. A raider sees it only while a newer CrownFall is out.
+
+## 0.1.0-beta8 (8 Dec 2026)
+
+Your guild picks how many sign-offs it needs, each List Set knows which raid it's for, and old List Sets and a big Log
+can be tidied away.
+
+*Heads up:*
+
+- *Sign-offs needed starts at 3. Testing alone, or with fewer than three officers? The guild master sets it to 1 or 2
+  first, in Settings, Guild.*
+- *An entry another officer's copy passes on now joins your Log once the officer who made it has been online, or once
+  as many officers as Sign-offs needed have it. Until then it waits in Entries to check, as before.*
+- *Every officer should update. From the first entry this version records, a Take off or a Reset of the guild's
+  settings made without sign-offs on an older CrownFall is set aside, and the Log says Not applied.*
+- *Still a beta for testing. Keep the old sheet going alongside it.*
+
+New:
+
+- **Sign-offs needed.** In Settings, Guild, the guild master picks 1, 2 or 3 (3 to start). One number covers every
+  sign-off. An ask already open keeps the number it was asked with, and at 1 it happens as soon as the officer
+  confirms.
+- **Which raid a List Set is for.** New List Set has For, a list of the game's Group Finder raids, so you can make a
+  List Set anywhere. Standing in a raid, it starts on that one. Left Not listed, a List Set takes the instance of its
+  first Raid, and the Log says so. Starting a Raid in one place on a List Set for another asks first.
+- **Test in a dungeon.** Under For, Test in a dungeon... opens the dungeons, the one you're in first, so they don't
+  crowd out the raids. A List Set for a dungeon shows as, say, Deadmines (test).
+- **Tidy finished List Sets.** The tasks list offers to archive a List Set once the Log shows it's finished: another
+  List Set for the same raid has raided in 3 raid weeks since, or a newer one has everyone on it and a Raid. Keep it
+  stops the question. Once it's archived and you've copied a backup string since, the tasks list offers to delete it
+  for good.
+- **Fresh start.** In Settings, Guild, above Start over, the guild master can ask for a fresh start that makes the
+  saved file smaller. Every List Set, List, Position, Player and alt stays, with the guild's settings, Loot lists and
+  the last year's attendance; the Log before it goes from every copy. It takes the guild's sign-offs, and every
+  officer needs this version. Once the Log passes 20,000 entries, the guild master's tasks list suggests one.
+
+Changed:
+
+- **Sharing is harder to fool.** One officer's copy can no longer vouch for another officer's entry. An entry counts
+  on the word of the officer who made it, or of as many officers as Sign-offs needed.
+- **Long menus** stop growing and scroll. A long list of raids or dungeons has a find box at its top.
+- **The Log** says where each Raid started, or that it started outside any instance.
+
+## 0.1.0-beta7 (8 Dec 2026)
+
+Sign-offs for what can't be undone, a tasks list in the title bar, and Lists that start the way the sheet does.
+
+*Heads up:*
+
+- *Quit the game fully and start it again after you update. This build adds new icon files, and a reload doesn't
+  read new files.*
+- *A click on the crown now opens the mini panel. Shift-click it, or pick Open the window on its right-click menu,
+  for the window. The minimap button and /cf still open the window.*
+- *Settings' tabs are now Guild, Loot and Player, with Export on its own at the right. Always and Never are now
+  Always include and Always skip, under Loot exceptions on the Loot tab.*
+- *Delete on the List Sets page is now Archive. Deleting a List Set for good, importing a string, resetting the
+  guild's settings and taking a Player off a List Set now take three officers' sign-offs, the one who asks included,
+  so a guild with fewer than three officers can't do them. Every officer who asks or signs off needs this version.*
+- *Shuffle asks for a reason, and works only until a List Set's first Raid.*
+- *Still a beta for testing. Keep the old sheet going alongside it.*
+
+New:
+
+- **Sign-offs.** Deleting an archived List Set for good, Start over, importing a string, resetting the guild's
+  settings and taking a Player off a List Set are asked by one officer and happen once three officers, the one who
+  asked included, have signed off within 7 days. A sign-off counts only when it comes from that officer's own game.
+  The officer who asked can withdraw it. While it's open, a Player being taken off shows Taking off? on their row.
+- **Start over.** In Settings, Guild, the guild master can ask to clear CrownFall for the whole guild: every List
+  Set, Player, Raid and Log entry goes on every copy, while the guild's settings, LC items and Loot exceptions stay.
+  Asking and signing off each take typing the guild's name, with Copy a backup beside it.
+- **Import, read first.** Paste a CrownFall string and see what it would add (how many entries are new to your Log,
+  the dates, who recorded them, any new List Sets) before you ask. Its entries join once three officers, each
+  pasting the very same string, have signed off.
+- **Tasks.** A checklist beside minimize, with a count, lists what waits for you: sign-offs to give, a reminder to
+  save a backup string after a Raid ends (keep it somewhere safe, like your officers' Discord), Attendance updates,
+  the other group's Awards, settings another officer changed and a newer CrownFall.
+- **How Lists start.** A new List Set's Armor is its Weapon reversed, and its Tier is shuffled on its own. From
+  pasted names Weapon keeps your order; with Shuffle them, or from the guild's ranks, Weapon is shuffled. The page
+  says so before you create it, and again above its Lists.
+- **Kinds of items per List.** A new List asks which kinds of items it's for (Rings, Trinkets, Cloaks and so on) and
+  says where each goes now. Settings, Loot, Kinds of items shows each kind's List and who set it, with Change... to
+  send it elsewhere.
+- **Every night in the Log.** Filter, Every night shows what matches from every night, newest first, with a heading
+  for each night.
+- **Export by month.** The spreadsheet export picks a month, then a night, as far back as the Log goes. A very big
+  export asks first.
+- **Where the mini panel opens.** Settings, Player: down or up, to the right or the left of the crown.
+
+Changed:
+
+- **Archive.** An archived List Set leaves the list for everyone and keeps its Lists, Positions and Log, and an
+  officer can restore it.
+- **Shuffle** asks for a reason, which goes in the Log. Shuffling Weapon or Armor shuffles the one you pressed and
+  makes the other its reverse; Tier and any other List shuffle alone. After a List Set's first Raid the button is
+  greyed, with the reason.
+- **The Log** shows 100 entries at a time, with Show 100 more, instead of stopping at 300.
+- **The look.** The List Set's name in the title bar is gold. Filter's reasons sit small and grey under their
+  choice, with a lock. Dates in the Log carry a short year, like Fri 5 Dec '26. Settings' tabs cast a soft shadow
+  when the page scrolls under them. The mini panel's bell is a bell, and its title is smaller.
+- **Faster with a big Log.** Logging out with years of entries takes seconds, not minutes, and the saved file is
+  smaller.
+
+Fixed:
+
+- **Find and Just me** in the Log no longer stop with an error when the Log holds a roll-in.
+- **Scroll bars** no longer linger beside a reused dialog, and dropdowns that fit show none.
+
+## 0.1.0-beta6 (8 Dec 2026)
+
+Officers choose which loot joins the loot queue, and loot from trash and chests can join too.
+
+*Heads up:*
+
+- *Loot now joins the loot queue from Rare up, whatever the group's loot threshold. Officers can change it in
+  Settings, For the guild, under Loot and bids.*
+- *Loot from trash and chests in a dungeon or raid now joins the loot queue too, under Trash, in the order it
+  dropped.*
+- *The LC items tab in Settings is now called Items.*
+- *Still a beta for testing. Keep the old sheet going alongside it.*
+
+New:
+
+- **Lowest quality for the loot queue.** Uncommon, Rare or Epic, in Settings, For the guild, under Loot and bids. It
+  stays the same while a Raid runs. When the group's loot threshold is higher, the Loot panel says so: an item under
+  the threshold that someone else loots never reaches the Loot Master's screen.
+- **Always or Never.** In Settings, Items, officers can set an item to always join the loot queue, whatever its
+  quality (a blue everyone wants), or never join (a crafting material nobody bids on). Drag the item in, or type its
+  item ID or link. Each one shows who set it, and every change goes in the Log.
+- **Trash and chests.** Loot from trash and chests joins by the same rules, in the order it dropped, under Trash. A
+  chest a boss drops counts as that boss's loot.
+
+Changed:
+
+- **Item IDs are checked.** Mark LC, Always, Never and Add item tell you when a number isn't an item, instead of
+  taking it.
+
+## 0.1.0-beta5 (8 Dec 2026)
+
+Headings in the font from the mockups.
+
+*Heads up:*
+
+- *Quit the game fully and start it again after you update. This build adds a new font file, and a reload doesn't
+  read new files.*
+- *Still a beta for testing. Keep the old sheet going alongside it.*
+
+Changed:
+
+- **Headings** (the window's title, Loot, List Sets, an item's name in Need or Pass) use Marcellus, the font in the
+  mockups, in place of the game's own.
+
+## 0.1.0-beta4 (8 Dec 2026)
+
+Everything our own check of the code turned up is fixed: officers' copies agree in more cases, catching up is
+sturdier, and the window stays out of your way in a fight.
+
+*Heads up:*
+
+- *Still a beta for testing. Keep the old sheet going alongside it.*
+- *CrownFall works your Lists out again from the Log when you log in. Where someone was rolled in and Players above
+  them moved later, the newcomer now keeps the spot they rolled, so a Position or two can differ from beta3.*
+- *An Undo that would wipe out another officer's later change to the same Players or item is set aside, and the Log
+  says why. In a saved Log where that already happened, the later change comes back.*
+
+Fixed:
+
+- **Catching up.** A copy that was away a week gets everything, not just the last day: it asks for the entries it's
+  missing by name, and one still behind an officer's copy asks for the whole Log (at most every ten minutes). Entries
+  that arrive newest first no longer wait on each other forever. One copy answers a catch-up, officers' copies first,
+  instead of everyone sending at once.
+- **Messages the game won't send.** CrownFall notices when the game refuses a message and tries again, three tries in
+  all. A call for bids that didn't go out shows Couldn't reach until it does.
+- **Someone who isn't an officer any more.** An entry made by someone who has since left the guild or changed rank
+  waits until an officer's copy vouches for it, instead of being turned away with everything after it. If the guild
+  roster hasn't loaded yet, CrownFall looks again when it has.
+- **Who counts as an officer.** Once it's picked, every copy takes a change to it only from the guild master.
+- **Damaged saved data.** Every entry is checked before it joins the Log. A damaged one in your saved data is set
+  aside and kept, the rest loads, and chat says so. A damaged entry in an import is skipped.
+- **A Raid that ended too soon.** A Raid runs until the weekly reset by the clock, so a copy that works the reset
+  out a little differently no longer ends it at once. If an older entry arrives after CrownFall ended a Raid or a
+  waiting setting by the clock, that's taken back.
+- **Undo and List Sets.** Copy List Set and New List Set keep what they copied, so undoing an older entry can't change
+  another List Set. Where a List Set made before beta4 depends on it, Undo says so instead.
+- **Small rules.** Guests to remove counts only the weeks after a Guest's reset. A bar typed in a List name becomes a
+  slash. Reset settings puts back every setting except Who counts as an officer, and the Log names the ones that
+  changed.
+- **Group loot.** Each item is counted once, whether it showed in the loot window or as a roll. Two of the same item
+  from one boss stay two, and trash loot after a kill isn't filed under the boss.
+- **Guild members rolled in as Guests.** Someone on the guild roster counts as guild even when the game won't say.
+  When CrownFall can't tell at all, they wait at the top of Attendance instead of becoming a Guest.
+- **Realm names.** A name with your own realm on the end counts as the same Player.
+- **Take over** keeps the Needs the Loot Master pressed for raiders without CrownFall and the answers whispered from
+  outside the group.
+- **Raiders outside the group** (asked by whisper) now hear when a call closes, how long is left, and when bids are
+  reset.
+- **Need or Pass** comes back after a fight only for someone who hasn't answered or closed it. Call again still asks.
+- **Reset bids.** An item's LC can't be changed between Reset bids and its Award, and the button says why. A raider's
+  Bids reset line goes once the item gets an Award or an Award Without Suicide.
+- **In a fight.** Import, Copy, Merge and Create can't be used, nor Undo, Award, For you or Reset my settings, and
+  the menu doesn't open. In Locked mode the mini panel's buttons lock too. In Fade mode the window comes back only
+  once combat, the boss fight and the game's restriction are all over.
+- **Typing boxes.** A typing box reused for something else lets go of what was typed in it, so the Log's Find text
+  can't land in a Settings number. Locked number boxes in For the guild can't be typed in, and look dimmed.
+- **The Loot Master asked in their own call** has Show Need or Pass on the call box and the mini panel.
+- **A raider's mini panel** shows what Up for bids shows: the time left, "The call is closed." and the reset line.
+- **Layout.** A long item name in Need or Pass no longer runs into the List line. A long name with two tags on Lists
+  no longer runs under the Status pill. Latest winners' time fits a 12-hour clock.
+- **Reset my settings** no longer stops the minimap button's hide and place from saving until a reload.
+
+## 0.1.0-beta3 (8 Dec 2026)
+
+Making a List Set works again, the crown stays where you put it, and officers can see each other's settings changes.
+
+*Heads up:*
+
+- *Still a beta for testing. Keep the old sheet going alongside it.*
+
+Fixed:
+
+- **Making a List Set.** Making a List Set, starting a Raid and everything else that writes to the Log stopped with
+  an error ("attempt to call a nil value"). They work again.
+- **The crown.** Minimize no longer loses the crown and its mini panel a moment later, and they come back after a
+  reload until you close them. The mini panel has a Close button, and right-clicking the crown offers Show or Hide the
+  mini panel and Hide the crown.
+- **Button text** stays in the middle of the button after a click.
+- **CrownFall's small box** (a confirm or a note) closes when a fight starts, so it never holds your keyboard in a
+  fight. A note box no longer closes when another officer's change arrives.
+
+New:
+
+- **Settings changes between officers.** The Settings tab shows a count when another officer changed a guild setting
+  or an LC item, and each line they changed says New. If two officers changed one setting at about the same time, the
+  line says whose is in force. A change that waits for the Raid to end says so on its line and in the Log.
+- **Officers' copies.** Settings, For the guild, shows each officer's CrownFall and whether it has the same Log as
+  yours, with Check again.
+- **Alts from guild notes.** When someone's guild note says "Alt of Thalos", "Thalos's alt" or "Main: Thalos
+  Brightward", CrownFall suggests the link: Attendance offers Link to Thalos Brightward, Link as an alt fills the name
+  in, and a New List Set from the guild's ranks starts that alt unticked. The officer note counts first, when you can
+  see it. Nothing is linked until an officer clicks.
+
+## 0.1.0-beta2 (8 Dec 2026)
+
+The look we planned: the CrownFall window now looks like the mockups.
+
+*Heads up:*
+
+- *Quit the game fully and start it again after you update. This build adds new font and icon files, and a reload
+  doesn't read new files.*
+- *Still a beta for testing. Keep the old sheet going alongside it.*
+
+New:
+
+- **Where you stand.** A raider sees their Position on each List, and among those here tonight, with their missed
+  weeks.
+- **Latest winners.** A raider sees tonight's winners from both groups, newest first, with a link to the Log.
+
+Changed:
+
+- **A new look.** A dark window with the crown in its title bar, tabs, a Raid bar with tonight's counts, and a footer
+  that says whose view you're in. Flat buttons, rounded pills and tags, new icons, and a new font (Roboto Condensed).
+- **Lists.** A table with a header row, a coloured tag for each status (Present, Waitlist, Absent, Other group), Wins
+  and Bid tags during a call, and your own row marked.
+- **Loot and bidding.** Each item is a card with its type, the item up now is highlighted, and the call for bids has
+  its own box: who we're waiting on, who passed, and the bidders with what a win would replace.
+- **Need or Pass.** Bigger Need and Pass buttons, the seconds left in gold, and a bar that runs down.
+- **Attendance.** Present, Waitlist and Absent as one switch on each row, and a callout when someone joins the group
+  or isn't on the Lists yet.
+- **Up for bids.** A raider's own answer shows as a coloured tag, with Show Need or Pass right under it.
+- **Log, Settings and List Sets.** Night bands in the Log, settings in groups, and the List Sets in one card with
+  Rename, Copy and Delete.
+- **The mini panel and the small windows** have the same look.
+
+## 0.1.0-beta1 (8 Dec 2026)
+
+The first build for the game: everything planned so far, for a first test with two groups of five.
+
+*Heads up:*
+
+- *This is a beta for testing. Keep the old sheet going alongside it until the guild trusts it.*
+- *Nothing works during a fight: CrownFall waits until it ends.*
+
+New:
+
+- **Lists.** List Sets for each raid, with Weapon, Armor and Tier Lists. Make a List Set from pasted names, the guild's
+  ranks, a copy or an import; rename, delete and restore it on the List Sets page. Move a Player up or down with a
+  reason, roll in new members and Guests below the top 5, shuffle, add a List, take someone off.
+- **Raids.** Start a Raid and the group's Players are marked Present. Attendance shows who joined or left the group,
+  anyone not on the Lists, and Add someone. Two groups can raid on one List Set at the same time. Any officer in the
+  group can Take over. A Raid ends itself 6 hours after its last entry, or at the weekly reset.
+- **Groups of five.** A Raid can run in a dungeon with a party of five: calls for bids go over the party, and the
+  winner line goes to party chat.
+- **Loot and bidding.** Each boss's loot joins a queue in the order it dropped; add an item by hand by dragging it or
+  typing its ID. Call for bids: raiders with CrownFall answer Need or Pass in a small window, anyone who can't use the
+  item passes by themselves, and the top Present bidder is highlighted. Close now ends a call early, and the Loot
+  Master presses Need for anyone without CrownFall. Award, Award Without Suicide (Passed, Sharded or Other, with a
+  note), Reset bids, and Undo, which asks first.
+- **Winner line.** After an Award, CrownFall posts who won and who is next in group chat, or leaves the line to copy.
+- **Log.** Every change, newest first, one night at a time, with Find, Filter (Just me, Only my groups, kind of entry,
+  List, hide undone) and Copy for Discord.
+- **Settings.** For the guild (officers; the rules a Raid runs on stay fixed while any Raid runs), LC items, For you,
+  and Export.
+- **Export.** Rows to paste into a spreadsheet (the Log, Positions or Attendance), the CrownFall string for a backup or
+  a new officer, and a readable copy CrownFall writes into its saved file at each logout or reload.
+- **Sharing.** Officers' copies share every entry over the guild channel and catch up after a fight or a disconnect;
+  raiders with CrownFall carry the Log and read everything.
+- **The crown.** A small crown button on your screen opens the window; right-click it for the mini panel. The minimap
+  button and /cf always open the window.

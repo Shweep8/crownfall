@@ -1,0 +1,1198 @@
+-- CrownFall Sync: Log entries over the guild addon channel, catch-up from any copy, fingerprints heard from officers
+-- (decision 48), and calls for bids with their answers over the group's addon channel (raid, or party for a group of
+-- five), whispers to Present Players outside the group (decisions 46, 52). Nothing goes out in combat, a boss fight or
+-- while the game refuses addon messages: it waits for the next chance (decision 32). Raiders carry, never record.
+local ADDON, ns = ...
+local L, E, C = ns.L, ns.Engine, ns.Codec
+ns.loaded.Sync = true
+local Sync = {}
+ns.Sync = Sync
+
+local AceComm = LibStub and LibStub("AceComm-3.0", true)
+if AceComm then AceComm:Embed(Sync) end
+
+local outbox = {}
+Sync.peers = {}      -- [key] = version, for anyone heard from (who has CrownFall)
+Sync.copies = {}     -- [key] = what an officer's copy said in its last hello: { name, n, lastT, top, at }
+Sync.status = "idle"
+
+-- ---------------------------------------------------------------- sending
+
+local RESULT = Enum and Enum.SendAddonMessageResult or {}
+local LOCKDOWN = RESULT.AddOnMessageLockdown or 11
+local NOT_IN_GROUP = RESULT.NotInGroup or 5
+Sync.TRIES = 3 -- a refused message is tried this many times in all
+
+-- Did the game refuse it? The bundled AceComm passes on only sent or not (true or false) where the game gives a code;
+-- another addon's copy of AceComm may pass the code itself. Either way a refusal is noticed (the self-audit's B4).
+local function refused(result)
+	return result ~= nil and result ~= true and result ~= 0 and result ~= RESULT.Success
+end
+
+local function sendNow(m)
+	if not Sync.SendCommMessage then return false end
+	local text = m.build and m.build() or m[1]
+	local told = false
+	Sync:SendCommMessage(ns.PREFIX, text, m[2], m[3], m[4] or "NORMAL", function(_, sent, total, result)
+		if told then return end
+		if refused(result) then
+			told = true
+			Sync.Refused(m, result)
+		elseif sent == total then
+			told = true
+			ns.Check("addon message " .. tostring(m[2]), true)
+			Sync.lockdown = false
+			-- a call that waited has gone out: the people it asks can answer after all
+			local call = Sync.call
+			if m.call and call and call.id == m.call and call.unreachable then call.unreachable = nil; ns.Signal("Call") end
+		end
+	end)
+	return true
+end
+
+-- The game refused a message: it waits in the outbox and is tried again (at most Sync.TRIES times in all); a call for
+-- bids that didn't go out shows everyone it asks under Couldn't reach until it does (decision 73)
+function Sync.Refused(m, result)
+	ns.Check("addon message " .. tostring(m[2]), false, result)
+	if m[2] ~= "WHISPER" then Sync.lockdown = true end
+	local call = Sync.call
+	if m.call and call and call.id == m.call and call.open then call.unreachable = true; ns.Signal("Call") end
+	if result == NOT_IN_GROUP then return end
+	m.tries = (m.tries or 1) + 1
+	if m.tries <= Sync.TRIES then
+		outbox[#outbox + 1] = m
+		Sync.status = "waiting"
+	else
+		ns.Check("addon message given up", false, m[2])
+	end
+	ns.Signal("Sync")
+end
+
+-- Queue a message; it goes out as soon as the game allows. opts: { call = call ID (a call for bids), build = a
+-- function that makes the text when it goes out }
+function Sync.Send(text, channel, target, prio, opts)
+	if not channel then return end
+	local m = { text, channel, target, prio }
+	if opts then m.call, m.build = opts.call, opts.build end
+	if ns.CanSend() and #outbox == 0 then
+		sendNow(m)
+	else
+		outbox[#outbox + 1] = m
+		Sync.status = "waiting"
+	end
+end
+
+function Sync.Flush()
+	if #outbox == 0 or not ns.CanSend() then return end
+	local list = outbox
+	outbox = {}
+	for _, m in ipairs(list) do
+		local call = Sync.call
+		-- calls for a group you've left don't go out late, nor a call that has closed since
+		if m[2] ~= "PARTY" and m[2] ~= "RAID" or ns.Raid.Channel() == m[2] then
+			if not m.call or (call and call.id == m.call and call.open) then sendNow(m) end
+		end
+	end
+	if #outbox == 0 then Sync.status = "idle" end
+	ns.Signal("Sync")
+end
+
+function Sync.Waiting() return #outbox end
+
+ns.On("PLAYER_REGEN_ENABLED", function() ns.After(1, Sync.Flush) end)
+ns.On("ADDON_RESTRICTION_STATE_CHANGED", function() Sync.lockdown = false; ns.After(1, Sync.Flush) end)
+ns.On("ENCOUNTER_END", function() ns.After(2, Sync.Flush) end)
+
+-- ---------------------------------------------------------------- the guild channel: entries, hello, catch-up
+
+local function guildOK() return IsInGuild and IsInGuild() and ns.Guild() ~= nil end
+
+-- A new entry recorded here goes to every copy in the guild
+ns.Listen("Entry", function(e, mine)
+	if not (e and mine and guildOK()) then return end
+	Sync.Send(C.Pack("E", "-") .. "|" .. C.PackEntries({ e }), "GUILD", nil, "ALERT")
+	Sync.Announce()
+end)
+
+-- Hello: my version, how many entries, the newest time, and (officers) a short fingerprint of the newest entries
+-- ask = true asks every officer's copy to say hello back, so Settings can show whether each has the same Log
+function Sync.Hello(ask)
+	local G = ns.Guild()
+	if not G or not guildOK() then return end
+	local last = G.log[#G.log]
+	local officer = ns.AmOfficer()
+	local heads = officer and table.concat(E.Heads(G, 8), ",") or ""
+	-- the Start over this copy's Log begins with, if any (decision 114): copies on different ones don't compare counts
+	local era = G.era and G.era.id or ""
+	-- my newest entry: my word for it, and through each entry's own one before it, for every one I made (decision 123)
+	local mine = officer and G.mine and G.mine[ns.Me()] or ""
+	Sync.Send(C.Pack("H", ns.VERSION, #G.log, last and last.t or 0, heads, ask and "?" or "", era, mine), "GUILD", nil, "BULK")
+end
+
+-- Settings > Guild: ask the officers' copies again (not more than once in 20 seconds)
+function Sync.CheckCopies()
+	if Sync.checked and GetTime() - Sync.checked < 20 then return false end
+	Sync.checked = GetTime()
+	Sync.Hello(true)
+	return true
+end
+
+-- How an officer's copy compares with mine, from its last hello: "same", "behind", "ahead" or "differs"
+function Sync.CopyState(c)
+	local G = ns.Guild()
+	if not (G and c) then return nil end
+	local last = G.log[#G.log]
+	local myT, myN = last and last.t or 0, #G.log
+	if c.lastT < myT or (c.lastT == myT and c.n < myN) then return "behind" end
+	if c.lastT > myT or c.n > myN then return "ahead" end
+	local top = E.Heads(G, 1)[1]
+	if top and c.top and c.top ~= top then return "differs" end
+	return "same"
+end
+
+-- After recording, officers' heads go out (a little later, once a burst of entries is done)
+function Sync.Announce()
+	if Sync.announcing then return end
+	Sync.announcing = true
+	ns.After(5, function() Sync.announcing = false; Sync.Hello() end)
+end
+
+-- Short fingerprints of what I have since a time: my Log, and entries held for an earlier one (so no copy sends those
+-- again; the self-audit's B5). Entries waiting on a vouch are left out, so an officer's copy sends them and vouches.
+local function fp8s(G, since)
+	local r = {}
+	for i = #G.log, 1, -1 do
+		local e = G.log[i]
+		if e.t < since then break end
+		r[#r + 1] = (e.h or C.Fingerprint(e) or ""):sub(1, 8)
+	end
+	for _, e in pairs(G.held) do
+		if (e.t or 0) >= since and e.h then r[#r + 1] = e.h:sub(1, 8) end
+	end
+	return table.concat(r, ",")
+end
+
+-- Where catch-up starts: the newest entry when this session began (decision 48's day before it), so a copy away a
+-- week that hears one new entry first still asks for the week (the self-audit's B2)
+Sync.floorT = nil
+local function newest(G)
+	local last = G.log[#G.log]
+	return last and last.t or 0
+end
+
+-- Ask for what I'm missing: everything since a day before my newest entry (or this session's first), minus what I have.
+-- since = 0 asks for everything.
+function Sync.Request(since)
+	local G = ns.Guild()
+	if not G or not guildOK() then return end
+	if Sync.requested and GetTime() - Sync.requested < 20 then return end
+	Sync.requested = GetTime()
+	local floor = math.min(newest(G), Sync.floorT or newest(G))
+	since = since or math.max(0, floor - 86400)
+	local rid = E.Hex8(ns.Me() .. GetTime())
+	Sync.myRequest = rid
+	Sync.askedSince = since
+	Sync.status = "catching up"
+	Sync.Send(C.Pack("Q", rid, since, fp8s(G, since)), "GUILD", nil, "BULK")
+	ns.Signal("Sync")
+end
+
+-- Answering a request or a fetch: one copy answers, the rest stay quiet. Officers' copies wait less than raiders'.
+-- Before sending, a copy claims the answer (S) and gives the others a moment to stand down; when two claim at once
+-- the name first in order answers (the self-audit's B5).
+local answering = {}   -- [rid] = "waiting", "claimed"
+Sync.answering = answering
+Sync.CLAIM_WAIT = 0.6
+
+local function sendEntries(rid, list)
+	local chunk = {}
+	for i, e in ipairs(list) do
+		chunk[#chunk + 1] = e
+		if #chunk == 40 or i == #list then
+			Sync.Send(C.Pack("E", rid) .. "|" .. C.PackEntries(chunk), "GUILD", nil, "BULK")
+			chunk = {}
+		end
+	end
+end
+
+local function answerLater(rid, list)
+	if #list == 0 or answering[rid] then return end
+	answering[rid] = "waiting"
+	local wait = ns.AmOfficer() and (0.3 + math.random() * 1.2) or (1.5 + math.random() * 2.5)
+	ns.After(wait, function()
+		if answering[rid] ~= "waiting" then return end
+		answering[rid] = "claimed"
+		Sync.Send(C.Pack("S", rid), "GUILD", nil, "ALERT")
+		ns.After(Sync.CLAIM_WAIT, function()
+			if answering[rid] ~= "claimed" then return end
+			answering[rid] = nil
+			sendEntries(rid, list)
+		end)
+	end)
+end
+
+local function onClaim(sender, p)
+	local rid = p[2]
+	if not rid or not answering[rid] then return end
+	if answering[rid] == "waiting" or E.Key(sender) < E.Key(ns.Me()) then answering[rid] = nil end
+end
+
+local function onRequest(sender, p)
+	local G = ns.Guild()
+	if not G then return end
+	local rid, since, have = p[2], tonumber(p[3]) or 0, p[4] or ""
+	if not rid or rid == "" or rid == "-" then return end
+	local known = {}
+	for f in have:gmatch("[^,]+") do known[f] = true end
+	local list = {}
+	for _, e in ipairs(G.log) do
+		if e.t >= since and not known[(e.h or ""):sub(1, 8)] then list[#list + 1] = e end
+	end
+	answerLater(rid, list)
+end
+
+-- Fetch entries by id: the earlier entries a held one needs, at most once a minute each
+local fetched = {}
+function Sync.Fetch(ids)
+	local G = ns.Guild()
+	if not G or not guildOK() then return end
+	local ask = {}
+	for _, id in ipairs(ids) do
+		if not G.byId[id] and not (fetched[id] and GetTime() - fetched[id] < 60) then
+			fetched[id] = GetTime()
+			ask[#ask + 1] = id
+			if #ask == 12 then break end
+		end
+	end
+	if #ask == 0 then return end
+	Sync.Send(C.Pack("R", E.Hex8("R" .. ns.Me() .. GetTime() .. ask[1]), table.concat(ask, ",")), "GUILD", nil, "BULK")
+end
+
+-- Ask one officer's copy for its own sign-offs by id (decision 114): only theirs counts, so only theirs answers
+local fetchedFrom = {}
+function Sync.FetchFrom(name, ids)
+	local G = ns.Guild()
+	local key = E.Key(name)
+	if not G or not key or not guildOK() then return end
+	local ask = {}
+	for _, id in ipairs(ids) do
+		local k = key .. ">" .. id
+		if not G.byId[id] and not (fetchedFrom[k] and GetTime() - fetchedFrom[k] < 60) then
+			fetchedFrom[k] = GetTime()
+			ask[#ask + 1] = id
+			if #ask == 12 then break end
+		end
+	end
+	if #ask == 0 then return end
+	Sync.Send(C.Pack("R", E.Hex8("R" .. ns.Me() .. GetTime() .. ask[1]), table.concat(ask, ","), key), "GUILD", nil, "BULK")
+end
+
+-- Sign-offs here that wait for their own officer's copy: by officer, the ids to ask them for
+function Sync.SignOffsWanted(G)
+	local want = {}
+	local function add(rec, id)
+		local k = E.Key(rec)
+		if k and id and not G.byId[id] then want[k] = want[k] or {}; want[k][#want[k] + 1] = id end
+	end
+	for _, e in pairs(G.unverified) do if E.SIGN_KINDS[e.k] then add(e.rec, e.id) end end
+	for _, e in pairs(G.held) do
+		if e.k == "start-over" then
+			for _, s in ipairs(E.StartSigners(e)) do if not s.own then add(s.rec, s.x.id) end end
+		end
+	end
+	return want
+end
+
+local function onFetch(sender, p)
+	local G = ns.Guild()
+	if not G then return end
+	local rid, list = p[2], {}
+	if not rid or rid == "" or rid == "-" then return end
+	-- asked of one copy only (its own sign-offs, decision 114)
+	if p[4] and p[4] ~= "" and p[4] ~= E.Key(ns.Me()) then return end
+	for id in (p[3] or ""):gmatch("[^,]+") do
+		if G.byId[id] then list[#list + 1] = G.byId[id] end
+	end
+	table.sort(list, E.Before)
+	answerLater(rid, list)
+end
+
+-- What came in and couldn't be applied yet: held (waiting for an earlier entry), to check (carried, not vouched for, or
+-- the roster can't say yet) and waiting (its recorder isn't an officer today; decision 98). Kept with the guild's data,
+-- each at most this many (the oldest go first).
+Sync.KEEP = { held = 2000, unverified = 500, waiting = 300 }
+local BUCKET = { hold = "held", check = "unverified", wait = "waiting" }
+
+local function cap(G, name)
+	local b, n = G[name], 0
+	for _ in pairs(b) do n = n + 1 end
+	if n <= Sync.KEEP[name] then return end
+	local list = {}
+	for id, e in pairs(b) do list[#list + 1] = e end
+	table.sort(list, E.Before)
+	for i = 1, n - Sync.KEEP[name] do b[list[i].id] = nil; G.from[list[i].id] = nil end
+end
+
+-- Put an entry where its verdict says. Returns applied (true when it joined the Log) and changed (something moved
+-- or a new fingerprint was vouched for, so the others are worth another look).
+local function place(G, e, sender, verdict, why, now)
+	local id = e.id
+	if verdict == "apply" then
+		G.held[id], G.unverified[id], G.waiting[id], G.from[id] = nil, nil, nil, nil
+		E.Vouch(G, e)
+		local added = E.Add(G, e, now)
+		return added and true or false, true
+	elseif BUCKET[verdict] then
+		local into = BUCKET[verdict]
+		local changed = false
+		-- a held entry passed every check but the order: it vouches for the entries before it now (the self-audit's B1)
+		if verdict == "hold" and E.Vouch(G, e) then changed = true end
+		if not G[into][id] then
+			for _, b in pairs(BUCKET) do if b ~= into then G[b][id] = nil end end
+			G[into][id] = e
+			G.from[id] = sender
+			changed = true
+		end
+		return false, changed
+	end
+	-- refused or a duplicate
+	local was = G.held[id] or G.unverified[id] or G.waiting[id]
+	G.held[id], G.unverified[id], G.waiting[id], G.from[id] = nil, nil, nil, nil
+	if verdict == "refuse" then ns.Check("entry refused", false, (why or "?") .. " " .. tostring(e.rec)) end
+	return false, was ~= nil
+end
+
+-- Look at everything waiting again until nothing more settles. Returns how many joined the Log.
+local settleNow
+local function settle(G)
+	G.from, G.waiting = G.from or {}, G.waiting or {}
+	local now = ns.Now()
+	return E.Batch(G, now, function() return settleNow(G, now) end)
+end
+settleNow = function(G, now)
+	local applied, changed = 0, true
+	while changed do
+		changed = false
+		for _, name in ipairs({ "held", "unverified", "waiting" }) do
+			local ids = {}
+			for id in pairs(G[name]) do ids[#ids + 1] = id end
+			for _, id in ipairs(ids) do
+				local e = G[name][id]
+				if e then
+					local verdict, why = E.Judge(G, e, G.from[id], ns.IsOfficer, now, ns.RecorderIsOfficer, ns.RankOf, ns.Me())
+					local a, c = place(G, e, G.from[id], verdict, why, now)
+					if a then applied = applied + 1 end
+					if c then changed = true end
+				end
+			end
+		end
+	end
+	for name in pairs(Sync.KEEP) do cap(G, name) end
+	return applied
+end
+Sync.Settle = settle
+
+-- The earlier entries held ones need that nothing here has: fetched by id
+local function missing(G)
+	local out, seen = {}, {}
+	for _, e in pairs(G.held) do
+		for _, id in ipairs(E.MissingPrev(G, e)) do
+			if not seen[id] and not G.held[id] and not G.unverified[id] and not G.waiting[id] then
+				seen[id] = true
+				out[#out + 1] = id
+			end
+		end
+	end
+	return out
+end
+
+-- Ask the officers' copies whether they have entries nothing here vouches for yet (Y); an officer's copy that has
+-- them says so (O), and they're taken (decisions 48 and 98). Each is asked about at most three times a session.
+local askedAbout = {}
+function Sync.AskOfficers()
+	if Sync.askSoon then return end
+	Sync.askSoon = true
+	ns.After(2 + math.random() * 3, function()
+		Sync.askSoon = false
+		local G = ns.Guild()
+		if not G or not guildOK() then return end
+		if Sync.askedAt and GetTime() - Sync.askedAt < 30 then
+			ns.After(30 - (GetTime() - Sync.askedAt) + 0.5, Sync.AskOfficers)
+			return
+		end
+		local list = {}
+		for _, name in ipairs({ "unverified", "waiting" }) do
+			for _, e in pairs(G[name]) do
+				local f = e.h and e.h:sub(1, 12)
+				if f and not E.Confirmed(G, f, e.rec) and not E.SIGN_KINDS[e.k] and (askedAbout[f] or 0) < 3 then list[#list + 1] = e end
+			end
+		end
+		if #list == 0 then return end
+		table.sort(list, E.Before)
+		local fps = {}
+		for i = #list, math.max(1, #list - 19), -1 do
+			local f = list[i].h:sub(1, 12)
+			askedAbout[f] = (askedAbout[f] or 0) + 1
+			fps[#fps + 1] = f
+		end
+		Sync.askedAt = GetTime()
+		Sync.Send(C.Pack("Y", table.concat(fps, ",")), "GUILD", nil, "BULK")
+		if #list > 20 then ns.After(31, Sync.AskOfficers) end
+	end)
+end
+
+local vouching = {}    -- [fingerprints] = { [f] = its recorder } while this officer's copy waits to say it has them
+local function onAsk(sender, p)
+	local G = ns.Guild()
+	if not G or not ns.AmOfficer() then return end
+	local want = {}
+	for f in (p[2] or ""):gmatch("[^,]+") do want[f:sub(1, 12)] = true end
+	local have, recs = {}, {}
+	for _, e in ipairs(G.log) do
+		local f = e.h and e.h:sub(1, 12)
+		if f and want[f] then have[#have + 1] = f; recs[f] = e.rec; want[f] = nil end
+	end
+	if #have == 0 then return end
+	local key = table.concat(have, ",")
+	if vouching[key] then return end
+	vouching[key] = recs
+	ns.After(0.3 + math.random() * 1.7, function()
+		if not vouching[key] then return end
+		vouching[key] = nil
+		Sync.Send(C.Pack("O", key), "GUILD", nil, "BULK")
+	end)
+end
+
+local function onVouch(sender, p)
+	local G = ns.Guild()
+	if not G or ns.IsOfficer(sender) ~= true then return end
+	local who = E.Key(sender)
+	for f in (p[2] or ""):gmatch("[^,]+") do E.VouchFor(G, f, who) end
+	-- other officers' copies said it first: this one stands down once, as far as it can tell, each entry it would
+	-- vouch for has its own officer's word or enough officers' (decision 123)
+	for key, recs in pairs(vouching) do
+		local all = true
+		for f in key:gmatch("[^,]+") do if not E.Confirmed(G, f, recs[f]) then all = false; break end end
+		if all then vouching[key] = nil end
+	end
+	if settle(G) > 0 then ns.Signal("Entry", nil, false) end
+	ns.Signal("Sync")
+end
+
+-- After entries arrive: fetch what held ones need by id; a new live entry that was held means this copy may have
+-- been away, so it asks for everything since it was last here (B2). Entries nothing vouches for: ask the officers.
+local function afterArrivals(G, newLiveHold)
+	local miss = missing(G)
+	if #miss > 0 then Sync.Fetch(miss) end
+	if newLiveHold then Sync.Request() end
+	if next(G.unverified) or next(G.waiting) then Sync.AskOfficers() end
+	-- sign-offs that wait for their own officer's copy: asked of those heard from this session (decision 114)
+	for key, ids in pairs(Sync.SignOffsWanted(G)) do
+		if Sync.peers[key] then Sync.FetchFrom(key, ids) end
+	end
+end
+
+local function onEntries(sender, rid, payload)
+	local G = ns.Guild()
+	if not G then return end
+	if rid ~= "-" then answering[rid] = nil end
+	local list = C.UnpackEntries(payload)
+	if type(list) ~= "table" then ns.Check("entries arrived readable", false, sender); return end
+	G.from, G.waiting = G.from or {}, G.waiting or {}
+	local now, applied, held = ns.Now(), 0, 0
+	local clashes = {}
+	-- one message's entries, and what they settle, are worked out together: one rebuild at most (the scale profiling)
+	E.Batch(G, now, function()
+		local officer = ns.IsOfficer(sender) == true and E.Key(sender)
+		for _, e in ipairs(list) do
+			local verdict, why = E.Judge(G, e, sender, ns.IsOfficer, now, ns.RecorderIsOfficer, ns.RankOf, ns.Me())
+			-- an officer's copy passing it on is that officer's word for it, kept while it waits for more (decision 123)
+			if officer and e.h and verdict ~= "refuse" and verdict ~= "duplicate" then E.VouchFor(G, e.h, officer) end
+			if verdict == "hold" and not G.held[e.id] then held = held + 1 end
+			local prev = verdict == "apply" and e.k == "setting" and e.key and e.key ~= "usual" and G.settingBy[e.key]
+			if place(G, e, sender, verdict, why, now) then
+				applied = applied + 1
+				if prev then clashes[#clashes + 1] = { prev = prev, e = e } end
+			end
+		end
+		applied = applied + settle(G)
+	end)
+	-- two officers changed one setting while out of touch: the later by server time is in force (decision 57)
+	for _, x in ipairs(clashes) do
+		local prev, e = x.prev, x.e
+		if E.Key(prev.rec) ~= E.Key(e.rec) and math.abs((prev.t or 0) - e.t) < E.CLASH_WINDOW and ns.AmOfficer() then
+			local cur = G.settingBy[e.key]
+			local name = C.SettingWords(e.key, nil)
+			ns.Print(string.format(L["%s and %s both changed %s at about the same time. %s's, the later one, is in force; both are in the Log."],
+				prev.rec or "?", e.rec or "?", name, cur and cur.rec or "?"))
+		end
+	end
+	afterArrivals(G, rid == "-" and held > 0)
+	if rid == Sync.myRequest then Sync.status = "idle" end
+	if applied > 0 then
+		ns.Signal("Entry", nil, false)
+		-- an officer's copy says hello once it has caught up, so other officers see it's in step
+		if ns.AmOfficer() then Sync.Announce() end
+	end
+	ns.Signal("Sync")
+end
+
+-- The guild roster arrived or changed: entries that waited on it are looked at again (decision 98)
+ns.Listen("Roster", function()
+	local G = ns.Guild()
+	if not G or not (next(G.held) or next(G.unverified) or next(G.waiting or {})) then return end
+	if settle(G) > 0 then ns.Signal("Entry", nil, false) end
+	afterArrivals(G, false)
+	ns.Signal("Sync")
+end)
+
+local function onHello(sender, p)
+	local G = ns.Guild()
+	if not G then return end
+	local ver, n, lastT, heads = p[2], tonumber(p[3]) or 0, tonumber(p[4]) or 0, p[5] or ""
+	Sync.peers[E.Key(sender)] = ver
+	Sync.NewerVersion(ver)
+	local officer = ns.IsOfficer(sender) == true
+	-- an officer's newest entries, and the newest they made: their word for each (decision 123)
+	if officer then
+		local who, new = E.Key(sender), false
+		if p[8] and p[8] ~= "" then new = E.VouchFor(G, p[8], who) or new end
+		for h in heads:gmatch("[^,]+") do new = E.VouchFor(G, h, who) or new end
+		if new and settle(G) > 0 then ns.Signal("Entry", nil, false) end
+	end
+	if heads ~= "" and officer then
+		Sync.copies[E.Key(sender)] = { name = E.Display(sender), n = n, lastT = lastT, top = heads:match("^[^,]+"), at = ns.Now() }
+		ns.Signal("Sync")
+	end
+	-- an officer asked every officer's copy to answer (Settings' Check again)
+	if p[6] == "?" and ns.AmOfficer() and not Sync.answerSoon then
+		Sync.answerSoon = true
+		ns.After(1 + math.random() * 4, function() Sync.answerSoon = false; Sync.Hello() end)
+	end
+	-- a Start over (decision 114): their copy's hello says it started over with this one, which vouches for it here as
+	-- one of its officers' own word; one this copy hasn't seen is fetched; copies on different ones don't compare counts
+	local era, mine = p[7] or "", G.era and G.era.id or ""
+	if era ~= "" then
+		G.eraVouch = G.eraVouch or {}
+		G.eraVouch[era] = G.eraVouch[era] or {}
+		G.eraVouch[era][E.Key(sender)] = true
+		Sync.eraAsked = Sync.eraAsked or {}
+		if not G.byId[era] and not G.held[era] and not Sync.eraAsked[era] then Sync.eraAsked[era] = true; Sync.Fetch({ era }) end
+		if settle(G) > 0 then ns.Signal("Entry", nil, false) end
+	end
+	-- their own sign-offs this copy waits for: asked of their copy (decision 114)
+	local want = Sync.SignOffsWanted(G)[E.Key(sender)]
+	if want then Sync.FetchFrom(sender, want) end
+	if era ~= mine then return end
+	local myT = newest(G)
+	-- an officer's newest entries I don't have, though the count and time match ("Different newest change"): ask too
+	local unknown = false
+	if heads ~= "" and lastT >= myT and officer then
+		local have = {}
+		for _, h in ipairs(E.Heads(G, 64)) do have[h] = true end
+		for h in heads:gmatch("[^,]+") do if not have[h] then unknown = true; break end end
+	end
+	if lastT > myT or (lastT == myT and n > #G.log) or unknown then
+		-- an officer's copy has more entries though nothing newer, after this copy already asked from its usual time:
+		-- the gap is older, so ask for everything (at most once in ten minutes)
+		local since
+		if officer and lastT <= myT and n > #G.log and Sync.askedSince and Sync.askedSince > 0 and not (Sync.wideAt and GetTime() - Sync.wideAt < 600) then
+			Sync.wideAt, since = GetTime(), 0
+		end
+		ns.After(1 + math.random() * 3, function() Sync.Request(since) end)
+	elseif lastT < myT or n < #G.log then
+		-- they're behind: say hello so they ask
+		if not Sync.helloSoon then
+			Sync.helloSoon = true
+			ns.After(5 + math.random() * 5, function() Sync.helloSoon = false; Sync.Hello() end)
+		end
+	end
+end
+
+-- A newer CrownFall than mine is out there: say so once
+function Sync.NewerVersion(ver)
+	if Sync.toldNewer or type(ver) ~= "string" or ver == ns.VERSION then return end
+	local function parts(v)
+		local a, b, c, beta = v:match("^(%d+)%.(%d+)%.(%d+)%-?b?e?t?a?(%d*)")
+		return { tonumber(a) or 0, tonumber(b) or 0, tonumber(c) or 0, tonumber(beta) or 999 }
+	end
+	local x, y = parts(ver), parts(ns.VERSION)
+	for i = 1, 4 do
+		if x[i] ~= y[i] then
+			if x[i] > y[i] then
+				Sync.toldNewer, Sync.newer = true, ver
+				ns.Print(string.format(L["A newer CrownFall (%s) is out. You have %s."], ver, ns.VERSION))
+			end
+			return
+		end
+	end
+end
+
+-- Entries passed on by someone with no officer's fingerprint heard for them (decision 48): an officer is shown who
+-- recorded what, and confirms them or leaves them out
+function Sync.Unverified()
+	local G = ns.Guild()
+	local out = {}
+	-- a sign-off waits for its own officer's copy, never for a vouch (decision 114)
+	for id, e in pairs(G and G.unverified or {}) do
+		if not E.SIGN_KINDS[e.k] then out[#out + 1] = { e = e, from = G.from and G.from[id] } end
+	end
+	table.sort(out, function(a, b) return (a.e.t or 0) < (b.e.t or 0) end)
+	return out
+end
+
+-- take: this officer vouches for them, and they join the Log (or wait for an earlier entry); else they're left out
+function Sync.Confirm(take)
+	local G = ns.Guild()
+	if not G or not ns.AmOfficer() or ns.InFight() then return 0 end
+	for _, x in ipairs(Sync.Unverified()) do
+		if take and x.e.h then
+			G.heard[x.e.h:sub(1, 12)] = true
+		else
+			G.unverified[x.e.id] = nil
+			if G.from then G.from[x.e.id] = nil end
+		end
+	end
+	local n = settle(G)
+	if take then afterArrivals(G, false) end
+	if n > 0 then ns.Signal("Entry", nil, false) end
+	ns.Signal("Sync")
+	return n
+end
+
+-- Two changes that moved the same Players after the same entry (a fork, decision 48). Every copy puts them in the
+-- same order, so the Lists match; officers are told, so they can check the result and undo one if it's wrong.
+function Sync.Forks()
+	local G = ns.Guild()
+	local out, seen = {}, ns.you and ns.you.seenForks or {}
+	for _, c in ipairs(G and G.conflicts or {}) do
+		if c.kind == "fork" and not seen[c.a .. ">" .. c.b] and G.byId[c.a] and G.byId[c.b] then out[#out + 1] = c end
+	end
+	return out
+end
+
+function Sync.SeenForks()
+	if not ns.you then return end
+	ns.you.seenForks = ns.you.seenForks or {}
+	for _, c in ipairs(Sync.Forks()) do ns.you.seenForks[c.a .. ">" .. c.b] = true end
+	ns.Signal("Sync")
+end
+
+-- ---------------------------------------------------------------- calls for bids (decision 52)
+
+-- The call everyone in the group sees: { id, raid, item (ID), list (name), lm, secs, deadline (GetTime), paused,
+-- open, raw = { [key] = { a, rep, auto, name } }, acks = { [key] = true } }. The Loot Master's copy also keeps the
+-- Engine's call (for bidders) in call.e.
+Sync.call = nil
+
+local function groupChannel() return ns.Raid.Channel() end
+
+local function sendGroup(msg, prio, opts)
+	local ch = groupChannel()
+	if ch then Sync.Send(msg, ch, nil, prio or "ALERT", opts) end
+end
+
+-- The call's own messages after it opens (close, time left after a fight, reset) go to the group, and by whisper to
+-- the Present Players outside it who were asked (the self-audit's B10)
+local function sendCall(call, msg)
+	sendGroup(msg)
+	for _, who in ipairs(call and call.whispered or {}) do Sync.Send(msg, "WHISPER", who, "ALERT") end
+end
+
+-- Present Players of the Raid outside the group get the call by whisper (to their online character)
+local function outsiders(G, r)
+	local group = ns.Raid.Group()
+	local out = {}
+	for pid, st in pairs(r.status) do
+		if st == "P" then
+			local pl = G.players[pid]
+			local inGroup = false
+			for key in pairs(pl and pl.chars or {}) do if group[key] then inGroup = true end end
+			if pl and not inGroup then
+				for key, c in pairs(pl.chars) do
+					local m = ns.roster[key]
+					if m and m.online then out[#out + 1] = c.name:gsub(" ", "-"); break end
+				end
+			end
+		end
+	end
+	return out
+end
+
+function Sync.Asked(G, r)
+	local asked = {}
+	for pid, st in pairs(r.status) do if st == "P" then asked[#asked + 1] = pid end end
+	return asked
+end
+
+-- Does this Player have CrownFall (heard from any of their characters)?
+function Sync.HasCF(G, pid)
+	local pl = G.players[pid]
+	if not pl then return false end
+	for key in pairs(pl.chars) do
+		if Sync.peers[key] or (Sync.call and Sync.call.acks[key]) then return true end
+	end
+	return E.Key(ns.Me()) and pl.chars[E.Key(ns.Me())] and true or false
+end
+
+-- The Loot Master calls for bids on the item up now
+function Sync.StartCall(again)
+	local G, r = ns.Guild(), ns.Raid.Mine()
+	if not (G and r) then return nil, "not-running" end
+	if ns.InFight() then return nil, "combat" end
+	local up = E.UpNow(G, r.id)
+	if not up then return nil, "no-item" end
+	local lid = ns.Main and ns.Main.ListFor(up) or E.UsualList(G, r.set, up.item)
+	if not lid then return nil, "no-list" end
+	local secs = E.Fixed(G, r, "answerTime") or 60
+	local call = Sync.call
+	if not again or not call or call.key ~= up.key then
+		local cid = E.Hex8(ns.Me() .. up.key .. GetTime())
+		call = { id = cid, raid = r.id, key = up.key, item = up.item.id, itemRec = up.item, list = G.lists[lid].name, lid = lid,
+			lm = ns.Me(), raw = {}, acks = {}, e = E.NewCall(cid, r.id, up.key, lid, up.item, secs) }
+		Sync.call = call
+	end
+	call.open, call.paused, call.secs, call.deadline, call.resetBy = true, nil, secs, GetTime() + secs, nil
+	call.unreachable = (Sync.lockdown or not ns.CanSend()) or nil
+	call.e.open = true
+	call.asked = Sync.Asked(G, r)
+	-- a call that waits (a fight, or the game refused it) goes out with the time left then, or not at all once closed
+	local function msg() return C.Call(call.id, r.id, call.item, call.list, math.max(1, math.floor(Sync.Left() + 0.5))) .. "|" .. (again and "1" or "") end
+	sendGroup(msg(), nil, { call = call.id, build = msg })
+	call.whispered = outsiders(G, r)
+	for _, who in ipairs(call.whispered) do Sync.Send(msg(), "WHISPER", who, "ALERT", { call = call.id, build = msg }) end
+	ns.Signal("Call")
+	Sync.Tick()
+	-- my own answer, like any raider (decision 52: the Loot Master is asked too)
+	Sync.OnCall(ns.Me(), { "C", call.id, r.id, tostring(call.item), call.list, tostring(secs), again and "1" or "" })
+	return call
+end
+
+-- Everyone: a call arrived
+function Sync.OnCall(sender, p)
+	local c = C.ParseCall(p)
+	local again = p[7] == "1"
+	local G = ns.Guild()
+	-- only the recording Loot Master's call opens the window, checked against the running Raid and the officer ranks
+	local r = G and G.raids[c.raid]
+	if G and r then
+		if E.Key(r.lm) ~= E.Key(sender) and E.IsRunning(G, r.id, ns.Now()) then ns.Check("call from someone else", false, sender); return end
+	elseif G and ns.IsOfficer(sender) == false then
+		return
+	end
+	local call = Sync.call
+	if not call or call.id ~= c.cid then
+		call = { id = c.cid, raid = c.raid, item = c.item, list = c.list, lm = E.Display(sender), raw = {}, acks = {}, at = ns.Now() - 5 }
+		Sync.call = call
+	end
+	call.open, call.secs, call.paused, call.resetBy, call.timeUp = true, c.secs, nil, nil, nil
+	call.deadline = GetTime() + c.secs
+	call.lid = G and r and E.ListByName(G, r.set, c.list)
+	local me = E.Key(ns.Me())
+	-- tell the Loot Master I have CrownFall
+	if E.Key(sender) ~= me then Sync.Reply(C.Pack("K", c.cid)) end
+	local item = ns.Raid.Item(c.item)
+	call.itemRec = item
+	-- Present only: the Waitlist isn't asked (decision 83)
+	local mine = G and E.PlayerOfChar(G, ns.Me())
+	local st = r and mine and r.status[mine]
+	call.myStatus = st
+	if r and st ~= "P" then ns.Signal("Call"); return end
+	if again and call.raw[me] then ns.Signal("Call"); return end
+	-- Can't use: pass automatically; Not their armor type: asked unless the guild turned that off (decision 52)
+	local use = item and ns.Raid.MyUse(item) or "yes"
+	local ask = not G or E.Fixed(G, r, "askArmor") ~= false
+	if use == "cant" or (use == "armor" and not ask) then
+		Sync.Answer("P", use == "cant" and "cant" or "armor")
+		return
+	end
+	call.myUse = use
+	ns.Signal("Call")
+	-- Call again asks once more, even someone who closed the window without answering
+	local f = _G.CrownFallNeedOrPass
+	if again and f and f.closedByMe == call.id then f.closedByMe = nil end
+	if again then call.alerted = nil end
+	Sync.PopUp(call)
+	Sync.Tick()
+end
+
+-- The Need or Pass window comes up by itself: the first time for a call, and again for Call again, it plays the ready
+-- check sound (unless you turned it off) and flashes the game's taskbar icon, so someone looking away doesn't miss it
+-- (decision 150; Shweep, 9 Dec: "yes add the sound and flash"). Not for the Loot Master's own call: they just made it.
+local READY_CHECK = 8960
+function Sync.PopUp(call)
+	call = call or Sync.call
+	if not (ns.Dialogs and Sync.ShouldAsk(call)) then return end
+	ns.Dialogs.NeedOrPass(true)
+	if call.alerted or not ns.Dialogs.NeedOrPassShown() or E.Key(call.lm or "") == E.Key(ns.Me()) then return end
+	call.alerted = true
+	if not (ns.you and ns.you.callSound == false) and PlaySound then
+		pcall(PlaySound, SOUNDKIT and SOUNDKIT.READY_CHECK or READY_CHECK, "Master")
+	end
+	if FlashClientIcon then pcall(FlashClientIcon) end
+end
+
+-- Should the Need or Pass window come up by itself for me? Not once I've answered or it passed by itself, not after
+-- I closed it, not for the Waitlist, and not once the time is up (the self-audit's B9). Show Need or Pass still opens it.
+function Sync.ShouldAsk(call)
+	call = call or Sync.call
+	if not (call and call.open) or call.timeUp then return false end
+	if call.myStatus and call.myStatus ~= "P" then return false end
+	if call.raw[E.Key(ns.Me())] then return false end
+	local f = _G.CrownFallNeedOrPass
+	if f and f.closedByMe and f.closedByMe == call.id then return false end
+	return true
+end
+
+-- Send to the group, or to the Loot Master by whisper when I'm outside the group
+function Sync.Reply(msg)
+	local call = Sync.call
+	local inGroup = call and ns.Raid.Group()[E.Key(call.lm)]
+	if inGroup and groupChannel() then sendGroup(msg)
+	elseif call and call.lm and E.Key(call.lm) ~= E.Key(ns.Me()) then Sync.Send(msg, "WHISPER", call.lm:gsub(" ", "-"), "ALERT")
+	elseif groupChannel() then sendGroup(msg) end
+end
+
+-- My answer: "N" or "P" (auto: why it passed by itself)
+function Sync.Answer(ans, auto)
+	local call = Sync.call
+	if not call or not call.open then return false end
+	local rep = ans == "N" and ns.Raid.Replaced(call.itemRec) or nil
+	local me = ns.Me()
+	Sync.OnAnswer(me, { "A", call.id, ans, rep or "", auto or "" })
+	Sync.Reply(C.Answer(call.id, ans, rep, auto))
+	return true
+end
+
+-- Everyone: an answer arrived (it counts only for its sender, only while the call is open). channel: how it came; the
+-- Loot Master passes on to the group an answer whispered from outside it, so a copy that takes over has it (B7)
+function Sync.OnAnswer(sender, p, channel)
+	local a = C.ParseAnswer(p)
+	local call = Sync.call
+	if not call or call.id ~= a.cid or not call.open then return end
+	if a.a ~= "N" and a.a ~= "P" then return end
+	local key = E.Key(sender)
+	local prev = call.raw[key]
+	if prev and prev.a == a.a and prev.auto == a.auto then return end
+	if channel == "WHISPER" and call.e then sendGroup(C.Pack("B", call.id, E.Display(sender), a.a, a.rep or "", a.auto or "")) end
+	call.raw[key] = { a = a.a, rep = a.rep, auto = a.auto, name = E.Display(sender), changed = prev and prev.a == "N" and a.a == "P" or nil }
+	call.acks[key] = true
+	local G = ns.Guild()
+	if call.e and G then E.Answer(G, call.e, sender, a.a, a.rep, a.auto) end
+	ns.Signal("Call")
+	if call.e then Sync.MaybeCloseEarly() end
+end
+
+-- An answer the Loot Master passed on for someone outside the group: it counts for them, never for the Loot Master
+function Sync.OnRelayed(sender, p)
+	local call = Sync.call
+	if not call or call.id ~= p[2] or E.Key(sender) ~= E.Key(call.lm) or not p[3] or p[3] == "" then return end
+	if E.Key(p[3]) == E.Key(ns.Me()) then return end
+	Sync.OnAnswer(p[3], { "A", p[2], p[4], p[5], p[6] })
+end
+
+-- The Loot Master pressed (or took back) Need for someone without CrownFall (decision 73): every copy in the group
+-- keeps it, so a Take over carries it on (the self-audit's B7)
+function Sync.PressNeed(pid)
+	local call = Sync.call
+	if not (call and call.e) or not E.PressNeed(call.e, pid) then return false end
+	call.pressed = call.pressed or {}
+	call.pressed[pid] = call.e.pressed[pid]
+	sendGroup(C.Pack("P", call.id, pid, call.e.pressed[pid] and "1" or ""))
+	ns.Signal("Call")
+	return true
+end
+
+function Sync.OnPressed(sender, p)
+	local call = Sync.call
+	if not call or call.id ~= p[2] or E.Key(sender) ~= E.Key(call.lm) or not p[3] or p[3] == "" then return end
+	call.pressed = call.pressed or {}
+	call.pressed[p[3]] = p[4] == "1" or nil
+	ns.Signal("Call")
+end
+
+function Sync.OnAck(sender, p)
+	local call = Sync.call
+	if call and call.id == p[2] then
+		call.acks[E.Key(sender)] = true
+		Sync.peers[E.Key(sender)] = Sync.peers[E.Key(sender)] or "?"
+		ns.Signal("Call")
+	end
+end
+
+-- Closes early once everyone with CrownFall has answered
+function Sync.MaybeCloseEarly()
+	local call, G = Sync.call, ns.Guild()
+	if not (call and call.e and call.open and G) then return end
+	for _, pid in ipairs(call.asked or {}) do
+		if Sync.HasCF(G, pid) and not call.e.answers[pid] then
+			local answered = false
+			for key in pairs(G.players[pid] and G.players[pid].chars or {}) do if call.raw[key] then answered = true end end
+			if not answered then return end
+		end
+	end
+	Sync.Close("everyone")
+end
+
+function Sync.Close(how)
+	local call = Sync.call
+	if not call or not call.open or ns.InFight() then return end
+	call.open = false
+	call.closedHow = how
+	if call.e then
+		E.Close(call.e)
+		sendCall(call, C.Pack("X", call.id, how or ""))
+	end
+	if ns.Dialogs then ns.Dialogs.NeedOrPass(false) end
+	ns.Signal("Call")
+end
+
+function Sync.OnClose(sender, p)
+	local call = Sync.call
+	if call and call.id == p[2] and E.Key(sender) == E.Key(call.lm) then
+		call.open = false
+		call.closedHow = p[3]
+		if ns.Dialogs then ns.Dialogs.NeedOrPass(false) end
+		ns.Signal("Call")
+	end
+end
+
+-- Reset bids: every answer cleared, the window closes; the Log keeps what they said (decision 77)
+function Sync.ResetBids()
+	local call, G, r = Sync.call, ns.Guild(), ns.Raid.Mine()
+	if not (call and call.e and G and r) then return nil, "no-call" end
+	local summary = Sync.Summary(G, call)
+	local e, why = ns.Record("ResetBids", r.id, call.key, summary)
+	if not e then return nil, why end
+	sendCall(call, C.Pack("Z", call.id, call.key))
+	Sync.call = nil
+	Sync.lastReset = { key = call.key, item = call.item, raid = call.raid, by = ns.Me(), at = ns.Now() }
+	if ns.Dialogs then ns.Dialogs.NeedOrPass(false) end
+	ns.Signal("Call")
+	return e
+end
+
+function Sync.OnReset(sender, p)
+	local call = Sync.call
+	if call and call.id == p[2] and E.Key(sender) == E.Key(call.lm) then
+		Sync.call = nil
+		-- the item's key, from the message (beta4 and later) or the item up now
+		local key = p[3] ~= "" and p[3] or nil
+		local G = ns.Guild()
+		local up = not key and G and call.raid and G.raids[call.raid] and E.UpNow(G, call.raid)
+		if up and up.item and tostring(up.item.id) == tostring(call.item) then key = up.key end
+		Sync.lastReset = { by = E.Display(sender), item = call.item, raid = call.raid, key = key, at = ns.Now() }
+		if ns.Dialogs then ns.Dialogs.NeedOrPass(false) end
+		ns.Signal("Call")
+	end
+end
+
+-- The call's answers as kept in an entry, with the names of the items a Need would replace (decisions 52 and 73)
+function Sync.Summary(G, call)
+	local out = E.AnswerSummary(G, call.e, call.asked, Sync.NoCF(G, call))
+	for _, a in ipairs(out) do
+		if a.r then a.rname = ns.Raid.ReplacedNames(a.r) end
+	end
+	return out
+end
+
+-- Who has no CrownFall among those asked: { [pid] = true }
+function Sync.NoCF(G, call)
+	local r = {}
+	for _, pid in ipairs(call.asked or {}) do if not Sync.HasCF(G, pid) then r[pid] = true end end
+	return r
+end
+
+-- The countdown; a fight pauses it, and the Loot Master sends the time left when the fight ends (decision 80)
+local ticker
+function Sync.Tick()
+	if ticker then return end
+	ticker = C_Timer and C_Timer.NewTicker and C_Timer.NewTicker(0.25, function()
+		local call = Sync.call
+		if not call or not call.open then
+			if ticker then ticker:Cancel(); ticker = nil end
+			return
+		end
+		if ns.InFight() then
+			if not call.paused then
+				call.paused = math.max(0, call.deadline - GetTime())
+				if ns.Dialogs then ns.Dialogs.NeedOrPass(false, true) end
+				ns.Signal("Call")
+			end
+			return
+		end
+		if call.paused then
+			if call.e then
+				-- the Loot Master: send the time that was left
+				call.deadline = GetTime() + call.paused
+				sendCall(call, C.Pack("U", call.id, math.floor(call.paused + 0.5)))
+				call.paused = nil
+				-- everyone may have answered during the fight
+				ns.After(0, Sync.MaybeCloseEarly)
+			elseif not call.waitResume then
+				call.waitResume = GetTime()
+			elseif GetTime() - call.waitResume > 4 then
+				call.deadline = GetTime() + call.paused
+				call.paused, call.waitResume = nil, nil
+			end
+			if not call.paused then Sync.PopUp(call) end
+			ns.Signal("Call")
+			return
+		end
+		if GetTime() >= call.deadline then
+			if call.e then Sync.Close("time") else
+				call.timeUp = true
+				if ns.Dialogs then ns.Dialogs.NeedOrPass(false) end
+				ns.Signal("Call")
+				if ticker then ticker:Cancel(); ticker = nil end
+			end
+			return
+		end
+		ns.Signal("CallTick")
+	end)
+end
+
+function Sync.OnResume(sender, p)
+	local call = Sync.call
+	if call and call.id == p[2] and E.Key(sender) == E.Key(call.lm) then
+		call.deadline = GetTime() + (tonumber(p[3]) or 0)
+		call.paused, call.waitResume = nil, nil
+		if not ns.InFight() then Sync.PopUp(call) end
+		ns.Signal("Call")
+		Sync.Tick()
+	end
+end
+
+-- A raider's copy: the call stays in view until its Award arrives (decision 80)
+ns.Listen("Entry", function()
+	local call, G = Sync.call, ns.Guild()
+	if not (call and not call.e and G) then return end
+	for i = #G.log, math.max(1, #G.log - 30), -1 do
+		local e = G.log[i]
+		if (e.k == "award" or e.k == "award-no-suicide") and e.raid == call.raid and (e.t or 0) >= (call.at or 0) and not G.undone[e.id] then
+			Sync.Done(); return
+		end
+	end
+end)
+
+-- A reset's line goes once its item is settled: an Award or an Award Without Suicide of it, after a new call or with
+-- none (the self-audit's C8)
+ns.Listen("Entry", function()
+	local lr, G = Sync.lastReset, ns.Guild()
+	if not (lr and G) then return end
+	for i = #G.log, math.max(1, #G.log - 50), -1 do
+		local e = G.log[i]
+		if (e.t or 0) < (lr.at or 0) - 5 then break end
+		if (e.k == "award" or e.k == "award-no-suicide") and not G.undone[e.id] and e.raid == lr.raid
+			and ((lr.key and e.key == lr.key) or (not lr.key and (e.t or 0) >= (lr.at or 0) and type(e.item) == "table" and tostring(e.item.id) == tostring(lr.item))) then
+			Sync.lastReset = nil
+			ns.Signal("Call")
+			return
+		end
+	end
+end)
+
+-- After a Take over the open call carries on with its answers (decision 70): the new Loot Master's copy takes it up,
+-- the old one's lets it go, and everyone follows the new Loot Master's close and reset
+function Sync.FollowLM()
+	local call, G = Sync.call, ns.Guild()
+	if not (call and G) then return end
+	local r = G.raids[call.raid]
+	if not r or E.Key(r.lm) == E.Key(call.lm) then return end
+	call.lm = r.lm
+	if E.Key(r.lm) == E.Key(ns.Me()) then
+		local up = E.UpNow(G, r.id)
+		if up and tostring(up.item.id) == tostring(call.item) then
+			local lid = call.lid or E.ListByName(G, r.set, call.list)
+			call.key, call.lid = up.key, lid
+			call.e = E.NewCall(call.id, r.id, up.key, lid, up.item, call.secs or 60)
+			call.asked = Sync.Asked(G, r)
+			call.whispered = outsiders(G, r)
+			for _, a in pairs(call.raw) do E.Answer(G, call.e, a.name, a.a, a.rep, a.auto) end
+			for pid, on in pairs(call.pressed or {}) do if on then call.e.pressed[pid] = true end end
+			if not call.open then E.Close(call.e) end
+		end
+	else
+		call.e, call.key = nil, nil
+	end
+	ns.Signal("Call")
+end
+ns.Listen("Entry", function() Sync.FollowLM() end)
+
+-- After the Award: the call is done
+function Sync.Done()
+	Sync.call = nil
+	Sync.lastReset = nil
+	if ns.Dialogs then ns.Dialogs.NeedOrPass(false) end
+	ns.Signal("Call")
+end
+
+-- Seconds left in the call
+function Sync.Left()
+	local call = Sync.call
+	if not call or not call.open then return 0 end
+	if call.paused then return call.paused end
+	return math.max(0, (call.deadline or 0) - GetTime())
+end
+
+-- ---------------------------------------------------------------- receiving
+
+function Sync:OnComm(prefix, text, channel, sender)
+	if prefix ~= ns.PREFIX or type(text) ~= "string" then return end
+	sender = ns.Plain(sender)
+	if type(sender) ~= "string" then return end
+	sender = E.Display(ns.StripRealm(sender))
+	if not sender then return end
+	if E.Key(sender) == E.Key(ns.Me()) then return end
+	local kind = text:sub(1, 1)
+	local ok, err = pcall(function()
+		if kind == "E" then
+			local rid, payload = text:match("^E|([^|]*)|(.*)$")
+			if payload then onEntries(sender, rid, payload) end
+			return
+		end
+		local _, p = C.Unpack(text)
+		if kind == "H" then onHello(sender, p)
+		elseif kind == "Q" then onRequest(sender, p)
+		elseif kind == "C" then Sync.OnCall(sender, p)
+		elseif kind == "A" then Sync.OnAnswer(sender, p, channel)
+		elseif kind == "K" then Sync.OnAck(sender, p)
+		elseif kind == "X" then Sync.OnClose(sender, p)
+		elseif kind == "Z" then Sync.OnReset(sender, p)
+		elseif kind == "U" then Sync.OnResume(sender, p)
+		elseif kind == "V" then Sync.peers[E.Key(sender)] = p[2]; ns.Signal("Call")
+		elseif kind == "R" then onFetch(sender, p)
+		elseif kind == "S" then onClaim(sender, p)
+		elseif kind == "Y" then onAsk(sender, p)
+		elseif kind == "O" then onVouch(sender, p)
+		elseif kind == "B" then Sync.OnRelayed(sender, p)
+		elseif kind == "P" then Sync.OnPressed(sender, p)
+		end
+	end)
+	if not ok then ns.Error(err) end
+end
+
+local function setFloor()
+	local G = ns.Guild()
+	Sync.floorT = G and newest(G) or nil
+end
+ns.Listen("GuildChanged", setFloor)
+
+ns.Listen("Login", function()
+	setFloor()
+	if Sync.RegisterComm then Sync:RegisterComm(ns.PREFIX, "OnComm") end
+	ns.After(8, function() Sync.Hello() end)
+	ns.After(12, function() if ns.Raid.InGroup() then sendGroup(C.Pack("V", ns.VERSION), "BULK") end end)
+	if C_Timer and C_Timer.NewTicker then C_Timer.NewTicker(5, function() pcall(Sync.Flush) end) end
+end)
+
+-- Leaving an instance: compare copies (decision 48)
+local wasInInstance
+ns.On("PLAYER_ENTERING_WORLD", function()
+	local inside = IsInInstance and IsInInstance()
+	if wasInInstance and not inside then ns.After(5, Sync.Hello) end
+	wasInInstance = inside
+end)
+
+-- Joining a group: say I have CrownFall
+ns.On("GROUP_JOINED", function() ns.After(3, function() sendGroup(C.Pack("V", ns.VERSION), "BULK") end) end)

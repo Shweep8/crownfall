@@ -1,0 +1,515 @@
+-- Scenes for the look preview (tools/preview.py): a Raid night in the mock client, close to the window mockup's sample,
+-- stopped at a screen to picture. Not a test set; nothing here checks anything.
+local client = require("cf_client")
+local M = require("cf_mock")
+require("cf_preview").Live()
+local S = {}
+
+-- the game's class and quality colours, so names and items show as they will in the game
+local CLASS = { WARRIOR = "c69b6d", PALADIN = "f48cba", HUNTER = "aad372", ROGUE = "fff468", PRIEST = "ffffff",
+	SHAMAN = "0070dd", MAGE = "3fc7eb", WARLOCK = "8788ee", DRUID = "ff7c0a" }
+for token, hex in pairs(CLASS) do
+	RAID_CLASS_COLORS[token] = { r = tonumber(hex:sub(1, 2), 16) / 255, g = tonumber(hex:sub(3, 4), 16) / 255,
+		b = tonumber(hex:sub(5, 6), 16) / 255, colorStr = "ff" .. hex }
+end
+local QUALITY = { [0] = "9d9d9d", "ffffff", "1eff00", "0070dd", "a335ee", "ff8000", "e6cc80", "00ccff" }
+for q, hex in pairs(QUALITY) do
+	ITEM_QUALITY_COLORS[q] = { r = tonumber(hex:sub(1, 2), 16) / 255, g = tonumber(hex:sub(3, 4), 16) / 255,
+		b = tonumber(hex:sub(5, 6), 16) / 255, hex = "|cff" .. hex, color = { GenerateHexColorMarkup = function() return "|cff" .. hex end } }
+end
+
+local A = { { "Thalos", "Brightward", "PALADIN", 0 }, { "Mirelle", "Dawnmere", "PRIEST", 1 }, { "Kaelith", "Ashveil", "ROGUE" },
+	{ "Varra", "Quillfeather", "MAGE" }, { "Fenwick", "Hale", "ROGUE" } }
+local B = { { "Corvin", "Ashveil", "WARRIOR", 1 }, { "Hargan", "Tidecaller", "SHAMAN" }, { "Orrin", "Mossbrook", "DRUID" },
+	{ "Dace", "Holloway", "SHAMAN" }, { "Lunavel", "Nightbloom", "WARLOCK" } }
+
+function S.Night(opts)
+	opts = opts or {}
+	local roster = {}
+	for _, m in ipairs(A) do roster[#roster + 1] = m end
+	for _, m in ipairs(B) do roster[#roster + 1] = m end
+	M.guild = "Wanderers Rest"
+	M.me = { "Thalos", "Brightward" }
+	M.myClass = "PALADIN"
+	M.SetRoster(roster)
+	M.SetGroup({ A[2], A[3], A[4], A[5] })
+	M.instance = { name = "The Deadmines", type = "party", id = 36 }
+	local _, ns = client.Start()
+	local E, Main = ns.Engine, ns.Main
+	local G = ns.Guild()
+	local names = {}
+	for _, m in ipairs(roster) do names[#names + 1] = { name = m[1] .. " " .. m[2], class = m[3] } end
+	local set = ns.Record("CreateSet", "Deadmines", { id = 36, name = "The Deadmines" }, nil, names, "paste")
+	Main.sid = set.set.id
+	ns.Raid.Start(set.set.id)
+	M.Advance(1)
+	local r = ns.Raid.Mine()
+	S.ns, S.G, S.raid, S.sid = ns, G, r, set.set.id
+	if opts.loot ~= false then
+		local barb = M.Item(5191, "Cruel Barb", 3, 2, 7, "INVTYPE_WEAPON")
+		local cloak = M.Item(5193, "Cape of the Brotherhood", 3, 4, 1, "INVTYPE_CLOAK")
+		local ring = M.Item(1156, "Lavishly Jeweled Ring", 3, 4, 0, "INVTYPE_FINGER")
+		M.Fire("ENCOUNTER_END", 1144, "Edwin VanCleef", 1, 5, 1, { { creatureID = 639 } })
+		M.loot = {
+			{ link = barb, name = "Cruel Barb", q = 3, guid = "Creature-0-1-36-1-639-0001" },
+			{ link = cloak, name = "Cape of the Brotherhood", q = 3, guid = "Creature-0-1-36-1-639-0001" },
+			{ link = ring, name = "Lavishly Jeweled Ring", q = 3, guid = "Creature-0-1-36-1-639-0001" },
+		}
+		M.Fire("LOOT_OPENED")
+		M.Advance(3)
+	end
+	return ns, G, Main
+end
+
+function S.Call(ns)
+	local Main = ns.Main
+	Main.Open("lists")
+	M.Advance(0.2)
+	M.Click(CrownFallMain, "^Call for bids$")
+	M.Advance(0.3)
+	local call = ns.Sync.call
+	M.Item(2169, "Buzzer Blade", 2, 2, 7, "INVTYPE_WEAPON")
+	ns.Sync:OnComm("CrownFall", "K|" .. call.id, "PARTY", "Kaelith-Ashveil")
+	ns.Sync:OnComm("CrownFall", "A|" .. call.id .. "|N|2169|", "PARTY", "Kaelith-Ashveil")
+	ns.Sync:OnComm("CrownFall", "K|" .. call.id, "PARTY", "Mirelle-Dawnmere")
+	ns.Sync:OnComm("CrownFall", "A|" .. call.id .. "|P||", "PARTY", "Mirelle-Dawnmere")
+	M.Advance(0.2)
+	Main.Render()
+	return call
+end
+
+-- a taller window than the default, to see a whole List and the bid panel at once
+local function tall(ns, w, h)
+	if CrownFallMain then CrownFallMain:SetSize(w or 980, h or 1040); ns.Main.Render() end
+end
+
+local SCENES = {}
+SCENES.lists = function()
+	local ns = S.Night()
+	ns.Main.Open("lists")
+	M.Advance(0.2)
+	return CrownFallMain
+end
+SCENES.call = function()
+	local ns = S.Night()
+	S.Call(ns)
+	if CrownFallNeedOrPass then CrownFallNeedOrPass:Hide() end
+	tall(ns)
+	return CrownFallMain
+end
+SCENES.needorpass = function()
+	local ns = S.Night()
+	S.Call(ns)
+	return CrownFallNeedOrPass
+end
+SCENES.attendance = function()
+	local ns = S.Night()
+	ns.Main.Open("attendance")
+	M.Advance(0.2)
+	return CrownFallMain
+end
+SCENES.log = function()
+	local ns = S.Night()
+	S.Call(ns)
+	M.Click(CrownFallNeedOrPass, "^Pass$")
+	M.Advance(70)
+	ns.Main.Render()
+	local b = M.Find(CrownFallMain, "^Award to ", "Button")[1]
+	if b then b:Click(); M.Advance(0.5) end
+	ns.Main.Open("log")
+	M.Advance(0.2)
+	tall(ns)
+	return CrownFallMain
+end
+SCENES.award = function()
+	local ns = S.Night()
+	S.Call(ns)
+	M.Click(CrownFallNeedOrPass, "^Pass$")
+	M.Advance(70)
+	ns.Main.Render()
+	local b = M.Find(CrownFallMain, "^Award to ", "Button")[1]
+	if b then b:Click(); M.Advance(0.5) end
+	ns.Main.Render()
+	M.Advance(0.2)
+	tall(ns)
+	return CrownFallMain
+end
+SCENES.looking = function()
+	local ns = S.Night({ loot = false })
+	ns.Record("CreateSet", "Wailing Caverns", nil, nil, { { name = "Thalos Brightward", class = "PALADIN" }, { name = "Kaelith Ashveil", class = "ROGUE" } }, "paste")
+	local g = ns.Guild()
+	ns.Main.sid = ns.Engine.SetByName(g, "Wailing Caverns")
+	ns.Main.lid = nil
+	ns.Main.Open("lists")
+	M.Advance(0.2)
+	return CrownFallMain
+end
+SCENES.settings = function()
+	local ns = S.Night({ loot = false })
+	ns.Main.Open("settings")
+	M.Advance(0.2)
+	return CrownFallMain
+end
+-- For the guild with two changes not saved yet: the bar under the sub tabs, the dot on the tab (decision 134)
+SCENES.settingsdraft = function()
+	local ns = S.Night({ loot = false })
+	ns.Main.Open("settings")
+	M.Advance(0.2)
+	ns.Main.draft.topN = 3
+	ns.Main.draft.signoffs = 2
+	ns.Main.Render()
+	M.Advance(0.2)
+	return CrownFallMain
+end
+-- For the guild scrolled down: the shadow under the sub tabs that stay put
+SCENES.settingsscrolled = function()
+	local ns = S.Night({ loot = false })
+	ns.Main.Open("settings")
+	M.Advance(0.2)
+	local s = CrownFallMain.left.scroll
+	s:GetScript("OnMouseWheel")(s, -3)
+	M.Advance(0.2)
+	return CrownFallMain
+end
+-- For the guild in a tall window, down to Loot and bids: the lowest quality for the loot queue
+SCENES.settingstall = function()
+	local ns = S.Night({ loot = false })
+	ns.Main.Open("settings")
+	M.Advance(0.2)
+	tall(ns, 980, 1500)
+	return CrownFallMain
+end
+-- Settings, For you in a tall window: the call sound (decision 150) and Size (decision 153)
+SCENES.settingsyou = function()
+	local ns = S.Night({ loot = false })
+	ns.Main.Open("settings", "you")
+	M.Advance(0.2)
+	tall(ns, 980, 1500)
+	return CrownFallMain
+end
+-- Settings, Items: the LC items and the Always or Never list, one rule from another officer
+SCENES.items = function()
+	local ns, G = S.Night({ loot = false })
+	local E = ns.Engine
+	M.Item(5191, "Cruel Barb", 3, 2, 7, "INVTYPE_WEAPON")
+	local cloak = M.Item(5193, "Cape of the Brotherhood", 3, 4, 1, "INVTYPE_CLOAK")
+	local pearl = M.Item(5498, "Small Lustrous Pearl", 2, 7, 0, "")
+	local claw = M.Item(5200, "Impaling Harpoon", 3, 2, 6, "INVTYPE_2HWEAPON")
+	ns.Main.SetLootRule({ id = 5498, link = pearl, name = "Small Lustrous Pearl" }, "always")
+	ns.Main.SetLootRule({ id = 5193, link = cloak, name = "Cape of the Brotherhood" }, "never")
+	local mirelle = { me = "Mirelle Dawnmere", now = M.now, rank = 1, anchor = G.anchor }
+	E.SetLootRule(G, mirelle, { id = 5200, link = claw, name = "Impaling Harpoon" }, "always")
+	ns.Main.Open("settings", "lc")
+	M.Advance(0.2)
+	tall(ns)
+	return CrownFallMain
+end
+-- Lists during a Raid with boss loot and trash loot, and the group's loot threshold above the guild's quality
+SCENES.trash = function()
+	M.threshold = 4
+	local ns = S.Night()
+	M.Advance(90)
+	local pearl = M.Item(5498, "Small Lustrous Pearl", 2, 7, 0, "")
+	ns.Main.SetLootRule({ id = 5498, link = pearl, name = "Small Lustrous Pearl" }, "always")
+	local harpoon = M.Item(5200, "Impaling Harpoon", 3, 2, 6, "INVTYPE_2HWEAPON")
+	M.loot = { { link = harpoon, name = "Impaling Harpoon", q = 3, guid = "Creature-0-1-36-1-1732-0007" },
+		{ link = pearl, name = "Small Lustrous Pearl", q = 2, guid = "Creature-0-1-36-1-1732-0007" } }
+	M.Fire("LOOT_OPENED")
+	M.Advance(3)
+	ns.Main.Open("lists")
+	M.Advance(0.2)
+	tall(ns)
+	M.threshold = nil
+	return CrownFallMain
+end
+-- The Filter menu with no Raid and no item picked: the reasons its boxes can't be ticked
+SCENES.filtermenu = function()
+	local ns = S.Night({ loot = false })
+	ns.Raid.End(ns.Raid.Mine().id, "end")
+	M.Advance(1)
+	ns.Main.Open("lists")
+	M.Advance(0.2)
+	M.Click(CrownFallMain, "^Filter")
+	M.Advance(0.2)
+	return CrownFallMenu
+end
+-- Settings when another officer changed things: a New tag, a clash, a change waiting for the Raid, Officers' copies
+SCENES.settingssync = function()
+	local ns, G = S.Night({ loot = false })
+	local E, C = ns.Engine, ns.Codec
+	local BG = E.NewGuild()
+	BG.anchor = G.anchor
+	E.Rebuild(BG, M.now)
+	local function mirelle() return { me = "Mirelle Dawnmere", now = M.now, rank = 1, anchor = G.anchor } end
+	local function send(list) ns.Sync:OnComm("CrownFall", "E|-|" .. C.PackEntries(list), "GUILD", "Mirelle-Dawnmere"); M.Advance(0.5) end
+	M.Advance(60)
+	-- Mirelle's copy hasn't heard of the Raid yet: this change waits for it to end
+	send({ E.ChangeSetting(BG, mirelle(), "answerTime", 120) })
+	M.Advance(20)
+	send({ E.ChangeSetting(BG, mirelle(), "guestWeeks", 4) })
+	ns.Record("ChangeSetting", "topN", 6)
+	M.Advance(20)
+	send({ E.ChangeSetting(BG, mirelle(), "topN", 4) })
+	M.Advance(20)
+	for _, e in ipairs(G.log) do if not BG.byId[e.id] then E.Add(BG, e, M.now) end end
+	local last = BG.log[#BG.log]
+	ns.Sync:OnComm("CrownFall", C.Pack("H", ns.VERSION, #BG.log, last.t, table.concat(E.Heads(BG, 8), ","), ""), "GUILD", "Mirelle-Dawnmere")
+	ns.Main.Open("settings", "guild")
+	M.Advance(0.2)
+	tall(ns)
+	return CrownFallMain
+end
+-- Alts from guild notes: Attendance offers Link to the note's main; New List Set from ranks starts the alt unticked
+local function altNotes()
+	local ns = S.Night({ loot = false })
+	M.roster[#M.roster + 1] = { name = "Brisa Ashveil", class = "DRUID", rank = 2, note = "Alt of Kaelith" }
+	M.SetGroup({ A[2], A[3], A[4], { "Brisa", "Ashveil", "DRUID" } })
+	ns.ReadRoster()
+	M.Fire("GROUP_ROSTER_UPDATE")
+	M.Advance(1)
+	return ns
+end
+SCENES.altnotes = function()
+	local ns = altNotes()
+	ns.Main.Open("attendance")
+	M.Advance(0.2)
+	return CrownFallMain
+end
+SCENES.altpick = function()
+	local ns = altNotes()
+	ns.Main.Open("newset")
+	ns.Main.ns.name = "Shadowfang Keep"
+	ns.Main.ns.how = "guild"
+	ns.Main.ns.ranks[2] = true
+	ns.Main.Render()
+	M.Advance(0.2)
+	tall(ns)
+	return CrownFallMain
+end
+SCENES.sets = function()
+	local ns = S.Night({ loot = false })
+	ns.Record("CreateSet", "Wailing Caverns", nil, nil, { { name = "Thalos Brightward", class = "PALADIN" }, { name = "Kaelith Ashveil", class = "ROGUE" } }, "paste")
+	ns.Main.Open("sets")
+	M.Advance(0.2)
+	return CrownFallMain
+end
+SCENES.newset = function()
+	local ns = S.Night({ loot = false })
+	ns.Main.Open("newset")
+	ns.Main.ns.name = "Shadowfang Keep"
+	ns.Main.ns.how = "paste"
+	ns.Main.ns.text = "Thalos Brightward\nKaelith Ashveil\nMirelle Dawnmere\nNew Person\nKaelith"
+	ns.Main.Render()
+	M.Advance(0.2)
+	return CrownFallMain
+end
+-- New List Set's Raid menu outside any instance (decision 136): Forever's raids by name, a line, Test in a dungeon...
+SCENES.raidpick = function()
+	local ns = S.Night({ loot = false })
+	ns.Raid.End(ns.Raid.Mine().id, "end")
+	M.instance = nil
+	M.Advance(1)
+	ns.Main.Open("newset")
+	ns.Main.ns.name = "Hyjal group"
+	ns.Main.ns.how = "paste"
+	ns.Main.Render()
+	M.Advance(0.2)
+	M.Click(CrownFallMain, "^Pick a raid$")
+	M.Advance(0.2)
+	return CrownFallMenu
+end
+SCENES.raidpage = function()
+	local ns = S.Night({ loot = false })
+	ns.Raid.End(ns.Raid.Mine().id, "end")
+	M.instance = nil
+	M.Advance(1)
+	ns.Main.Open("newset")
+	ns.Main.ns.name = ""
+	ns.Main.ns.how = "paste"
+	ns.Main.ns.inst = { name = "Hyjal Summit" }
+	ns.Main.Render()
+	M.Advance(0.2)
+	return CrownFallMain
+end
+SCENES.empty = function()
+	M.guild = "Wanderers Rest"
+	M.SetRoster(A)
+	local _, ns = client.Start()
+	ns.Main.Open("lists")
+	M.Advance(0.2)
+	return CrownFallMain
+end
+SCENES.mini = function()
+	local ns = S.Night()
+	S.Call(ns)
+	ns.Main.Minimize()
+	M.Advance(0.2)
+	return CrownFallMiniPanel
+end
+
+-- The mini panel's bell with something waiting: someone joined the raid group
+-- New List: its name, how it starts, and the kinds of items it's for (decision 108), Rings and Trinkets ticked
+SCENES.newlist = function()
+	local ns = S.Night({ loot = false })
+	ns.Raid.End(ns.Raid.Mine().id, "end")
+	M.Advance(1)
+	ns.Main.Open("lists")
+	M.Advance(0.2)
+	M.Click(CrownFallMain, "^New List$")
+	CrownFallDialog.fields[1]:Type("Jewelry")
+	for _, c in ipairs(CrownFallDialog.checks) do
+		local t = c.label.text:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")
+		if t:find("^Rings") or t:find("^Trinkets") then c:Click() end
+	end
+	return CrownFallDialog
+end
+-- Settings > Items, scrolled to Kinds of items, with Rings and Trinkets on Jewelry
+SCENES.kinds = function()
+	local ns, G = S.Night({ loot = false })
+	ns.Raid.End(ns.Raid.Mine().id, "end")
+	M.Advance(1)
+	local sid = ns.Main.Set()
+	ns.Record("CreateList", sid, "Jewelry")
+	ns.Record("SetKinds", "Jewelry", { "ring", "trinket" }, { ring = "Armor", trinket = "Armor" })
+	ns.Main.Open("settings", "lc")
+	M.Advance(0.2)
+	local s = CrownFallMain.left.scroll
+	s:GetScript("OnMouseWheel")(s, -40)
+	M.Advance(0.2)
+	return CrownFallMain
+end
+SCENES.minibell = function()
+	local ns = S.Night({ loot = false })
+	M.SetGroup({ A[2], A[3], A[4], A[5], B[1], B[2] })
+	M.Fire("GROUP_ROSTER_UPDATE")
+	M.Advance(1)
+	ns.Main.Minimize()
+	M.Advance(0.2)
+	return CrownFallMiniPanel
+end
+
+-- A raider's view: the Loot Master's entries arrive over the guild channel, then a call for an item
+local function raider()
+	M.guild = "Wanderers Rest"
+	M.me, M.myClass, M.rank = { "Varra", "Quillfeather" }, "MAGE", 2
+	local roster = {}
+	for _, m in ipairs(A) do roster[#roster + 1] = m end
+	M.SetRoster(roster)
+	M.SetGroup({ A[1], A[2], A[3], A[5] })
+	M.instance = { name = "The Deadmines", type = "party", id = 36 }
+	local _, ns = client.Start()
+	local E, C = ns.Engine, ns.Codec
+	local G = ns.Guild()
+	local BG = E.NewGuild()
+	BG.anchor = G.anchor
+	E.Rebuild(BG, M.now)
+	local function lm() return { me = "Thalos Brightward", now = M.now, rank = 0, anchor = G.anchor } end
+	local names = {}
+	for _, m in ipairs(A) do names[#names + 1] = { name = m[1] .. " " .. m[2], class = m[3] } end
+	local set = E.CreateSet(BG, lm(), "Deadmines", { id = 36, name = "The Deadmines" }, nil, names, "paste")
+	local start = E.StartRaid(BG, lm(), set.set.id, { id = 36, name = "The Deadmines" })
+	local st = {}
+	for pid in pairs(BG.listSets[set.set.id].members) do st[pid] = "P" end
+	E.SetStatus(BG, lm(), start.raid, st)
+	M.Item(5191, "Cruel Barb", 3, 2, 7, "INVTYPE_WEAPON")
+	E.AddLoot(BG, lm(), start.raid, { name = "Edwin VanCleef" }, { { id = 5191, name = "Cruel Barb", q = 3, class = 2, sub = 7, loc = "INVTYPE_WEAPON" } })
+	M.sent = {}
+	ns.Sync:SendCommMessage("CrownFall", "E|-|" .. C.PackEntries(BG.log), "GUILD")
+	M.Advance(10)
+	local pieces = M.sent
+	M.sent = {}
+	for _, x in ipairs(pieces) do M.Fire("CHAT_MSG_ADDON", x.prefix, x.text, "GUILD", "Thalos-Brightward") end
+	M.Advance(1)
+	ns.Sync:OnComm("CrownFall", C.Call("c1", start.raid, 5191, "Weapon", 60) .. "|", "PARTY", "Thalos-Brightward")
+	M.Advance(0.3)
+	return ns
+end
+SCENES.raider = function()
+	local ns = raider()
+	if CrownFallNeedOrPass then CrownFallNeedOrPass:Hide() end
+	ns.Main.Open("lists")
+	M.Advance(0.2)
+	return CrownFallMain
+end
+SCENES.raidernp = function()
+	raider()
+	return CrownFallNeedOrPass
+end
+SCENES.raidermini = function()
+	local ns = raider()
+	CrownFallNeedOrPass.close:Click()
+	ns.Main.Minimize()
+	M.Advance(0.3)
+	return CrownFallMiniPanel
+end
+
+-- Long words (self-audit C12 to C14): a long item name over the red armor line, a long name with tags in the List, and
+-- a 12-hour clock in Latest winners
+SCENES.longnp = function()
+	M.myClass = "PALADIN"
+	local ns = S.Night({ loot = false })
+	local robe = M.Item(7001, "Robes of the Drowned King's Forgotten Archmage", 4, 4, 1, "INVTYPE_CHEST")
+	M.Fire("ENCOUNTER_END", 1144, "Edwin VanCleef", 1, 5, 1, { { creatureID = 639 } })
+	M.loot = { { link = robe, name = "Robes of the Drowned King's Forgotten Archmage", q = 4, guid = "Creature-0-1-36-1-639-0001" } }
+	M.Fire("LOOT_OPENED")
+	M.Advance(3)
+	S.Call(ns)
+	return CrownFallNeedOrPass
+end
+SCENES.longnames = function()
+	local keep = A[4]
+	A[4] = { "Bartholomewyn", "Thistledownbrook", "PRIEST" }
+	local ns = S.Night()
+	A[4] = keep
+	ns.Record("ChangeSetting", "missedOn", true)
+	local g = ns.Guild()
+	ns.Engine.PlayerOfChar(g, "Bartholomewyn Thistledownbrook")
+	S.Call(ns)
+	ns.Sync:OnComm("CrownFall", "K|" .. ns.Sync.call.id, "PARTY", "Bartholomewyn-Thistledownbrook")
+	ns.Sync:OnComm("CrownFall", "A|" .. ns.Sync.call.id .. "|N||", "PARTY", "Bartholomewyn-Thistledownbrook")
+	M.Advance(0.2)
+	if CrownFallNeedOrPass then CrownFallNeedOrPass:Hide() end
+	ns.Main.Open("lists")
+	M.Advance(0.2)
+	CrownFallMain:SetSize(780, 480)
+	ns.Main.Render()
+	return CrownFallMain
+end
+SCENES.winners12 = function()
+	local ns = raider()
+	C_CVar.GetCVarBool = function() return false end
+	local E, C = ns.Engine, ns.Codec
+	local g = ns.Guild()
+	local r = ns.Raid.Current()
+	local up = E.UpNow(g, r.id)
+	local lm = { me = "Thalos Brightward", now = M.now, rank = 0, anchor = g.anchor }
+	local BG = E.NewGuild()
+	BG.anchor = g.anchor
+	for _, e in ipairs(g.log) do E.Add(BG, e, M.now) end
+	E.Rebuild(BG, M.now)
+	local kae = E.PlayerOfChar(BG, "Kaelith Ashveil")
+	local award = E.Award(BG, lm, r.id, up.key, E.ListByName(BG, r.set, "Weapon"), kae, { kae }, nil)
+	ns.Sync:OnComm("CrownFall", "E|-|" .. C.PackEntries({ award }), "GUILD", "Thalos-Brightward")
+	M.Advance(1)
+	if CrownFallNeedOrPass then CrownFallNeedOrPass:Hide() end
+	ns.Main.Open("lists")
+	M.Advance(0.2)
+	CrownFallMain:SetSize(940, 900)
+	ns.Main.Render()
+	return CrownFallMain
+end
+
+S.SCENES = SCENES
+function S.Names()
+	local out = {}
+	for k in pairs(SCENES) do out[#out + 1] = k end
+	table.sort(out)
+	return out
+end
+function S.Run(name)
+	local fn = SCENES[name]
+	if not fn then error("no scene " .. tostring(name)) end
+	local root = fn()
+	return root
+end
+return S
