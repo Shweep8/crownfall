@@ -3,15 +3,15 @@
 
     pip install "lupa>=2.8,<3"                      # once
     python3 tools/run_tests.py                      # every set
-    python3 tools/run_tests.py probe_secret_tests.lua    # one or more sets, by file name or path
+    python3 tools/run_tests.py engine_tests.lua    # one or more sets, by file name or path
     python3 tools/run_tests.py --out run_tests-output.txt    # also write the output to a file
 
 A set is any file under tests/ whose name ends in _tests.lua. Every other .lua file under tests/ is a helper that sets
 load with require (tests/ and each of its folders are on package.path). Each set runs in its own Lua 5.1 runtime with
 check(condition, message) ready; it passes when every check passed and it ran to the end without an error.
 
-Engine and Codec sets run the real files with no mock client. The probe's sets run it against a small stub of the
-game: they show the probe's behaviour against that stub, not the real game.
+Engine and Codec sets run the real files with no mock client. The window's sets run against a mock of the game's
+client: they show the addon's behaviour against that mock, not the real game.
 """
 import argparse, os, sys, time
 
