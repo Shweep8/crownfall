@@ -74,6 +74,15 @@ function UI.ClassName(name, class, bold)
 	return s
 end
 
+-- A long list of names (decision 167, Shweep, 9 Dec: "can we have something like a +10 more and allow optional
+-- expanding?"): more than UI.MORE_AT names show the first UI.MORE_SHOW, and how many more there are, unless it's open.
+-- Returns the names to show, joined, and how many are left out.
+UI.MORE_SHOW, UI.MORE_AT = 10, 12
+function UI.Shorten(names, open)
+	if open or #names <= UI.MORE_AT then return table.concat(names, ", "), 0 end
+	return table.concat(names, ", ", 1, UI.MORE_SHOW), #names - UI.MORE_SHOW
+end
+
 -- ---------------------------------------------------------------- fonts: Marcellus for titles, Roboto Condensed for the rest
 
 -- A font file the game hasn't loaded yet (one added since the game started) isn't drawn: the client is asked whether it
@@ -447,7 +456,12 @@ end
 function UI.Scroll(parent)
 	local s = CreateFrame("ScrollFrame", nil, parent)
 	s:EnableMouseWheel(true)
-	s:SetScript("OnMouseWheel", function(self, d) UI.ScrollBy(self, -d * 48) end)
+	-- a scroll inside another (decision 167) hands the wheel to the outer one (passTo) once it can't go further that way
+	s:SetScript("OnMouseWheel", function(self, d)
+		local cur, range = self:GetVerticalScroll() or 0, self.range or 0
+		if self.passTo and ((d > 0 and cur <= 0) or (d < 0 and cur >= range)) then return UI.ScrollBy(self.passTo, -d * 48) end
+		UI.ScrollBy(self, -d * 48)
+	end)
 	local bar = CreateFrame("Frame", nil, parent)
 	bar:SetWidth(5)
 	bar:SetPoint("TOPLEFT", s, "TOPRIGHT", 3, 0)
@@ -1131,6 +1145,41 @@ function Body:End()
 	UI.ScrollUpdate(self.scroll)
 end
 
+-- A part of the page that scrolls by itself, maxH tall at most (decision 167: the call box's raiders scroll between its
+-- status line and its own buttons, which stay put). draw(sub) lays the part out in a body of its own; the bar's room
+-- is kept only when it scrolls. The wheel goes on to the page once the part has scrolled as far as it goes.
+function Body:Nested(maxH, draw)
+	self:EndRow()
+	local holder = self:acquire("nested", function(p)
+		local f = CreateFrame("Frame", nil, p)
+		f:SetSize(10, 10)
+		f.body = UI.Body(f)
+		f.body.pad, f.body.top = 0, 0
+		return f
+	end)
+	local sub, avail = holder.body, self:Avail()
+	sub.scroll.passTo = self.scroll
+	local function run(w)
+		sub.widthFrom = function() return w end
+		sub:Begin()
+		draw(sub)
+		sub:End()
+		return sub.content:GetHeight() or 0
+	end
+	local h = run(avail)
+	local scrolls = h > maxH
+	if scrolls then h = run(avail - 10) end
+	local shown = math.floor(math.min(h, maxH) + 0.5)
+	holder:SetSize(avail, shown)
+	sub.scroll:ClearAllPoints()
+	sub.scroll:SetPoint("TOPLEFT", holder, "TOPLEFT", 0, 0)
+	sub.scroll:SetPoint("BOTTOMRIGHT", holder, "BOTTOMRIGHT", scrolls and -10 or 0, 0)
+	sub.scroll:SetSize(scrolls and avail - 10 or avail, shown)
+	self:place(holder, avail, shown, { after = 0 })
+	UI.ScrollUpdate(sub.scroll)
+	return sub, holder
+end
+
 -- ---------------------------------------------------------------- the dialog frame (one, reused)
 
 local dlg
@@ -1644,24 +1693,40 @@ local function makeNP()
 	f.answers:SetPoint("TOPLEFT", f.track, "BOTTOMLEFT", 0, -10)
 	f.answers:SetWidth(332)
 	f.answers:SetSpacing(3)
+	-- decision 167: "+N more" under a long list of answers opens it, and Show fewer closes it
+	f.more = UI.Button(f, "", 80, 18, function()
+		local call = ns.Sync.call
+		f.moreOpen = (f.moreOpen ~= (call and call.id)) and (call and call.id) or nil
+		D.NeedOrPassRefresh()
+	end, "link")
+	f.more:SetPoint("TOPLEFT", f.answers, "BOTTOMLEFT", 0, -4)
+	f.more:Hide()
 	f.need:SetScript("OnClick", function() ns.Sync.Answer("N"); D.NeedOrPassRefresh() end)
 	f.pass:SetScript("OnClick", function() ns.Sync.Answer("P"); D.NeedOrPassRefresh() end)
 	f:Hide()
 	return f
 end
 
-local function answersText()
+-- the answers so far; open: every name (decision 167). Also returns how many names are left out, and whether a list
+-- is long enough to be cut at all
+local function answersText(open)
 	local call = ns.Sync.call
-	if not call then return "" end
+	if not call then return "", 0, false end
 	local need, passed = {}, {}
 	for _, a in pairs(call.raw) do
 		if a.a == "N" then need[#need + 1] = a.name else passed[#passed + 1] = a.name end
 	end
 	table.sort(need); table.sort(passed)
-	local parts = {}
-	if #need > 0 then parts[#parts + 1] = UI.Color(L["Need"], T.P) .. "\n" .. UI.Color(table.concat(need, ", "), T.no) end
-	if #passed > 0 then parts[#parts + 1] = UI.Color(L["Passed"], T.dim) .. "\n" .. UI.Color(table.concat(passed, ", "), T.no) end
-	return #parts > 0 and table.concat(parts, "\n") or L["No answers yet."]
+	local parts, hidden = {}, 0
+	local function add(label, color, names)
+		if #names == 0 then return end
+		local text, more = UI.Shorten(names, open)
+		hidden = hidden + more
+		parts[#parts + 1] = UI.Color(label, color) .. "\n" .. UI.Color(text, T.no)
+	end
+	add(L["Need"], T.P, need)
+	add(L["Passed"], T.dim, passed)
+	return #parts > 0 and table.concat(parts, "\n") or L["No answers yet."], hidden, #need > UI.MORE_AT or #passed > UI.MORE_AT
 end
 
 function D.NeedOrPassRefresh()
@@ -1718,8 +1783,18 @@ function D.NeedOrPassRefresh()
 	np.secs:SetText(string.format("%d", math.ceil(left)))
 	local full = math.max(1, call.secs or 60)
 	np.bar:SetWidth(math.max(1, 332 * left / full))
-	np.answers:SetText(answersText())
-	np:SetHeight(needTop + 82 + np.answers:GetStringHeight())
+	local text, hidden, long = answersText(np.moreOpen ~= nil and np.moreOpen == call.id)
+	np.answers:SetText(text)
+	local h = needTop + 82 + np.answers:GetStringHeight()
+	if long then
+		np.more:SetText(hidden > 0 and string.format(L["+%d more"], hidden) or L["Show fewer"])
+		UI.FitButton(np.more)
+		np.more:Show()
+		h = h + 22
+	else
+		np.more:Hide()
+	end
+	np:SetHeight(h)
 end
 
 -- open: true to show (a new call, or Show Need or Pass), false to put it away; paused: a fight started

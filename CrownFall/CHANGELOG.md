@@ -1,5 +1,31 @@
 # CrownFall changelog
 
+## 0.3.1 (9 Dec 2026)
+
+A call for bids is easier to follow in a raid of 40, and a Need you press for a raider without CrownFall looks like
+what it is.
+
+*Heads up:*
+
+- *A raider without CrownFall now has a "+ Need" button in the call box. Once pressed it's a green Need with Take back
+  beside it, which takes it back.*
+
+New:
+
+- **+N more.** In the call box, Waiting on, Passed, Passed automatically and Didn't answer show their first 10 names
+  once they have more than 12, then how many more, like "+14 more". Press it to see them all, and Show fewer to go
+  back. Need or Pass does the same with its Need and Passed lists.
+- **The call box scrolls.** In a big raid, the raiders in the call box scroll by themselves. The time left stays at
+  the top, and Close now, Show Need or Pass and Call again stay at the bottom. A raid of 10 or 20 fits without
+  scrolling. The mouse wheel scrolls the raiders first, then the rest of the window.
+
+Changed:
+
+- **Need for a raider without CrownFall.** Under No CrownFall and Couldn't reach, it's a "+ Need" button until you
+  press it. Then it's a green Need, so you can see at a glance it counts, with Take back beside it. Take back means
+  they're not a bidder anymore. Before, the button read "Need (pressed)" and you pressed it again to take it back.
+- **A line** sets the call's own buttons apart from the raiders above them.
+
 ## 0.3.0 (9 Dec 2026)
 
 Copies share changes sooner, a call that combat pauses is fair to everyone in it, and CrownFall's words are shorter

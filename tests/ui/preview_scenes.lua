@@ -33,38 +33,82 @@ local A = { { "Thalos", "Brightward", "PALADIN", 0 }, { "Mirelle", "Dawnmere", "
 	{ "Varra", "Quillfeather", "MAGE" }, { "Fenwick", "Hale", "ROGUE" } }
 local B = { { "Corvin", "Ashveil", "WARRIOR", 1 }, { "Hargan", "Tidecaller", "SHAMAN" }, { "Orrin", "Mossbrook", "DRUID" },
 	{ "Dace", "Holloway", "SHAMAN" }, { "Lunavel", "Nightbloom", "WARLOCK" } }
+-- 35 more invented raiders after A's five, so a scene can fill a raid of 10, 20 or 40 (E.KNOWN_RAIDS' sizes)
+do
+	local first = { "Sylwen", "Morwick", "Elowen", "Ilsabet", "Garreth", "Isolde", "Hollis", "Brynna", "Caspar",
+		"Delphine", "Edric", "Fiora", "Gideon", "Halvard", "Ingrith", "Jorund", "Kestra", "Lorcan", "Maelis", "Nerys",
+		"Osric", "Perrin", "Quenna", "Rowell", "Saoirse", "Talin", "Ulwen", "Vesna", "Wystan", "Yselle", "Zorah",
+		"Anwen", "Bastian", "Corra", "Dariel" }
+	local last = { "Ashgrove", "Penhallow", "Reedwater", "Wrenfield", "Coldbrook", "Larkspur", "Kettleby", "Thornbury",
+		"Greymantle", "Stormridge", "Fallowmere", "Tamberlin", "Highcliff", "Duskmoor", "Embervale", "Frostmere",
+		"Goldleaf", "Ironbark", "Moonwhisper", "Northgate", "Silverbrook", "Stonehill", "Westvale", "Willowby",
+		"Amberly", "Brightwood", "Dunmore", "Everhart", "Foxworth", "Glenholm", "Harrowgate", "Ivywood", "Jessamy",
+		"Kingsley", "Lowfield" }
+	local classes = { "WARRIOR", "HUNTER", "WARLOCK", "DRUID", "MAGE", "PRIEST", "ROGUE", "PALADIN" }
+	for i, f in ipairs(first) do A[#A + 1] = { f, last[i], classes[(i - 1) % #classes + 1] } end
+end
+
+-- The raid a scene shows (Shweep, 9 Dec: "raids are 10, 20 and 40 - we need to handle each of those + any
+-- waitlists"): 40 in Onyxia's Lair, or 10 or 20 when the scene's name ends in 10 or 20 (S.Run sets S.size). The first
+-- of A runs it and the group is A's first S.size. Two of B, who aren't in the raid group, are on the Waitlist, as an
+-- officer marks them on Attendance. The 10 and 20 bosses are stand-ins: Forever's own aren't known here.
+local RAIDS = {
+	[10] = { name = "Barrow Deeps", id = 9010, boss = "Barrow Warden" },
+	[20] = { name = "Hyjal Summit", id = 9020, boss = "Watcher of the Summit" },
+	[40] = { name = "Onyxia's Lair", id = 249, boss = "Onyxia" },
+}
+S.size = 40
+local WAIT = { B[4], B[5] }
+-- the raid group: A's first n (or S.size), the player among them as the game counts a raid, then any extra
+local function raidGroup(n, extra)
+	local g = {}
+	for i = 1, n or S.size do g[#g + 1] = A[i] end
+	for _, m in ipairs(extra or {}) do g[#g + 1] = m end
+	return g
+end
+-- the guild: the raid's A, then B
+local function guildRoster()
+	local roster = {}
+	for i = 1, S.size do roster[#roster + 1] = A[i] end
+	for _, m in ipairs(B) do roster[#roster + 1] = m end
+	return roster
+end
 
 function S.Night(opts)
 	opts = opts or {}
-	local roster = {}
-	for _, m in ipairs(A) do roster[#roster + 1] = m end
-	for _, m in ipairs(B) do roster[#roster + 1] = m end
+	local roster = guildRoster()
+	local raid = RAIDS[S.size]
 	M.guild = "Example Guild"
 	M.me = { "Thalos", "Brightward" }
 	M.myClass = "PALADIN"
 	M.SetRoster(roster)
-	M.SetGroup({ A[2], A[3], A[4], A[5] })
-	M.instance = { name = "Onyxia's Lair", type = "raid", id = 249 }
+	M.SetGroup(raidGroup(S.size - (opts.gap or 0)), true)
+	M.instance = { name = raid.name, type = "raid", id = raid.id }
 	local _, ns = client.Start()
 	local E, Main = ns.Engine, ns.Main
 	local G = ns.Guild()
 	local names = {}
 	for _, m in ipairs(roster) do names[#names + 1] = { name = m[1] .. " " .. m[2], class = m[3] } end
-	local set = ns.Record("CreateSet", "Onyxia's Lair", { id = 249, name = "Onyxia's Lair" }, nil, names, "paste")
+	local set = ns.Record("CreateSet", raid.name, { id = raid.id, name = raid.name }, nil, names, "paste")
 	Main.sid = set.set.id
 	ns.Raid.Start(set.set.id)
 	M.Advance(1)
 	local r = ns.Raid.Mine()
 	S.ns, S.G, S.raid, S.sid = ns, G, r, set.set.id
+	local wait = {}
+	for _, m in ipairs(WAIT) do wait[E.PlayerOfChar(G, m[1] .. " " .. m[2])] = "W" end
+	ns.Record("SetStatus", r.id, wait)
+	M.Advance(0.5)
 	if opts.loot ~= false then
 		local barb = M.Item(17075, "Vis'kag the Bloodletter", 4, 2, 7, "INVTYPE_WEAPON")
 		local cloak = M.Item(17078, "Sapphiron Drape", 4, 4, 1, "INVTYPE_CLOAK")
 		local ring = M.Item(18813, "Ring of Binding", 4, 4, 0, "INVTYPE_FINGER")
-		M.Fire("ENCOUNTER_END", 1084, "Onyxia", 1, 40, 1, { { creatureID = 10184 } })
+		M.Fire("ENCOUNTER_END", 1084, raid.boss, 1, S.size, 1, { { creatureID = 10184 } })
+		local guid = "Creature-0-1-" .. raid.id .. "-1-10184-0001"
 		M.loot = {
-			{ link = barb, name = "Vis'kag the Bloodletter", q = 4, guid = "Creature-0-1-249-1-10184-0001" },
-			{ link = cloak, name = "Sapphiron Drape", q = 4, guid = "Creature-0-1-249-1-10184-0001" },
-			{ link = ring, name = "Ring of Binding", q = 4, guid = "Creature-0-1-249-1-10184-0001" },
+			{ link = barb, name = "Vis'kag the Bloodletter", q = 4, guid = guid },
+			{ link = cloak, name = "Sapphiron Drape", q = 4, guid = guid },
+			{ link = ring, name = "Ring of Binding", q = 4, guid = guid },
 		}
 		M.Fire("LOOT_OPENED")
 		M.Advance(3)
@@ -72,6 +116,8 @@ function S.Night(opts)
 	return ns, G, Main
 end
 
+-- Most of the raid has CrownFall: Kaelith says Need (so an Award goes to her), Mirelle and every third one after
+-- Fenwick Pass, and the rest, Varra among them, are still deciding. Fenwick and the last raider have no CrownFall.
 function S.Call(ns)
 	local Main = ns.Main
 	Main.Open("lists")
@@ -80,10 +126,15 @@ function S.Call(ns)
 	M.Advance(0.3)
 	local call = ns.Sync.call
 	M.Item(12940, "Dal'Rend's Sacred Charge", 3, 2, 7, "INVTYPE_WEAPON")
-	ns.Sync:OnComm("CrownFall", "K|" .. call.id, "PARTY", "Kaelith-Ashveil")
-	ns.Sync:OnComm("CrownFall", "A|" .. call.id .. "|N|12940|", "PARTY", "Kaelith-Ashveil")
-	ns.Sync:OnComm("CrownFall", "K|" .. call.id, "PARTY", "Mirelle-Dawnmere")
-	ns.Sync:OnComm("CrownFall", "A|" .. call.id .. "|P||", "PARTY", "Mirelle-Dawnmere")
+	local function say(m, answer)
+		local who = m[1] .. "-" .. m[2]
+		ns.Sync:OnComm("CrownFall", "K|" .. call.id, "RAID", who)
+		if answer then ns.Sync:OnComm("CrownFall", "A|" .. call.id .. "|" .. answer, "RAID", who) end
+	end
+	say(A[3], "N|12940|")
+	say(A[2], "P||")
+	say(A[4])
+	for i = 6, S.size - 1 do say(A[i], i % 3 == 0 and "P||" or nil) end
 	M.Advance(0.2)
 	Main.Render()
 	return call
@@ -104,6 +155,9 @@ end
 SCENES.call = function()
 	local ns = S.Night()
 	S.Call(ns)
+	-- one without CrownFall said Need in raid chat: the Loot Master pressed it, a green Need pill with Take back (166)
+	local need = M.Find(CrownFallMain, "^Need$", "Button")[1]
+	if need then need:Click(); M.Advance(0.2) end
 	if CrownFallNeedOrPass then CrownFallNeedOrPass:Hide() end
 	tall(ns)
 	return CrownFallMain
@@ -274,7 +328,7 @@ end
 local function altNotes()
 	local ns = S.Night({ loot = false })
 	M.roster[#M.roster + 1] = { name = "Brisa Ashveil", class = "DRUID", rank = 2, note = "Alt of Kaelith" }
-	M.SetGroup({ A[2], A[3], A[4], { "Brisa", "Ashveil", "DRUID" } })
+	M.SetGroup(raidGroup(S.size - 1, { { "Brisa", "Ashveil", "DRUID" } }), true)
 	ns.ReadRoster()
 	M.Fire("GROUP_ROSTER_UPDATE")
 	M.Advance(1)
@@ -344,7 +398,7 @@ SCENES.raidpage = function()
 end
 SCENES.empty = function()
 	M.guild = "Example Guild"
-	M.SetRoster(A)
+	M.SetRoster(guildRoster())
 	local _, ns = client.Start()
 	ns.Main.Open("lists")
 	M.Advance(0.2)
@@ -390,8 +444,8 @@ SCENES.kinds = function()
 	return CrownFallMain
 end
 SCENES.minibell = function()
-	local ns = S.Night({ loot = false })
-	M.SetGroup({ A[2], A[3], A[4], A[5], B[1], B[2] })
+	local ns = S.Night({ loot = false, gap = 2 })
+	M.SetGroup(raidGroup(S.size - 2, { B[1], B[2] }), true)
 	M.Fire("GROUP_ROSTER_UPDATE")
 	M.Advance(1)
 	ns.Main.Minimize()
@@ -403,11 +457,11 @@ end
 local function raider()
 	M.guild = "Example Guild"
 	M.me, M.myClass, M.rank = { "Varra", "Quillfeather" }, "MAGE", 2
-	local roster = {}
-	for _, m in ipairs(A) do roster[#roster + 1] = m end
+	local roster = guildRoster()
+	local raid = RAIDS[S.size]
 	M.SetRoster(roster)
-	M.SetGroup({ A[1], A[2], A[3], A[5] })
-	M.instance = { name = "Onyxia's Lair", type = "raid", id = 249 }
+	M.SetGroup(raidGroup(), true)
+	M.instance = { name = raid.name, type = "raid", id = raid.id }
 	local _, ns = client.Start()
 	local E, C = ns.Engine, ns.Codec
 	local G = ns.Guild()
@@ -416,14 +470,15 @@ local function raider()
 	E.Rebuild(BG, M.now)
 	local function lm() return { me = "Thalos Brightward", now = M.now, rank = 0, anchor = G.anchor } end
 	local names = {}
-	for _, m in ipairs(A) do names[#names + 1] = { name = m[1] .. " " .. m[2], class = m[3] } end
-	local set = E.CreateSet(BG, lm(), "Onyxia's Lair", { id = 249, name = "Onyxia's Lair" }, nil, names, "paste")
-	local start = E.StartRaid(BG, lm(), set.set.id, { id = 249, name = "Onyxia's Lair" })
+	for _, m in ipairs(roster) do names[#names + 1] = { name = m[1] .. " " .. m[2], class = m[3] } end
+	local set = E.CreateSet(BG, lm(), raid.name, { id = raid.id, name = raid.name }, nil, names, "paste")
+	local start = E.StartRaid(BG, lm(), set.set.id, { id = raid.id, name = raid.name })
 	local st = {}
-	for pid in pairs(BG.listSets[set.set.id].members) do st[pid] = "P" end
+	for _, m in ipairs(raidGroup()) do st[E.PlayerOfChar(BG, m[1] .. " " .. m[2])] = "P" end
+	for _, m in ipairs(WAIT) do st[E.PlayerOfChar(BG, m[1] .. " " .. m[2])] = "W" end
 	E.SetStatus(BG, lm(), start.raid, st)
 	M.Item(17075, "Vis'kag the Bloodletter", 4, 2, 7, "INVTYPE_WEAPON")
-	E.AddLoot(BG, lm(), start.raid, { name = "Onyxia" }, { { id = 17075, name = "Vis'kag the Bloodletter", q = 4, class = 2, sub = 7, loc = "INVTYPE_WEAPON" } })
+	E.AddLoot(BG, lm(), start.raid, { name = raid.boss }, { { id = 17075, name = "Vis'kag the Bloodletter", q = 4, class = 2, sub = 7, loc = "INVTYPE_WEAPON" } })
 	M.sent = {}
 	ns.Sync:SendCommMessage("CrownFall", "E|-|" .. C.PackEntries(BG.log), "GUILD")
 	M.Advance(10)
@@ -431,7 +486,7 @@ local function raider()
 	M.sent = {}
 	for _, x in ipairs(pieces) do M.Fire("CHAT_MSG_ADDON", x.prefix, x.text, "GUILD", "Thalos-Brightward") end
 	M.Advance(1)
-	ns.Sync:OnComm("CrownFall", C.Call("c1", start.raid, 17075, "Weapon", 60) .. "|", "PARTY", "Thalos-Brightward")
+	ns.Sync:OnComm("CrownFall", C.Call("c1", start.raid, 17075, "Weapon", 60) .. "|", "RAID", "Thalos-Brightward")
 	M.Advance(0.3)
 	return ns
 end
@@ -475,13 +530,13 @@ SCENES.afterfight = function()
 end
 SCENES.afterfightnp = function()
 	local ns = raider()
-	ns.Sync:OnComm("CrownFall", "U|c1|10|1", "PARTY", "Thalos-Brightward")
+	ns.Sync:OnComm("CrownFall", "U|c1|10|1", "RAID", "Thalos-Brightward")
 	M.Advance(0.3)
 	return CrownFallNeedOrPass
 end
 SCENES.afterfightmini = function()
 	local ns = raider()
-	ns.Sync:OnComm("CrownFall", "U|c1|10|1", "PARTY", "Thalos-Brightward")
+	ns.Sync:OnComm("CrownFall", "U|c1|10|1", "RAID", "Thalos-Brightward")
 	M.Advance(0.3)
 	CrownFallNeedOrPass.close:Click()
 	ns.Main.Minimize()
@@ -495,7 +550,7 @@ SCENES.holdcall = function()
 	-- Varra has CrownFall and hasn't answered; she's still fighting
 	for unit, m in pairs(M.group) do
 		if m.first == "Varra" then
-			ns.Sync:OnComm("CrownFall", "K|" .. call.id, "PARTY", "Varra-Quillfeather")
+			ns.Sync:OnComm("CrownFall", "K|" .. call.id, "RAID", "Varra-Quillfeather")
 			m.combat = true
 		end
 	end
@@ -506,7 +561,7 @@ SCENES.holdcall = function()
 end
 SCENES.holdnp = function()
 	local ns = raider()
-	ns.Sync:OnComm("CrownFall", "W|c1|2|Kaelith Ashveil,Mirelle Dawnmere", "PARTY", "Thalos-Brightward")
+	ns.Sync:OnComm("CrownFall", "W|c1|2|Kaelith Ashveil,Mirelle Dawnmere", "RAID", "Thalos-Brightward")
 	M.Advance(0.3)
 	return CrownFallNeedOrPass
 end
@@ -524,8 +579,9 @@ SCENES.longnp = function()
 	M.myClass = "PALADIN"
 	local ns = S.Night({ loot = false })
 	local robe = M.Item(7001, "Robes of the Drowned King's Forgotten Archmage", 4, 4, 1, "INVTYPE_CHEST")
-	M.Fire("ENCOUNTER_END", 1084, "Onyxia", 1, 40, 1, { { creatureID = 10184 } })
-	M.loot = { { link = robe, name = "Robes of the Drowned King's Forgotten Archmage", q = 4, guid = "Creature-0-1-249-1-10184-0001" } }
+	M.Fire("ENCOUNTER_END", 1084, RAIDS[S.size].boss, 1, S.size, 1, { { creatureID = 10184 } })
+	M.loot = { { link = robe, name = "Robes of the Drowned King's Forgotten Archmage", q = 4,
+		guid = "Creature-0-1-" .. RAIDS[S.size].id .. "-1-10184-0001" } }
 	M.Fire("LOOT_OPENED")
 	M.Advance(3)
 	S.Call(ns)
@@ -540,8 +596,8 @@ SCENES.longnames = function()
 	local g = ns.Guild()
 	ns.Engine.PlayerOfChar(g, "Bartholomewyn Thistledownbrook")
 	S.Call(ns)
-	ns.Sync:OnComm("CrownFall", "K|" .. ns.Sync.call.id, "PARTY", "Bartholomewyn-Thistledownbrook")
-	ns.Sync:OnComm("CrownFall", "A|" .. ns.Sync.call.id .. "|N||", "PARTY", "Bartholomewyn-Thistledownbrook")
+	ns.Sync:OnComm("CrownFall", "K|" .. ns.Sync.call.id, "RAID", "Bartholomewyn-Thistledownbrook")
+	ns.Sync:OnComm("CrownFall", "A|" .. ns.Sync.call.id .. "|N||", "RAID", "Bartholomewyn-Thistledownbrook")
 	M.Advance(0.2)
 	if CrownFallNeedOrPass then CrownFallNeedOrPass:Hide() end
 	ns.Main.Open("lists")
@@ -575,13 +631,19 @@ SCENES.winners12 = function()
 end
 
 S.SCENES = SCENES
+-- the scenes that also come as a raid of 10 and of 20: "call10", "attendance20"
+local SIZED = { "lists", "call", "needorpass", "attendance", "log", "award", "mini", "minibell", "raider", "raidernp",
+	"raidermini", "holdcall", "afterfight", "altnotes" }
 function S.Names()
 	local out = {}
 	for k in pairs(SCENES) do out[#out + 1] = k end
+	for _, k in ipairs(SIZED) do out[#out + 1] = k .. "10"; out[#out + 1] = k .. "20" end
 	table.sort(out)
 	return out
 end
 function S.Run(name)
+	local base, n = tostring(name):match("^(%a+)(%d%d)$")
+	if base and SCENES[base] and RAIDS[tonumber(n)] then S.size, name = tonumber(n), base end
 	local fn = SCENES[name]
 	if not fn then error("no scene " .. tostring(name)) end
 	local root = fn()

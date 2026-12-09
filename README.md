@@ -17,7 +17,7 @@ in progress. Finished versions go under this repository's Releases and on CurseF
   archived and brought back.
 - Players with linked mains and alts, so any of their characters uses the same position.
 - Raids with an Attendance page everyone can read and a count of missed weeks in a row. Two groups can raid on one
-  List Set at the same time and share one order.
+  List Set at the same time and share one order. Works for raids of 10, 20 and 40, Waitlist included.
 - New members and Guests (pugs and anyone else from outside the guild) rolled into a random spot below the top 5.
 - Loot handed out in the order it dropped, one item at a time.
 - A call for bids: raiders with CrownFall answer Need or Pass in a small window, anyone who can't use the item passes
