@@ -2856,7 +2856,7 @@ function M.SyncNotices(b, g)
 	local wait = Sync.Unverified()
 	if #wait > 0 then
 		b:Text(#wait == 1 and L["1 entry waits for an officer to confirm it"] or string.format(L["%d entries wait for an officer to confirm them"], #wait), { color = CO.amber })
-		b:Dim(L["They came from another copy, and neither the officer who made each one nor as many officers' copies as Sign-offs needed have said they have it yet (say the Loot Master's game crashed first). Check who recorded what."])
+		b:Dim(L["They came from another copy. Each joins the Log once its own officer's game says it's theirs, or once as many officers' games as Sign-offs needed say they have it. That can take a while if the Loot Master's game crashed. Check who recorded what, then take them or leave them out."])
 		for i, x in ipairs(wait) do
 			if i > 8 then b:Dim(string.format(L["and %d more"], #wait - 8)); break end
 			b:Text(string.format(L["%s, recorded by %s: %s"], ns.Day(x.e.t) .. " " .. ns.Clock(x.e.t), x.e.rec or "?", C.Describe(g, x.e)))
@@ -2948,7 +2948,7 @@ function M.Log(b, g)
 	local facts = logFacts(g, off)
 	local nights = facts.nights
 	local kind, hours = ns.ClockKind()
-	local clock = string.format(L["Times follow your game clock (%s, %d-hour). Hover one for the date and %s."], kind == "local" and L["local time"] or L["realm time"], hours,
+	local clock = string.format(L["Times follow your game clock, set to %s and %d-hour. Hover one for its date and %s."], kind == "local" and L["local time"] or L["realm time"], hours,
 		kind == "local" and L["realm time"] or L["your local time"])
 	-- decision 139: what the Log is, in the (i) beside Find
 	local about = canAct() and (L["Every change from both groups, one night at a time. You can undo tonight's entries from your group, unless something later moved the same Players."] .. " " .. clock)
@@ -3023,7 +3023,7 @@ function M.Log(b, g)
 	-- while Find or a Filter choice other than Just me is on, how many of the night's entries show (decision 90)
 	local narrowing = ctx.find or f.mine or f.kind ~= "all" or f.list or f.hideUndone
 	if span and #shown > 0 then
-		b:Dim(string.format(L["%d entries match, from every night."], #shown))
+		b:Dim(#shown == 1 and L["1 entry matches, from every night."] or string.format(L["%d entries match, from every night."], #shown))
 	elseif narrowing then
 		b:Dim(#shown == 0 and L["Nothing matches"] or string.format(L["%d of %d shown"], #shown, #nightEntries))
 	end

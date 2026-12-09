@@ -512,11 +512,13 @@ local function describe(G, e)
 	if k == "award" then
 		local c = e.ch and e.ch[e.list]
 		local to = c and E.IndexOf(c.a or {}, e.to)
-		return format(L["%s wins %s on the %s List (was %s)."], pname(G, e.to), it or "?", listName(G, e.list), ordinal(e.from))
+		-- decision 164: past, like every other line, and where they stood before it
+		return format(L["%s won %s from %s on the %s List."], pname(G, e.to), it or "?", ordinal(e.from), listName(G, e.list))
 	elseif k == "award-no-suicide" then
-		local s = format(L["%s: nobody moved. Note: %s"], it or "?", e.note or "")
+		-- decision 164: the note last, so it doesn't run into the next sentence
+		local s = format(L["%s: nobody moved."], it or "?")
 		if e.to then s = s .. " " .. format(L["Given to %s."], pname(G, e.to)) end
-		return s
+		return s .. " " .. format(L["Note: %s"], e.note or "")
 	elseif k == "loot" then
 		local names = {}
 		for _, i in ipairs(e.items or {}) do names[#names + 1] = itemName(i) or "?" end
@@ -524,7 +526,7 @@ local function describe(G, e)
 		local boss = type(e.boss) == "table" and e.boss.name
 		return boss and format(L["%s dropped %s."], boss, concat(names, ", ")) or format(L["Added by hand: %s."], concat(names, ", "))
 	elseif k == "nothing-to-bid" then
-		return format(L["Nothing to bid from %s."], e.boss and e.boss.name or "?")
+		return format(L["%s dropped nothing to bid on."], e.boss and e.boss.name or "?")
 	elseif k == "bids-reset" then
 		return format(L["Bids on %s reset before the Award, so everyone could answer again. Nobody moved."], it or "?")
 	elseif k == "undo" then
@@ -549,9 +551,10 @@ local function describe(G, e)
 	elseif k == "unlink" then
 		return format(L["%s unlinked from %s."], e.char and e.char.name or "?", e.main or pname(G, e.pid))
 	elseif k == "main-swap" then
-		return format(L["%s is the main now, in place of %s. Same Player, same spots on every List."], e.main or "?", e.was or "?")
+		return format(L["%s is the main now, in place of %s. They keep their Positions on every List."], e.main or "?", e.was or "?")
 	elseif k == "note" then
-		return format(L["Note for %s: %s"], pname(G, e.pid), e.note ~= "" and e.note or L["(cleared)"])
+		if e.note and e.note ~= "" then return format(L["Note for %s: %s"], pname(G, e.pid), e.note) end
+		return format(L["Note for %s cleared."], pname(G, e.pid))
 	elseif k == "rename" then
 		return format(L["%s renamed to %s."], e.was or "?", e.name or "?")
 	elseif k == "shuffle" then
@@ -563,6 +566,7 @@ local function describe(G, e)
 	elseif k == "create-set" then
 		local n = 0
 		for _, l in ipairs(e.lists or {}) do n = math.max(n, #(l.order or {})) end
+		if n == 1 then return format(L["New List Set %s, with 1 Player."], e.set and e.set.name or "?") end
 		return format(L["New List Set %s, with %d Players."], e.set and e.set.name or "?", n)
 	elseif k == "copy-set" then
 		local src = G.listSets[e.from]
@@ -574,10 +578,13 @@ local function describe(G, e)
 	elseif k == "raid-start" then
 		local s = G.listSets[e.set]
 		local f = e.fixed or {}
-		-- decision 140: the armor setting in the same words as Settings
-		local fixed = format(f.askArmor and L["Fixed for this Raid: top %s, %ss to answer, legendary items LC %s, raiders can Need other armor types."]
-			or L["Fixed for this Raid: top %s, %ss to answer, legendary items LC %s, raiders can't Need other armor types."],
-			tostring(f.topN or "?"), tostring(f.answerTime or "?"), f.legendaryLC and L["on"] or L["off"])
+		-- decision 164: each part the way Settings says it; decision 140: the armor setting in the same words as Settings
+		local fixed = format(L["Fixed for this Raid: %s."], C.AndList({
+			format(L["new members and Guests start below the top %s"], tostring(f.topN or "?")),
+			format(L["%s seconds to answer"], tostring(f.answerTime or "?")),
+			f.legendaryLC and L["legendary items are LC"] or L["legendary items aren't LC"],
+			f.askArmor and L["raiders can Need other armor types"] or L["raiders can't Need other armor types"],
+		}))
 		local line = (type(e.inst) == "table" and e.inst.name)
 			and format(L["Raid started on %s in %s."], s and s.name or "?", e.inst.name) .. " " .. fixed
 			or format(L["Raid started on %s, outside any instance."], s and s.name or "?") .. " " .. fixed
@@ -615,7 +622,7 @@ local function describe(G, e)
 		end
 		return concat(parts, ". ") .. "."
 	elseif k == "guest-joined-guild" then
-		return format(L["%s joined the guild and keeps their spots."], e.name or pname(G, e.pid))
+		return format(L["%s joined the guild and keeps their Positions."], e.name or pname(G, e.pid))
 	elseif k == "lc-mark" then
 		return format(e.on and L["%s is LC now."] or L["%s is no longer LC."], itemName(e.item) or "?")
 	elseif k == "loot-rule" then
@@ -624,7 +631,10 @@ local function describe(G, e)
 		if e.mode == "never" then return format(L["%s never joins the loot queue now."], name) end
 		return format(L["%s goes by the lowest quality for the loot queue again."], name)
 	elseif k == "setting" then
-		if e.reset then return L["The guild's settings reset to the defaults."] .. " " .. C.ResetParts(e) end
+		if e.reset then
+			local parts = C.ResetParts(e)
+			return L["The guild's settings reset to the defaults."] .. (parts ~= "" and (" " .. parts .. ".") or "")
+		end
 		if e.key == "usual" then
 			local v = e.val or {}
 			return format(L["Usual List for %s: %s."], tostring(v.name or v.item), tostring(v.list))
@@ -632,7 +642,7 @@ local function describe(G, e)
 		if e.key == "kind" then return C.KindLine(e.val) end
 		return C.SettingLine(G, e.key, e.val, e.was)
 	elseif k == "import" then
-		return format(L["Imported %d entries from %s."], e.n or 0, e.from or "?")
+		return format(L["Imported %s from %s."], C.Entries(e.n), e.from or "?")
 	elseif k == "ask" or k == "sign" or k == "ask-close" or k == "start-over" then
 		return C.SignOffLine(G, e)
 	elseif k == "take-copy" then
@@ -688,7 +698,8 @@ function C.ResetParts(e)
 		end
 	end
 	sort(parts)
-	return concat(parts, "; ")
+	-- decision 164: no semicolons
+	return concat(parts, ", ")
 end
 
 -- How many entries, in words: "1 entry", "12 entries"
@@ -749,11 +760,11 @@ function C.SignOffLine(G, e)
 		elseif e.what == "start-over" then
 			s = format(L["%s asked to erase all Lists and history. Everything in CrownFall goes, on every copy, except the guild's settings and Loot lists."], e.rec) .. " " .. takes
 		elseif e.what == "fresh-start" then
-			s = format(L["%s asked to trim the Log. Every List Set, List, Position and Player stays, with the guild's settings, Loot lists and the last year's attendance. The rest of the Log goes, on every copy (%s)."], e.rec, C.Entries(e.n)) .. " " .. takes
+			s = format(L["%s asked to trim the Log. Every List Set, List, Position and Player stays, with the guild's settings, Loot lists and the last year's attendance. The rest of the Log, %s, goes from every copy."], e.rec, C.Entries(e.n)) .. " " .. takes
 		elseif e.what == "import" then
-			s = format(L["%s asked to import %s's string: %d entries new to their Log."], e.rec, tostring(e.from or "?"), tonumber(e.n) or 0) .. " " .. takes
+			s = format(L["%s asked to import %s's string, with %s new to their Log."], e.rec, tostring(e.from or "?"), C.Entries(e.n)) .. " " .. takes
 		elseif e.what == "reset-settings" then
-			s = format(L["%s asked to reset the guild's settings: every setting but who counts as an officer and the sign-offs needed goes back to how CrownFall starts."], e.rec) .. " " .. takes
+			s = format(L["%s asked to reset the guild's settings. Every setting but Who counts as an officer and Sign-offs needed goes back to how CrownFall starts."], e.rec) .. " " .. takes
 			local parts = C.ResetParts(e)
 			if parts ~= "" then s = s .. " " .. format(L["What goes back: %s."], parts) end
 		elseif e.what == "remove-player" then
@@ -779,8 +790,9 @@ function C.SignOffLine(G, e)
 		elseif a.done == e.id and a.what == "remove-player" then
 			return format(L["%s signed off, so %s is off every List of %s (%d of %d)."], e.rec, tostring(a.name or "?"), tostring(a.sname or "?"), i, N) .. offSpots(G, a)
 		end
-		if i == 0 then return format(L["%s signed off: %s."], e.rec, askWhat(G, a)) end
-		return format(L["%s signed off: %s (%d of %d)."], e.rec, askWhat(G, a), i, N)
+		-- decision 164: in the tasks list's words
+		if i == 0 then return format(L["%s signed off on %s."], e.rec, C.AskDoing(G, a)) end
+		return format(L["%s signed off on %s (%d of %d)."], e.rec, C.AskDoing(G, a), i, N)
 	elseif e.k == "ask-close" then
 		local a = G.asks and G.asks[e.ask] or { what = e.what, name = e.name }
 		return format(L["%s withdrew the ask to %s."], e.rec, askWhat(G, a))
@@ -810,7 +822,7 @@ function C.ImportSummary(G, log, offset)
 			end
 		end
 	end
-	local lines = { format(L["%d entries in it; %d new to your Log."], #(log or {}), new) }
+	local lines = { format(L["%s in it, and %d new to your Log."], C.Entries(#(log or {})), new) }
 	if lo then lines[#lines + 1] = format(L["From %s to %s."], C.NightName(lo, offset), C.NightName(hi, offset)) end
 	local function top(t, max)
 		local list = {}
@@ -826,7 +838,8 @@ function C.ImportSummary(G, log, offset)
 		lines[#lines + 1] = format(L["What: %s."], top(kinds, 6))
 	end
 	if #sets > 0 then sort(sets); lines[#lines + 1] = format(L["New List Sets: %s."], concat(sets, ", ")) end
-	if old > 0 then lines[#lines + 1] = format(L["%d are from before your guild erased all Lists and history, or trimmed the Log, and are left out."], old) end
+	if old == 1 then lines[#lines + 1] = L["1 is from before your guild erased all Lists and history, or trimmed the Log, and is left out."]
+	elseif old > 1 then lines[#lines + 1] = format(L["%d are from before your guild erased all Lists and history, or trimmed the Log, and are left out."], old) end
 	return concat(lines, "\n"), new
 end
 
@@ -835,15 +848,15 @@ local function notAppliedWords(G, a, e)
 	local by = a.by and G.byId[a.by]
 	local why = a.why
 	if why == "gm-only" then
-		return L["Not applied: once the officer ranks are picked, only the guild master changes them."]
+		return L["Not applied: once Who counts as an officer is set, only the guild master changes it."]
 	elseif why == "gm-signoffs" then
-		return L["Not applied: only the guild master changes how many sign-offs are needed."]
+		return L["Not applied: only the guild master changes Sign-offs needed."]
 	elseif why == "needs-signoffs" then
 		return L["Not applied: it was made on an older CrownFall without sign-offs. Ask again from CrownFall 0.1.0-beta8 or later."]
 	elseif why == "not-guest" then
-		return L["Not applied: they weren't a Guest by then, so they keep their spots."]
+		return L["Not applied: they weren't a Guest by then, so they keep their Positions."]
 	elseif why == "later" and by then
-		return format(L["Not applied: in between, %s changed the same Players or item (%s). Undo that first."], by.rec or "?", KIND[by.k] or by.k or "?")
+		return format(L["Not applied: in between, %s changed the same Players or item. Undo their change first."], by.rec or "?")
 	elseif why == "undone" and by then
 		return format(L["Not applied: %s had already undone it."], by.rec or "?")
 	elseif why == "copied" and by then
