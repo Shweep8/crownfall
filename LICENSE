@@ -1,0 +1,15 @@
+Copyright (c) 2026 Shweep. All rights reserved.
+
+CrownFall (the CrownFall folder), and the tests and tools folders, are not licensed for reuse, modification or
+redistribution. You're welcome to read the code here and to install CrownFall from this repository's Releases or
+from CurseForge. You may also fork this repository and change the code in order to propose changes back to it;
+contributions are covered by CONTRIBUTING.md.
+
+Exceptions, each under its own terms:
+
+- CrownFall/Libs/: libraries embedded unmodified (LibStub, CallbackHandler-1.0, LibDataBroker-1.1, LibDBIcon-1.0,
+  LibDeflate, and AceComm-3.0 with ChatThrottleLib), each under its own authors' terms; see CrownFall/Libs/README.txt
+  and the files in each library's folder.
+- CrownFall/Media/Fonts/: Marcellus and Roboto Condensed, under the SIL Open Font License 1.1 (OFL-Marcellus.txt and
+  OFL-RobotoCondensed.txt). The Roboto Condensed Bold file is also covered by
+  LICENSE-Apache-2.0-RobotoCondensed-Bold.txt.
