@@ -100,7 +100,8 @@ check(says("What the game let CrownFall do so far. If something didn't work, cop
 noSemicolons("Export")
 M.Click(CrownFallMain, "^Make the export$")
 M.Advance(0.2)
-check(CrownFallDialog:IsShown() and M.Texts(CrownFallDialog):find("Press Ctrl+C, then paste into a spreadsheet. Each line is a row, with tabs between columns. Times are realm time.", 1, true) ~= nil, "E2: the export's box")
+-- decision 165 (D1, then "yes add Cmd+C to all three")
+check(CrownFallDialog:IsShown() and M.Texts(CrownFallDialog):find("Press Ctrl+C, or Cmd+C on a Mac, then paste into a spreadsheet. Each line is a row, with tabs between columns. Times are realm time.", 1, true) ~= nil, "E2: the export's box")
 CrownFallDialog:Hide()
 
 check(#semis == 0, "no line on Settings has a semicolon (" .. table.concat(semis, " | ") .. ")")

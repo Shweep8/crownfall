@@ -3580,7 +3580,7 @@ function M.CopyBackup()
 		ns.db.backupAt[key] = ns.Now()
 	end
 	M.BackupDone(ns.Now())
-	D.ShowText(L["A backup string"], s, L["Press Ctrl+C to copy, then keep it somewhere safe outside the game, such as a pinned message in your officers' Discord. Bringing it back later is an import, which takes officers' sign-offs too."])
+	D.ShowText(L["A backup string"], s, L["Press Ctrl+C to copy, or Cmd+C on a Mac. Then keep it somewhere safe outside the game, such as a pinned message in your officers' Discord. Bringing it back later is an import, which takes officers' sign-offs too."])
 end
 -- ---------------------------------------------------------------- Trim the Log, keeping the Lists (decision 122)
 
@@ -4017,7 +4017,7 @@ function M.ExportSettings(b, g)
 		end
 		local function make()
 			local text = C.Readable(g, { what = M.exp.what, month = M.exp.what == "log" and M.exp.month or nil, night = M.exp.what == "log" and M.exp.night or nil, offset = off, curWeek = ns.CurWeek() })
-			D.ShowText(L["Make the export"], text, L["Press Ctrl+C, then paste into a spreadsheet. Each line is a row, with tabs between columns. Times are realm time."])
+			D.ShowText(L["Make the export"], text, L["Press Ctrl+C, or Cmd+C on a Mac, then paste into a spreadsheet. Each line is a row, with tabs between columns. Times are realm time."])
 		end
 		-- a big one can pause the game while it's made and copied: say so first (decision 116)
 		if rows > M.EXPORT_WARN then
@@ -4034,7 +4034,7 @@ function M.ExportSettings(b, g)
 	b:Button(L["Make the CrownFall string"], function()
 		local s, why = C.Export(g, ns.GuildKey(), ns.Me(), ns.Now())
 		if not s then ns.Print(why) return end
-		D.ShowText(L["CrownFall string"], s, L["Press Ctrl+C to copy. Keep it somewhere safe, or send it to the officer who needs it."])
+		D.ShowText(L["CrownFall string"], s, L["Press Ctrl+C to copy, or Cmd+C on a Mac. Keep it somewhere safe, or send it to the officer who needs it."])
 	end)
 	if canAct() then b:Button(L["Import a CrownFall string..."], function() M.Import() end, { disabled = fight() }) end
 	b:EndRow()
