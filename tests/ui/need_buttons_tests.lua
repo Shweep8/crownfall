@@ -62,7 +62,14 @@ check(needPills() == 0, "no green Need pill before anything is pressed")
 -- the line between the raiders and the call's own buttons
 local close = M.Find(CrownFallMain, "^Close now$", "Button")[1]
 local lowestNeed = math.huge
-for _, btn in ipairs(needs) do lowestNeed = math.min(lowestNeed, y(btn) or math.huge) end
+for _, btn in ipairs(needs) do
+	local by = y(btn) or math.huge
+	-- decision 167: the raiders scroll in a part of their own, so they end on the page where that part ends
+	for _, h in ipairs(CrownFallMain.right.pools.nested or {}) do
+		if btn.parent == h.body.content then by = y(h) - h.h end
+	end
+	lowestNeed = math.min(lowestNeed, by)
+end
 local line = false
 for _, t in ipairs(CrownFallMain.right.pools.rule or {}) do
 	local ty = y(t)

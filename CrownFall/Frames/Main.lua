@@ -1836,7 +1836,7 @@ end
 local function namesOf(g, list)
 	local n = {}
 	for _, x in ipairs(list) do n[#n + 1] = cname(g, x.pid or x) end
-	return table.concat(n, ", ")
+	return n
 end
 
 -- A loot card: the icon with its quality edge, the name in its quality colour, the kind, and Up now or Waits
@@ -2058,6 +2058,9 @@ function M.CanShowNP()
 	return tag == "waiting" or tag == "need" or tag == "pass"
 end
 
+-- how tall the call box's raiders get before they scroll by themselves (decision 167)
+M.CALL_LIST_H = 320
+
 -- The call box, then the bidders and their warnings (decisions 52, 66, 73)
 function M.CallBox(b, g, r, up, call, locked)
 	b:BoxStart("panel", { padX = 11, padY = 9 })
@@ -2086,59 +2089,77 @@ function M.CallBox(b, g, r, up, call, locked)
 		b:BoxEnd()
 	end
 	local lists = answerLists(g, r, call)
-	local function group(label, names, color, note)
-		b:Label(label, color, { after = 2 })
-		b:Text(names, { color = T.no })
-		if note then b:Dim(note) end
-		b:Gap(2)
-	end
-	local function needRows(label, pids, note)
-		b:Label(label, T.dim, { after = 2 })
-		for _, pid in ipairs(pids) do
-			b:Row(26)
-			b:Text(cname(g, pid), { color = T.no })
-			-- decision 166: "+ Need" is a button until it's pressed; then it's how things stand, a green Need pill, with
-			-- Take back beside it, so what can be pressed looks pressable and the call's own buttons stand apart
-			if call.e.pressed[pid] then
-				b:Tag(L["Need"], "green")
-				b:Button(L["Take back"], function() Sync.PressNeed(pid) end, { style = "link", h = 18, disabled = locked,
-					tip = L["Takes back the Need pressed for them, so they're not a bidder anymore."] })
-			else
-				b:Button(L["Need"], function() Sync.PressNeed(pid) end, { h = 24, disabled = locked, icon = UI.ICON.plus,
-					iconSize = 12, tipTitle = L["Need"], tip = L["Counts as their Need for this item, so they join the bidders."] })
+	local any = #lists.waiting + #lists.passed + #lists.auto + #lists.cant + #lists.nocf + #lists.none + #lists.unknown > 0
+	local waitlist = false
+	for _, st in pairs(r.status) do if st == "W" then waitlist = true; break end end
+	-- decision 167: a long list shows its first 10 names and "+N more", which opens the rest for this call; Show fewer
+	-- closes it. The raiders scroll by themselves, M.CALL_LIST_H tall at most, between the status line and the call's
+	-- own buttons, which stay put; a raider's own buttons scroll with their row.
+	M.moreOpen = M.moreOpen or {}
+	local function drawLists(b)
+		local function group(key, label, names, color, note)
+			b:Label(label, color, { after = 2 })
+			local open = M.moreOpen[call.id .. key]
+			local text, more = UI.Shorten(names, open)
+			b:Text(text, { color = T.no })
+			if more > 0 then
+				b:Button(string.format(L["+%d more"], more), function() M.moreOpen[call.id .. key] = true; M.Render() end,
+					{ style = "link", h = 18 })
+			elseif #names > UI.MORE_AT then
+				b:Button(L["Show fewer"], function() M.moreOpen[call.id .. key] = nil; M.Render() end, { style = "link", h = 18 })
 			end
-			b:EndRow()
+			if note then b:Dim(note) end
+			b:Gap(2)
 		end
-		b:Dim(note)
-		b:Gap(2)
+		local function needRows(label, pids, note)
+			b:Label(label, T.dim, { after = 2 })
+			for _, pid in ipairs(pids) do
+				b:Row(26)
+				b:Text(cname(g, pid), { color = T.no })
+				-- decision 166: "+ Need" is a button until it's pressed; then it's how things stand, a green Need pill,
+				-- with Take back beside it, so what can be pressed looks pressable and the call's own buttons stand apart
+				if call.e.pressed[pid] then
+					b:Tag(L["Need"], "green")
+					b:Button(L["Take back"], function() Sync.PressNeed(pid) end, { style = "link", h = 18, disabled = locked,
+						tip = L["Takes back the Need pressed for them, so they're not a bidder anymore."] })
+				else
+					b:Button(L["Need"], function() Sync.PressNeed(pid) end, { h = 24, disabled = locked, icon = UI.ICON.plus,
+						iconSize = 12, tipTitle = L["Need"], tip = L["Counts as their Need for this item, so they join the bidders."] })
+				end
+				b:EndRow()
+			end
+			b:Dim(note)
+			b:Gap(2)
+		end
+		if #lists.waiting > 0 then group("waiting", L["Waiting on"], namesOf(g, lists.waiting), T.gold) end
+		if #lists.passed > 0 then
+			local n = {}
+			for _, x in ipairs(lists.passed) do n[#n + 1] = cname(g, x.pid) .. (x.changed and (" " .. UI.Color(L["(changed from Need)"], T.dim)) or "") end
+			group("passed", L["Passed"], n, T.dim)
+		end
+		if #lists.auto > 0 then
+			local n = {}
+			for _, x in ipairs(lists.auto) do n[#n + 1] = cname(g, x.pid) .. " " .. UI.Color("(" .. x.why .. ")", T.dim) end
+			group("auto", L["Passed automatically"], n, T.gem2)
+		end
+		if #lists.cant > 0 then needRows(L["Couldn't reach"], lists.cant, L["The game didn't let CrownFall ask them. If they say Need in raid chat, press Need."]) end
+		if #lists.nocf > 0 then needRows(L["No CrownFall"], lists.nocf, L["If they say Need in raid chat, press Need."]) end
+		if #lists.none > 0 then group("none", L["Didn't answer"], namesOf(g, lists.none), T.dim) end
+		if waitlist then b:Dim(L["The Waitlist isn't asked."]) end
+		if #lists.unknown > 0 then
+			local n = {}
+			for _, u in ipairs(lists.unknown) do n[#n + 1] = u.name .. " (" .. (u.a == "N" and L["Need"] or L["Pass"]) .. ")" end
+			b:BoxStart("warn")
+			b:Label(L["Not on the Lists"], T.amber)
+			b:Text(table.concat(n, ", "), { font = "small" })
+			b:Dim(L["Roll them in or link them as an alt in Attendance. Their Need counts once they're on the Lists."])
+			b:Button(L["Open Attendance"], function() M.Open("attendance") end, { style = "link", h = 18 })
+			b:BoxEnd()
+		end
 	end
-	if #lists.waiting > 0 then group(L["Waiting on"], namesOf(g, lists.waiting), T.gold) end
-	if #lists.passed > 0 then
-		local n = {}
-		for _, x in ipairs(lists.passed) do n[#n + 1] = cname(g, x.pid) .. (x.changed and (" " .. UI.Color(L["(changed from Need)"], T.dim)) or "") end
-		group(L["Passed"], table.concat(n, ", "), T.dim)
-	end
-	if #lists.auto > 0 then
-		local n = {}
-		for _, x in ipairs(lists.auto) do n[#n + 1] = cname(g, x.pid) .. " " .. UI.Color("(" .. x.why .. ")", T.dim) end
-		group(L["Passed automatically"], table.concat(n, ", "), T.gem2)
-	end
-	if #lists.cant > 0 then needRows(L["Couldn't reach"], lists.cant, L["The game didn't let CrownFall ask them. If they say Need in raid chat, press Need."]) end
-	if #lists.nocf > 0 then needRows(L["No CrownFall"], lists.nocf, L["If they say Need in raid chat, press Need."]) end
-	if #lists.none > 0 then group(L["Didn't answer"], namesOf(g, lists.none), T.dim) end
-	for _, st in pairs(r.status) do if st == "W" then b:Dim(L["The Waitlist isn't asked."]); break end end
-	if #lists.unknown > 0 then
-		local n = {}
-		for _, u in ipairs(lists.unknown) do n[#n + 1] = u.name .. " (" .. (u.a == "N" and L["Need"] or L["Pass"]) .. ")" end
-		b:BoxStart("warn")
-		b:Label(L["Not on the Lists"], T.amber)
-		b:Text(table.concat(n, ", "), { font = "small" })
-		b:Dim(L["Roll them in or link them as an alt in Attendance. Their Need counts once they're on the Lists."])
-		b:Button(L["Open Attendance"], function() M.Open("attendance") end, { style = "link", h = 18 })
-		b:BoxEnd()
-	end
+	if any or waitlist then b:Nested(M.CALL_LIST_H, drawLists) end
 	-- a line between the raiders above and the call's own buttons (decision 166), when anything is above
-	if #lists.waiting + #lists.passed + #lists.auto + #lists.cant + #lists.nocf + #lists.none + #lists.unknown > 0 then
+	if any then
 		b:Gap(2)
 		b:Rule()
 	end
