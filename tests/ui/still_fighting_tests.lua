@@ -1,6 +1,6 @@
 -- Decision 158 (Shweep, 9 Dec: "yes add the hold for raiders still fighting"), the Loot Master's seat: Ada runs a Raid
 -- in a party of five. While anyone asked who has CrownFall and hasn't answered is in a fight, her copy holds the
--- countdown and tells the group who it waits for; when they're out the call goes on, with at least 10 seconds. It
+-- countdown and tells the group who it waits for; when they're done the call continues, with at least 10 seconds. It
 -- holds 30 seconds a call at most, never for someone who answered or has no CrownFall, and Close now still works.
 -- Mock results, not the real game.
 local client = require("cf_client")
@@ -56,14 +56,14 @@ check(last(W) == W .. "1|Cora Vell", "Cora is in a fight: Ada's copy tells the g
 local held = Sync.Left()
 M.Advance(10)
 check(call.open and Sync.Left() == held, "the countdown holds (" .. held .. " seconds left)")
-check(shows("Holding the countdown for Cora Vell, still in a fight."), "the call box says who it holds for")
-check(shows("It goes on once they're out, with at least 10 seconds, and holds 30 seconds at most. Close now still works."), "and for how long")
-check(CrownFallNeedOrPass:IsShown() and CrownFallNeedOrPass.fight.text.text == "Waiting for Cora Vell, still in a fight. The countdown goes on once they're out.",
+check(shows("Paused for Cora Vell, still fighting."), "the call box says who it holds for")
+check(shows("The countdown continues when they're done, or after 30 seconds at most."), "and for how long")
+check(CrownFallNeedOrPass:IsShown() and CrownFallNeedOrPass.fight.text.text == "Paused for Cora Vell, still fighting. The countdown continues when they're done.",
 	"Ada's own Need or Pass window says it waits for Cora")
 DAIN.combat = true
 M.Advance(0.5)
 check(last(W) == W .. "2|Cora Vell,Dain Holt", "Dain too: the group hears both (" .. tostring(last(W)) .. ")")
-check(shows("Holding the countdown for Cora Vell and Dain Holt, still in a fight."), "the call box names both")
+check(shows("Paused for Cora Vell and Dain Holt, still fighting."), "the call box names both")
 CORA.combat = false
 M.Advance(0.5)
 check(last(W) == W .. "1|Dain Holt", "Cora is out: just Dain (" .. tostring(last(W)) .. ")")
@@ -74,8 +74,8 @@ local u = last(U)
 local left = u and tonumber(u:match("^U|[^|]+|(%d+)|$"))
 check(left and math.abs(left - held) <= 1, "both out: the time left goes out, the same as when it held, with no mark (" .. tostring(u) .. ")")
 M.Advance(2)
-check(Sync.Left() < held - 1, "and the countdown goes on")
-check(not Sync.HoldLine() and not shows("Holding the countdown"), "the callout goes")
+check(Sync.Left() < held - 1, "and the countdown continues")
+check(not Sync.HoldLine() and not shows("Paused for"), "the callout goes")
 
 -- ---------------------------------------------------------------- no hold for an answer given, or without CrownFall
 Sync:OnComm("CrownFall", C.Answer(call.id, "P"), "PARTY", "Bram-Oakhart")
@@ -101,7 +101,7 @@ M.Advance(3)
 CORA.combat = false
 M.Advance(0.5)
 check(last(U) == U .. "10|1", "Cora's out: everyone gets 10 seconds, marked (" .. tostring(last(U)) .. ")")
-check(shows("Little time was left, so everyone got 10 seconds to answer after it."), "the call box says so")
+check(shows("A fight paused the call, so everyone got 10 seconds to answer."), "the call box says so")
 
 -- ---------------------------------------------------------------- 30 seconds of holding a call at most
 local used = call.holdUsed or 0
@@ -116,7 +116,7 @@ for _ = 1, 400 do
 	M.Advance(0.1)
 	if #party(U) > 0 then resumed = M.clock - start; break end
 end
-check(resumed and resumed <= 30 - used + 0.6, "Dain stays in the fight: the countdown goes on once 30 seconds in all are used (" .. tostring(resumed) .. ")")
+check(resumed and resumed <= 30 - used + 0.6, "Dain stays in the fight: the countdown continues once 30 seconds in all are used (" .. tostring(resumed) .. ")")
 check(last(U) == U .. "10|1", "with at least 10 seconds")
 M.sent = {}
 M.Advance(3)

@@ -51,7 +51,7 @@ SlashCmdList.CROWNFALL = function(msg)
 		if ok then ns.Print(L["Asked the other copies for anything you're missing."])
 		elseif why == "fight" then ns.Print(L["CrownFall waits until combat ends."])
 		elseif why == "guild" then ns.Print(L["You're not in a guild."])
-		else ns.Print(string.format(L["Asked a moment ago. You can ask again in %d seconds."], why)) end
+		else ns.Print(string.format(L["You can ask again in %d seconds."], why)) end
 	elseif cmd == "checks" then
 		printChecks()
 	elseif cmd == "version" then

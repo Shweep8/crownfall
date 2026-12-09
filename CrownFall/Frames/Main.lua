@@ -1066,11 +1066,11 @@ end
 -- The footer's sync line and round arrow (decision 156): how this copy stands with the officers' copies, and asking
 -- the other copies now, once in 30 seconds (the same as /cf sync and Check again)
 local STANDING = {
-	inStep = { L["Up to date as of %s"], "dim", L["The last time an officer's copy had nothing yours didn't. Your copy keeps in step by itself."] },
+	inStep = { L["Up to date as of %s"], "dim", L["When an officer's copy last had nothing yours didn't. It keeps in step by itself."] },
 	catching = { L["Catching up: %d of %d changes"], "blue", L["Changes are coming in from the other copies."] },
-	asking = { L["Asking the other copies"], "dim", L["Your copy asked the other copies for anything it's missing."] },
-	behind = { L["Behind the officers' copies"], "amber", L["An officer's copy has changes yours hasn't got yet. Yours asks by itself; the round arrow asks now."] },
-	unheard = { L["No officer's copy heard from yet"], "dim", L["No officer's CrownFall has said hello since you logged in. If you're the only officer online, that's expected."] },
+	asking = { L["Asking the other copies"], "dim", L["Asked the other copies for anything yours is missing."] },
+	behind = { L["Behind the officers' copies"], "amber", L["An officer's copy has changes yours doesn't yet. It asks by itself, or press the round arrow."] },
+	unheard = { L["No officer's copy heard from yet"], "dim", L["No officer's CrownFall has said hello since you logged in. Expected if you're the only officer online."] },
 }
 function M.SyncFoot()
 	if not win or not win.syncText then return end
@@ -1090,8 +1090,8 @@ function M.SyncFoot()
 	local wait = Sync.AskWait()
 	win.syncBtn:SetEnabled(not fight() and wait == 0)
 	UI.Tip(win.syncBtn, L["Ask now"], fight() and L["Not during a fight."]
-		or wait > 0 and string.format(L["Asked a moment ago. You can ask again in %d seconds."], wait)
-		or L["Asks the other copies for anything yours is missing. Once in 30 seconds."])
+		or wait > 0 and string.format(L["You can ask again in %d seconds."], wait)
+		or L["Ask the other copies for anything yours is missing. Once every 30 seconds."])
 end
 
 function M.AskNow()
@@ -1349,7 +1349,7 @@ local function playerTip(g, sid, pid)
 	end
 	local pl = g.players[pid]
 	if pl and pl.guest then
-		t[#t + 1] = L["Guest: not in the guild."]
+		t[#t + 1] = L["Guest: not in the guild, like a pug or a friend from another guild."]
 		if awayGuests(g, sid)[pid] then t[#t + 1] = string.format(L["Spot kept for up to %d raid weeks."], g.settings.guestWeeks or 4) end
 	end
 	if pl and pl.note and pl.note ~= "" then t[#t + 1] = L["Note"] .. ": " .. pl.note end
@@ -2067,7 +2067,7 @@ function M.CallBox(b, g, r, up, call, locked)
 	-- a fight paused the call near its end (decision 157)
 	elseif Sync.AfterFightLine() then
 		b:BoxStart("notice", { gap = 8 })
-		b:Text(UI.Color(L["A fight paused the call."], T.white) .. " " .. string.format(L["Little time was left, so everyone got %d seconds to answer after it. It still closes as soon as everyone has answered, or press Close now."], call.afterFight.given),
+		b:Text(string.format(L["A fight paused the call, so everyone got %d seconds to answer. It still closes once everyone answers."], call.afterFight.given),
 			{ font = "small", color = T.no })
 		b:BoxEnd()
 	end
@@ -3293,7 +3293,7 @@ end
 local COPY = {
 	same = { L["Same as yours"], "green" },
 	behind = { L["Behind yours"], "amber", L["It catches up by itself once that officer is online and out of a fight."] },
-	ahead = { L["Has more than yours"], "blue", L["Yours is catching up. It asks by itself; the round arrow at the bottom asks now."] },
+	ahead = { L["Has more than yours"], "blue", L["Yours is catching up by itself; the round arrow at the bottom asks now."] },
 	differs = { L["Different newest change"], "amber", L["Each has a change the other hasn't seen yet. They swap them by themselves; if two changes clash, the Log says so."] },
 }
 function M.Copies(b)
@@ -3304,7 +3304,7 @@ function M.Copies(b)
 		-- one ask in 30 seconds, shared with the footer's refresh button and /cf sync (decision 156)
 		local ok, why = Sync.AskNow()
 		if ok then ns.Print(L["Asked every officer's CrownFall to answer. Their lines update in a few seconds."])
-		elseif type(why) == "number" then ns.Print(string.format(L["Asked a moment ago. You can ask again in %d seconds."], why)) end
+		elseif type(why) == "number" then ns.Print(string.format(L["You can ask again in %d seconds."], why)) end
 	end, { h = 24, right = true, icon = UI.ICON.refresh, iconSize = 12, disabled = fight(), tip = L["Asks every officer's CrownFall online to say hello again."] })
 	b:Text(L["Officers' copies"], { font = "section", width = math.max(40, b:RowRoom()) })
 	b:EndRow()
@@ -3415,7 +3415,7 @@ function M.GuildSettings(b, g)
 	b:BoxEnd()
 	-- a heads-up for a fight during a call (decisions 80, 157 and 158)
 	b:BoxStart("notice", { gap = 12 })
-	b:Text(UI.Color(L["A fight during a call?"], T.white) .. " " .. string.format(L["The countdown stops and Need or Pass hides until the fight ends. The Loot Master's CrownFall also holds it, %d seconds at most, for anyone asked who's still fighting. Then the call picks up where it was, with at least %d seconds to answer. It still closes as soon as everyone has answered."], Sync.HOLD_MAX, Sync.AFTER_FIGHT),
+	b:Text(UI.Color(L["A fight during a call?"], T.white) .. " " .. string.format(L["The countdown pauses until the fight ends, and up to %d seconds more for anyone still fighting. Then it continues with at least %d seconds, and still closes once everyone answers."], Sync.HOLD_MAX, Sync.AFTER_FIGHT),
 		{ font = "small", color = T.no })
 	b:BoxEnd()
 	b:Section(L["Missed weeks and Guests"])
@@ -3425,7 +3425,7 @@ function M.GuildSettings(b, g)
 	b:Rule({ color = T.sep })
 	numberLine(b, g, "flagAt", L["Flag someone after this many missed weeks in a row"], L["The officer decides any move; CrownFall only flags."], can)
 	b:Rule({ color = T.sep })
-	numberLine(b, g, "guestWeeks", L["Keep an away Guest's spot for this many raid weeks"], nil, can)
+	numberLine(b, g, "guestWeeks", L["Keep an away Guest's spot for this many raid weeks"], L["Guests are pugs and anyone else from outside the guild."], can)
 	b:BoxEnd()
 	b:BoxStart("warn", { gap = 12 })
 	b:Text(UI.Color(L["Forgot to end a Raid?"], T.white) .. " " .. L["CrownFall ends it for you 6 hours after the last thing was recorded, or at the weekly reset, and notes it in the Log. Officers who leave the raid while it's still running get a gentle reminder."], { font = "small", color = T.no })

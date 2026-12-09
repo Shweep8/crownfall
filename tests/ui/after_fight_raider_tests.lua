@@ -37,7 +37,7 @@ SlashCmdList.CROWNFALL("")
 M.Advance(0.2)
 local function shows(root, text) Main.Render(); return M.Texts(root):find(text, 1, true) ~= nil end
 local function fromBram(text) Sync:OnComm("CrownFall", text, "PARTY", "Bram-Oakhart"); M.Advance(0.3) end
-local LINE = "A fight paused this call with little time left, so everyone gets 10 seconds to answer now."
+local LINE = "A fight paused this call, so everyone gets 10 seconds to answer."
 
 -- the heads-up: raiders read Settings, Guild too
 Main.Open("settings", "guild")
@@ -83,7 +83,7 @@ M.Advance(11)
 check(not Sync.AfterFightLine() and not shows(CrownFallMain, LINE), "time up: the callout goes")
 
 -- ---------------------------------------------------------------- decision 158: held for raiders still in a fight
-local HOLD = "Waiting for Ada Brightwater and Dain Holt, still in a fight. The countdown goes on once they're out."
+local HOLD = "Paused for Ada Brightwater and Dain Holt, still fighting. The countdown continues when they're done."
 fromBram(C.Call("c3", start.raid, 5191, "Weapon", 60) .. "|")
 M.Advance(10)
 fromBram("W|c3|2|Ada Brightwater,Dain Holt")
@@ -101,13 +101,13 @@ M.Advance(20)
 check(Sync.Left() == held and Sync.call.open and not Sync.call.timeUp, "it waits for Bram's copy past the 4 seconds it waits after a fight")
 fromBram("U|c3|45|")
 M.Advance(1)
-check(Sync.Left() < 45 and Sync.Left() > 43 and not CrownFallNeedOrPass.fight:IsShown(), "the time left comes: the countdown goes on, no callout")
+check(Sync.Left() < 45 and Sync.Left() > 43 and not CrownFallNeedOrPass.fight:IsShown(), "the time left comes: the countdown continues, no callout")
 fromBram("X|c3|now")
 
 -- more than five waiting: five names and how many more
 fromBram(C.Call("c4", start.raid, 5191, "Weapon", 60) .. "|")
 fromBram("W|c4|7|Ada Brightwater,Dain Holt,Esme Quill,Kael Dusk,Eve Stone")
-check(CrownFallNeedOrPass.fight.text.text:find("Waiting for Ada Brightwater, Dain Holt, Esme Quill, Kael Dusk, Eve Stone and 2 more, still in a fight.", 1, true),
+check(CrownFallNeedOrPass.fight.text.text:find("Paused for Ada Brightwater, Dain Holt, Esme Quill, Kael Dusk, Eve Stone and 2 more, still fighting.", 1, true),
 	"seven waiting: five names and 2 more")
 -- only the Loot Master's copy holds a call
 fromBram("U|c4|30|")
@@ -126,13 +126,13 @@ fromBram("U|c5|10|1")
 check(math.abs(Sync.Left() - 10) < 0.5 and CrownFallNeedOrPass.fight.text.text == LINE, "then 10 seconds, with the after-fight callout")
 fromBram("X|c5|now")
 
--- Bram's time left never comes: the countdown goes on by itself once the hold can't still be on
+-- Bram's time left never comes: the countdown continues by itself once the hold can't still be on
 fromBram(C.Call("c6", start.raid, 5191, "Weapon", 60) .. "|")
 fromBram("W|c6|1|Dain Holt")
 M.Advance(20)
 check(Sync.call.paused, "held 20 seconds in")
 M.Advance(16)
-check(not Sync.call.paused and not Sync.call.held and Sync.Left() > 0, "past 35 seconds with no word: it goes on by itself")
+check(not Sync.call.paused and not Sync.call.held and Sync.Left() > 0, "past 35 seconds with no word: it continues by itself")
 fromBram("X|c6|now")
 
 for _, e in ipairs(M.errors) do print("error: " .. e) end

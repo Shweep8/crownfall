@@ -1275,12 +1275,11 @@ function Sync.HoldLine(lm)
 	if call.e and call.hold then
 		local who = waitingFor(call.hold.names, call.hold.n)
 		if lm then
-			return string.format(L["Holding the countdown for %s, still in a fight. It goes on once they're out, with at least %d seconds, and holds %d seconds at most. Close now still works."],
-				who, Sync.AFTER_FIGHT, Sync.HOLD_MAX)
+			return string.format(L["Paused for %s, still fighting. The countdown continues when they're done, or after %d seconds at most."], who, Sync.HOLD_MAX)
 		end
-		return string.format(L["Waiting for %s, still in a fight. The countdown goes on once they're out."], who)
+		return string.format(L["Paused for %s, still fighting. The countdown continues when they're done."], who)
 	elseif call.held and not call.e then
-		return string.format(L["Waiting for %s, still in a fight. The countdown goes on once they're out."], waitingFor(call.held.names, call.held.n))
+		return string.format(L["Paused for %s, still fighting. The countdown continues when they're done."], waitingFor(call.held.names, call.held.n))
 	end
 	return nil
 end
@@ -1354,7 +1353,7 @@ function Sync.AfterFightLine()
 	local call = Sync.call
 	local af = call and call.open and not call.timeUp and not call.paused and call.afterFight
 	if not af then return nil end
-	return string.format(L["A fight paused this call with little time left, so everyone gets %d seconds to answer now."], af.given)
+	return string.format(L["A fight paused this call, so everyone gets %d seconds to answer."], af.given)
 end
 
 -- Seconds left in the call
