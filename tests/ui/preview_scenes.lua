@@ -454,6 +454,48 @@ SCENES.raidermini = function()
 	return CrownFallMiniPanel
 end
 
+-- A fight paused the call near its end (decision 157): the Loot Master's call box, and a raider's windows
+local function fightNearEnd(ns)
+	local call = ns.Sync.call
+	call.deadline = GetTime() + 4
+	M.combat = true
+	M.Fire("PLAYER_REGEN_DISABLED")
+	M.Advance(0.5)
+	M.combat = false
+	M.Fire("PLAYER_REGEN_ENABLED")
+	M.Advance(0.3)
+end
+SCENES.afterfight = function()
+	local ns = S.Night()
+	S.Call(ns)
+	fightNearEnd(ns)
+	if CrownFallNeedOrPass then CrownFallNeedOrPass:Hide() end
+	tall(ns)
+	return CrownFallMain
+end
+SCENES.afterfightnp = function()
+	local ns = raider()
+	ns.Sync:OnComm("CrownFall", "U|c1|10|1", "PARTY", "Thalos-Brightward")
+	M.Advance(0.3)
+	return CrownFallNeedOrPass
+end
+SCENES.afterfightmini = function()
+	local ns = raider()
+	ns.Sync:OnComm("CrownFall", "U|c1|10|1", "PARTY", "Thalos-Brightward")
+	M.Advance(0.3)
+	CrownFallNeedOrPass.close:Click()
+	ns.Main.Minimize()
+	M.Advance(0.3)
+	return CrownFallMiniPanel
+end
+SCENES.settingsfight = function()
+	local ns = S.Night()
+	ns.Main.Open("settings", "guild")
+	M.Advance(0.2)
+	tall(ns, 980, 1400)
+	return CrownFallMain
+end
+
 -- Long words (self-audit C12 to C14): a long item name over the red armor line, a long name with tags in the List, and
 -- a 12-hour clock in Latest winners
 SCENES.longnp = function()

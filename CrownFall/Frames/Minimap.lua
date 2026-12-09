@@ -360,6 +360,8 @@ function MM.Render()
 			for _, pid in ipairs(bidders) do names[#names + 1] = pid == top and UI.Color(E.PlayerName(g, pid), T.gold) or E.PlayerName(g, pid) end
 			b:Text(UI.Color(L["Bidders"] .. ": ", T.dim) .. (#names > 0 and table.concat(names, ", ") or L["none yet"]), { font = "small" })
 			if call.open then b:Dim(string.format(L["%d seconds left."], math.ceil(Sync.Left()))) end
+			-- a fight paused the call near its end (decision 157)
+			if Sync.AfterFightLine() then b:Text(Sync.AfterFightLine(), { font = "small", color = T.gem2 }) end
 			if top and up and call.key == up.key then
 				b:Button(string.format(L["Award to %s"], E.First(E.PlayerName(g, top)) or "?"), function() ns.Main.DoAward(g, mine, up, call, top) end,
 					{ style = "primary", h = 26, disabled = call.open or locked, why = call.open and L["Award waits while the call is open. Close now ends it early."] or nil })
@@ -379,6 +381,7 @@ function MM.Render()
 			if call then
 				if call.open and not call.timeUp then
 					b:Text(string.format(L["%d seconds left."], math.ceil(Sync.Left())), { color = T.gold, font = "smallBold" })
+					if Sync.AfterFightLine() then b:Text(Sync.AfterFightLine(), { font = "small", color = T.gem2 }) end
 					if tag ~= "waitlist" and tag ~= "notasked" and tag ~= "auto" then
 						b:Button(L["Show Need or Pass"], function() D.NeedOrPass(true) end, { style = tag == "waiting" and "primary" or nil, h = 26, disabled = locked })
 					end

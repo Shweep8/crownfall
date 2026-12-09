@@ -860,6 +860,7 @@ function Sync.StartCall(again)
 		Sync.call = call
 	end
 	call.open, call.paused, call.secs, call.deadline, call.resetBy = true, nil, secs, GetTime() + secs, nil
+	call.afterFight = nil
 	call.unreachable = (Sync.lockdown or not ns.CanSend()) or nil
 	call.e.open = true
 	call.asked = Sync.Asked(G, r)
@@ -893,6 +894,7 @@ function Sync.OnCall(sender, p)
 		Sync.call = call
 	end
 	call.open, call.secs, call.paused, call.resetBy, call.timeUp = true, c.secs, nil, nil, nil
+	call.afterFight = nil
 	call.deadline = GetTime() + c.secs
 	call.lid = G and r and E.ListByName(G, r.set, c.list)
 	local me = E.Key(ns.Me())
@@ -1110,7 +1112,10 @@ function Sync.NoCF(G, call)
 	return r
 end
 
--- The countdown; a fight pauses it, and the Loot Master sends the time left when the fight ends (decision 80)
+-- The countdown; a fight pauses it, and the Loot Master sends the time left when the fight ends (decision 80), at
+-- least AFTER_FIGHT seconds (decision 157): a call that was nearly out of time when a fight started gives everyone
+-- that long to answer after it, and says so. It still closes as soon as everyone has answered.
+Sync.AFTER_FIGHT = 10
 local ticker
 function Sync.Tick()
 	if ticker then return end
@@ -1130,9 +1135,12 @@ function Sync.Tick()
 		end
 		if call.paused then
 			if call.e then
-				-- the Loot Master: send the time that was left
-				call.deadline = GetTime() + call.paused
-				sendCall(call, C.Pack("U", call.id, math.floor(call.paused + 0.5)))
+				-- the Loot Master: send the time that was left, or AFTER_FIGHT seconds when less was (the "1" says so)
+				local left, given = call.paused, call.paused < Sync.AFTER_FIGHT
+				if given then left = Sync.AFTER_FIGHT end
+				call.afterFight = given and { given = left } or nil
+				call.deadline = GetTime() + left
+				sendCall(call, C.Pack("U", call.id, math.floor(left + 0.5), given and "1" or ""))
 				call.paused = nil
 				-- everyone may have answered during the fight
 				ns.After(0, Sync.MaybeCloseEarly)
@@ -1164,6 +1172,8 @@ function Sync.OnResume(sender, p)
 	if call and call.id == p[2] and E.Key(sender) == E.Key(call.lm) then
 		call.deadline = GetTime() + (tonumber(p[3]) or 0)
 		call.paused, call.waitResume = nil, nil
+		-- the Loot Master's copy gave everyone the least time after a fight (decision 157)
+		call.afterFight = p[4] == "1" and { given = tonumber(p[3]) or Sync.AFTER_FIGHT } or nil
 		if not ns.InFight() then Sync.PopUp(call) end
 		ns.Signal("Call")
 		Sync.Tick()
@@ -1232,6 +1242,14 @@ function Sync.Done()
 	Sync.lastReset = nil
 	if ns.Dialogs then ns.Dialogs.NeedOrPass(false) end
 	ns.Signal("Call")
+end
+
+-- The line for a call a fight paused near its end (decision 157), while it's open: nil otherwise
+function Sync.AfterFightLine()
+	local call = Sync.call
+	local af = call and call.open and not call.timeUp and not call.paused and call.afterFight
+	if not af then return nil end
+	return string.format(L["A fight paused this call with little time left, so everyone gets %d seconds to answer now."], af.given)
 end
 
 -- Seconds left in the call

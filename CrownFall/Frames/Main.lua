@@ -2059,6 +2059,13 @@ function M.CallBox(b, g, r, up, call, locked)
 	end
 	b:EndRow()
 	b:Rule({ color = T.sep })
+	-- a fight paused the call near its end (decision 157)
+	if Sync.AfterFightLine() then
+		b:BoxStart("notice", { gap = 8 })
+		b:Text(UI.Color(L["A fight paused the call."], T.white) .. " " .. string.format(L["Little time was left, so everyone got %d seconds to answer after it. It still closes as soon as everyone has answered, or press Close now."], call.afterFight.given),
+			{ font = "small", color = T.no })
+		b:BoxEnd()
+	end
 	local lists = answerLists(g, r, call)
 	local function group(label, names, color, note)
 		b:Label(label, color, { after = 2 })
@@ -2291,6 +2298,13 @@ function M.RaiderPanel(b, g, r)
 		end
 		if call.open and not call.timeUp then
 			M.secsText = b:Text(string.format(L["%d seconds left."], math.ceil(Sync.Left())), { color = T.gold, font = "bold" })
+			-- a fight paused the call near its end (decision 157)
+			local afterFight = Sync.AfterFightLine()
+			if afterFight then
+				b:BoxStart("notice", { gap = 8 })
+				b:Text(afterFight, { font = "small", color = T.no })
+				b:BoxEnd()
+			end
 			if tag ~= "waitlist" and tag ~= "notasked" and tag ~= "auto" then
 				b:Row(28)
 				b:Button(L["Show Need or Pass"], function() D.NeedOrPass(true) end, { style = "primary", h = 28, disabled = fight() })
@@ -3393,6 +3407,11 @@ function M.GuildSettings(b, g)
 	b:Rule({ color = T.sep })
 	-- decision 140 (Shweep, 8 Dec: "maybe we at least word it a bit better?", then "choice A for first one")
 	checkLine(b, g, "askArmor", L["Let raiders Need armor that isn't their type"], L["Like mail for a paladin. When it's off, CrownFall passes for them, the same as items they can't use. When it's on, they're asked, and their window says \"Not your armor type.\" in red."], canLocked)
+	b:BoxEnd()
+	-- a heads-up for a fight during a call (decisions 80 and 157)
+	b:BoxStart("notice", { gap = 12 })
+	b:Text(UI.Color(L["A fight during a call?"], T.white) .. " " .. string.format(L["The countdown stops and Need or Pass hides until the fight ends. Then the call picks up where it was, with at least %d seconds to answer. It still closes as soon as everyone has answered."], Sync.AFTER_FIGHT),
+		{ font = "small", color = T.no })
 	b:BoxEnd()
 	b:Section(L["Missed weeks and Guests"])
 	b:Dim(string.format(L["Change these any time. They take effect at the weekly reset (%s), so nothing changes tonight."], ns.Day(ns.CurWeek() + 7 * 86400)))
