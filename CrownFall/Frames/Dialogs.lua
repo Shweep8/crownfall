@@ -1425,7 +1425,7 @@ end
 
 -- Text to copy: all of it selected (decision 92: "Press Ctrl+C, then paste...")
 function D.ShowText(title, text, hint)
-	local f = D.Show({ title = title, text = hint or L["Press Ctrl+C to copy."], box = text, readOnly = true, selectAll = true, width = 560, boxHeight = 240,
+	local f = D.Show({ title = title, text = hint or L["Press Ctrl+C to copy, or Cmd+C on a Mac."], box = text, readOnly = true, selectAll = true, width = 560, boxHeight = 240,
 		buttons = { { L["Done"], nil, focus = true } } })
 	f.isConfirm = false
 	return f

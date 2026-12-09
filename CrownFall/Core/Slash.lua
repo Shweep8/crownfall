@@ -5,7 +5,7 @@ ns.loaded.Slash = true
 
 local function printList(name)
 	local G = ns.Guild()
-	if not G then ns.Print(L["Join a guild to use CrownFall: its Lists belong to your guild."]); return end
+	if not G then ns.Print(L["Join a guild to use CrownFall. Its Lists and Log are kept for each guild."]); return end
 	local sid = ns.Raid.DefaultSet()
 	if not sid then ns.Print(L["No List Sets yet. An officer makes one under List Sets."]); return end
 	local lists = E.SetLists(G, sid)
@@ -25,12 +25,12 @@ local function printChecks()
 end
 
 local HELP = {
-	"/cf - " .. L["open or close the window"],
-	"/cf list [List] - " .. L["print a List in chat"],
-	"/cf export - " .. L["open Settings > Export"],
-	"/cf sync - " .. L["ask other copies for anything you're missing"],
-	"/cf checks - " .. L["what the game allowed and refused so far"],
-	"/cf version - " .. L["your CrownFall version"],
+	"/cf: " .. L["open or close the window"],
+	"/cf list [List]: " .. L["print a List in chat"],
+	"/cf export: " .. L["open Settings' Export tab"],
+	"/cf sync: " .. L["ask the other copies for anything you're missing"],
+	"/cf checks: " .. L["what the game let CrownFall do so far"],
+	"/cf version: " .. L["your CrownFall version"],
 }
 
 SLASH_CROWNFALL1, SLASH_CROWNFALL2 = "/crownfall", "/cf"
@@ -49,9 +49,9 @@ SlashCmdList.CROWNFALL = function(msg)
 		-- one ask in 30 seconds, the footer's refresh button and Check again included (decision 156)
 		local ok, why = ns.Sync.AskNow()
 		if ok then ns.Print(L["Asked the other copies for anything you're missing."])
-		elseif why == "fight" then ns.Print(L["CrownFall waits until combat ends."])
+		elseif why == "fight" then ns.Print(L["Not while in combat. Try again once combat ends."])
 		elseif why == "guild" then ns.Print(L["You're not in a guild."])
-		else ns.Print(string.format(L["You can ask again in %d seconds."], why)) end
+		else ns.Print(ns.Sync.AgainIn(why)) end
 	elseif cmd == "checks" then
 		printChecks()
 	elseif cmd == "version" then

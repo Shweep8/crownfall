@@ -159,7 +159,7 @@ function MM.HideCrown()
 	ns.you.crown, ns.you.mini, ns.you.keepCrown = "never", false, false
 	if panel then panel:Hide() end
 	if crown then crown:Hide() end
-	ns.Print(L["The crown is hidden. To bring it back: Settings, Player, Show the crown button. The minimap button and /cf still open the window."])
+	ns.Print(L["The crown is hidden. To bring it back, pick Always or Only in raids under Show the crown button on Settings' Player tab. The minimap button and /cf still open the window."])
 	if ns.Main and ns.Main.IsShown() then ns.Main.Dirty() end
 end
 

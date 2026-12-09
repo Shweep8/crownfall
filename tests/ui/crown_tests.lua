@@ -101,7 +101,8 @@ check(not CrownFallMiniPanel:IsShown() and CrownFallCrown:IsShown(), "with Alway
 CrownFallCrown:Click("RightButton")
 M.Click(CrownFallMenu, "^Hide the crown$")
 check(ns.you.crown == "never" and not CrownFallCrown:IsShown(), "Hide the crown puts it away for good")
-check(M.printed[#M.printed]:find("To bring it back: Settings, Player, Show the crown button.", 1, true), "and says how to bring it back")
+-- decision 165: says what to pick, and on which tab
+check(M.printed[#M.printed]:find("To bring it back, pick Always or Only in raids under Show the crown button on Settings' Player tab.", 1, true), "and says how to bring it back")
 MM.Refresh()
 check(not CrownFallCrown:IsShown(), "it stays away")
 Main.Open("settings", "you")

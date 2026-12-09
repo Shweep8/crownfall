@@ -207,7 +207,7 @@ local function makeWindow()
 	f.mini = UI.Button(bar, "", 30, 30, function() M.Minimize() end, "icon")
 	UI.SetIcon(f.mini, UI.ICON.minus, 14)
 	f.mini:SetPoint("RIGHT", f.close, "LEFT", -4, 0)
-	UI.Tip(f.mini, L["Minimize"], L["Drops back to the mini panel by the crown."])
+	UI.Tip(f.mini, L["Minimize"], L["Closes the window and opens the mini panel by the crown."])
 	-- the tasks (decision 117): what waits for you. A small amber dot on its corner says something does, and the
 	-- tooltip says how many (decision 130: "just needs to pull ur attention to it")
 	f.tasks = UI.Button(bar, "", 30, 30, function(self) M.TasksMenu(self) end, "icon")
@@ -727,7 +727,7 @@ function M.Tasks(counts)
 		end
 		-- decision 122: a big Log, to the guild master, who alone can ask to trim it
 		if ns.myRank == 0 and #g.log >= E.BIG_LOG and not E.OpenStart(g, now) and not M.Kept("fresh:" .. math.floor(#g.log / E.BIG_LOG)) then
-			out[#out + 1] = { text = string.format(L["The Log is big (%s). Trim it?"], C.Entries(#g.log)), fn = function() M.FreshTask() end }
+			out[#out + 1] = { text = string.format(L["The Log has %s. Trim it?"], C.Entries(#g.log)), fn = function() M.FreshTask() end }
 		end
 		local saved = M.BackupAt()
 		for _, s in ipairs(E.SetsInOrder(g, true)) do
@@ -745,8 +745,8 @@ function M.Tasks(counts)
 		if forks > 0 then out[#out + 1] = { text = string.format(L["Lists that differ between copies (%d)"], forks), fn = function() M.Open("settings", "guild") end } end
 	end
 	if Sync.newer then
-		out[#out + 1] = { text = string.format(L["Update CrownFall: %s is out"], Sync.newer), fn = function()
-			ns.Print(string.format(L["A newer CrownFall (%s) is out. You have %s."], Sync.newer, ns.VERSION))
+		out[#out + 1] = { text = string.format(L["Update to CrownFall %s"], Sync.newer), fn = function()
+			ns.Print(string.format(L["CrownFall %s is out. You have %s."], Sync.newer, ns.VERSION))
 		end }
 	end
 	-- what needs you before what only waits on others
@@ -792,7 +792,7 @@ end
 -- After a Raid ends, each officer is asked to save a backup string somewhere safe (Shweep, 8 Dec)
 function M.BackupTask(ended)
 	D.Show({ title = L["Save a backup string"], width = 460,
-		text = L["A Raid ended. A backup string holds the guild's whole Log: if something ever goes wrong, officers can bring it back. Copy it, and keep it somewhere safe outside the game, such as a pinned message in your officers' Discord."],
+		text = L["A Raid ended, so it's a good time to save a backup string. It holds everything, the Log included, so officers can bring it all back if something goes wrong. Keep it somewhere safe outside the game, like a pinned message in your officers' Discord."],
 		buttons = {
 			{ L["Copy a backup"], function() M.BackupDone(ended); ns.After(0, M.CopyBackup) end },
 			{ L["Dismiss"], function() M.BackupDone(ended) end },
@@ -843,7 +843,7 @@ function M.DeleteTask(sid)
 	if not (s and s.deleted and not s.gone) then return end
 	local n = E.DeleteNeed(g, sid)
 	D.Show({ title = L["Delete for good"], width = 460,
-		text = string.format(L["%s was archived %s, and you've saved a backup string since."], s.name, ns.Day(s.deleted.t)) .. " "
+		text = string.format(L["%s was archived on %s, and you've saved a backup string since."], s.name, ns.Day(s.deleted.t)) .. " "
 			.. M.DeleteWords(g, s),
 		buttons = {
 			{ n <= 1 and L["Delete for good"] or L["Ask"], function() act("AskDelete", sid) end },
@@ -1010,7 +1010,7 @@ function M.RaidBar()
 				for _, st in pairs(o.status) do if st ~= "A" then on = on + 1 end end
 				local oset = g.listSets[o.set]
 				second[#second + 1] = string.format(L["Also in %s tonight:"], oset and oset.name or "?") .. " "
-					.. UI.Color(string.format(L["%s's group"], o.lm), T.O) .. ", " .. string.format(L["%d Players"], on)
+					.. UI.Color(string.format(L["%s's group"], o.lm), T.O) .. ", " .. (on == 1 and L["1 Player"] or string.format(L["%d Players"], on))
 			end
 		end
 	else
@@ -1066,11 +1066,11 @@ end
 -- The footer's sync line and round arrow (decision 156): how this copy stands with the officers' copies, and asking
 -- the other copies now, once in 30 seconds (the same as /cf sync and Check again)
 local STANDING = {
-	inStep = { L["Up to date as of %s"], "dim", L["When an officer's copy last had nothing yours didn't. It keeps in step by itself."] },
+	inStep = { L["Up to date as of %s"], "dim", L["That's when an officer's copy last had nothing yours was missing. CrownFall keeps your copy in step by itself."] },
 	catching = { L["Catching up: %d of %d changes"], "blue", L["Changes are coming in from the other copies."] },
 	asking = { L["Asking the other copies"], "dim", L["Asked the other copies for anything yours is missing."] },
-	behind = { L["Behind the officers' copies"], "amber", L["An officer's copy has changes yours doesn't yet. It asks by itself, or press the round arrow."] },
-	unheard = { L["No officer's copy heard from yet"], "dim", L["No officer's CrownFall has said hello since you logged in. Expected if you're the only officer online."] },
+	behind = { L["Behind the officers' copies"], "amber", L["An officer's copy has changes yours doesn't have yet. Yours asks for them by itself, or press the round arrow to ask now."] },
+	unheard = { L["No officer's copy heard from yet"], "dim", L["No officer's CrownFall has said hello since you logged in. That's expected if you're the only officer online."] },
 }
 function M.SyncFoot()
 	if not win or not win.syncText then return end
@@ -1090,8 +1090,8 @@ function M.SyncFoot()
 	local wait = Sync.AskWait()
 	win.syncBtn:SetEnabled(not fight() and wait == 0)
 	UI.Tip(win.syncBtn, L["Ask now"], fight() and L["Not while in combat."]
-		or wait > 0 and string.format(L["You can ask again in %d seconds."], wait)
-		or L["Ask the other copies for anything yours is missing. Once every 30 seconds."])
+		or wait > 0 and Sync.AgainIn(wait)
+		or L["Ask the other copies for anything yours is missing. You can ask once every 30 seconds."])
 end
 
 function M.AskNow()
@@ -2223,7 +2223,7 @@ function M.NoSuicide(g, r, up)
 			{ L["Other"], "Other", tip = L["For anything else. Say what happened, and pick who got it below."], onPick = function(f) if f.fields and f.fields[1] then f.fields[1]:SetFocus() end end } },
 		fields = { { L["For Other, what happened"], "" }, { L["Given to (optional)"], "" } }, buttons = {
 			{ L["Award Without Suicide"], function(_, choice, v)
-				if not choice then ns.Print(L["Add a note first: Passed, Sharded, or Other with a few words of your own."]); return true end
+				if not choice then ns.Print(L["Pick a note first: Passed, Sharded or Other."]); return true end
 				local note = choice == "Other" and ("Other: " .. (v[1] or "")) or L[choice]
 				local answers = call and Sync.Summary(g, call) or nil
 				local to = v[2] and v[2]:match("^%s*(.-)%s*$") or ""
@@ -3318,7 +3318,7 @@ function M.Copies(b)
 		-- one ask in 30 seconds, shared with the footer's refresh button and /cf sync (decision 156)
 		local ok, why = Sync.AskNow()
 		if ok then ns.Print(L["Asked every officer's CrownFall to answer. Their lines update in a few seconds."])
-		elseif type(why) == "number" then ns.Print(string.format(L["You can ask again in %d seconds."], why)) end
+		elseif type(why) == "number" then ns.Print(Sync.AgainIn(why)) end
 	end, { h = 24, right = true, icon = UI.ICON.refresh, iconSize = 12, disabled = fight(), tip = L["Asks every officer's CrownFall online to say hello again."] })
 	b:Text(L["Officers' copies"], { font = "section", width = math.max(40, b:RowRoom()) })
 	b:EndRow()
@@ -3952,7 +3952,7 @@ function M.YouSettings(b, g)
 			ns.you.settingsTab = "you"
 			M.ResetPlace()
 			if ns.Minimap then ns.Minimap.ResetCrown(); ns.Minimap.ResetButton(); ns.Minimap.Refresh() end
-			ns.Print(L["Your settings are back to the start. The window is back to its standard size and place, and the crown back where it started."])
+			ns.Print(L["Your settings are back to how CrownFall starts. The window is back to its standard size and place, and the crown is back where it started."])
 		end), L["Keep them"])
 	end, { disabled = locked, h = 28 })
 	b:Text(L["This also puts the window back to its standard size and place, and the crown back where it started."], { font = "small", color = T.dim, width = math.max(40, b:RowRoom()) })
@@ -4043,7 +4043,7 @@ function M.ExportSettings(b, g)
 	local rd = ns.db and ns.db.readable
 	if rd and rd.written then b:Text(string.format(L["Last written: %s."], rd.written), { color = T.dim, font = "small" }) end
 	b:Section(L["Game checks"])
-	b:Dim(L["What the game let CrownFall do this week. If something didn't work, copy these into your bug report."])
+	b:Dim(L["What the game let CrownFall do so far. If something didn't work, copy these into your bug report."])
 	local names = {}
 	for k in pairs(ns.db and ns.db.checks or {}) do names[#names + 1] = k end
 	table.sort(names)
@@ -4122,13 +4122,18 @@ function M.ImportSummary(data, after)
 	if need <= 1 then
 		text = text .. "\n\n" .. L["If it looks right, import it. Sign-offs needed is 1, so it joins the Log as soon as you confirm."]
 	else
-		text = text .. "\n\n" .. string.format(L["If it looks right, ask to import it. Then %d more officers each paste this same string and sign off; until then, nothing changes. The ask stays open for %d days."], need - 1, E.ASK_DAYS)
+		-- decision 165: it said "1 more officers"
+		local more = need - 1 == 1 and L["Then 1 more officer pastes this same string and signs off."]
+			or string.format(L["Then %d more officers each paste this same string and sign off."], need - 1)
+		text = text .. "\n\n" .. L["If it looks right, ask to import it."] .. " " .. more .. " "
+			.. string.format(L["Nothing changes until then. The ask stays open for %d days."], E.ASK_DAYS)
 	end
 	D.Confirm(need <= 1 and L["Import this string?"] or L["Ask to import this string?"], text, need <= 1 and L["Import"] or L["Ask to import"], function()
 		local e, why = ns.Record("AskImport", data.log, data.by)
 		if not e then ns.Print(M.Why(why)); return end
 		ns.KeepImport(hash, data.log)
 		if need <= 1 then ns.FlushImports()
+		elseif need - 1 == 1 then ns.Print(string.format(L["Asked to import %s's string. 1 more officer needs to paste it and sign off."], tostring(data.by or "?")))
 		else ns.Print(string.format(L["Asked to import %s's string. %d more officers need to paste it and sign off."], tostring(data.by or "?"), need - 1)) end
 		if after then after() end
 		M.Dirty()

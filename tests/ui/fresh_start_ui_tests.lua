@@ -45,17 +45,18 @@ Main.Render()
 -- ---------------------------------------------------------------- the tasks list, once the Log is big
 local big = E.BIG_LOG
 E.BIG_LOG = 5
-check(taskTexts():find(("The Log is big (%d entries). Trim it?"):format(#G.log), 1, true), "a big Log: the guild master is told")
+-- decision 165: "The Log has N entries" (it was "The Log is big (N entries)")
+check(taskTexts():find(("The Log has %d entries. Trim it?"):format(#G.log), 1, true), "a big Log: the guild master is told")
 M.rank = 1
-check(not taskTexts():find("The Log is big", 1, true), "an officer isn't")
+check(not taskTexts():find("The Log has", 1, true), "an officer isn't")
 M.rank = rank
 Main.TasksMenu(CrownFallMain.tasks)
-M.Click(CrownFallMenu, "^The Log is big")
+M.Click(CrownFallMenu, "^The Log has")
 M.Advance(0.2)
 words = M.Texts(CrownFallDialog)
 check(words:find("the saved file grows with it", 1, true) and words:find("Every List Set, List, Position, Player and alt stays", 1, true), "it says why, and what trimming keeps")
 M.Click(CrownFallDialog, "^Keep it$")
-check(not taskTexts():find("The Log is big", 1, true), "Keep it: not again until it's as big again")
+check(not taskTexts():find("The Log has", 1, true), "Keep it: not again until it's as big again")
 E.BIG_LOG = big
 
 -- ---------------------------------------------------------------- at three: the ask

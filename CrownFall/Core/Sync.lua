@@ -171,6 +171,11 @@ function Sync.AskNow()
 end
 Sync.CheckCopies = Sync.AskNow
 
+-- How long until you can ask again, in words (decision 165: it said "1 seconds")
+function Sync.AgainIn(n)
+	return n == 1 and L["You can ask again in 1 second."] or string.format(L["You can ask again in %d seconds."], n)
+end
+
 -- One ask from each person in ANSWER_EVERY seconds: true when this one is passed over
 local takenFrom = { Q = {}, ["?"] = {} }
 local function passOver(kind, sender)
@@ -581,7 +586,7 @@ local function onEntries(sender, rid, payload)
 		if E.Key(prev.rec) ~= E.Key(e.rec) and math.abs((prev.t or 0) - e.t) < E.CLASH_WINDOW and ns.AmOfficer() then
 			local cur = G.settingBy[e.key]
 			local name = C.SettingWords(e.key, nil)
-			ns.Print(string.format(L["%s and %s both changed %s at about the same time. %s's, the later one, is in force; both are in the Log."],
+			ns.Print(string.format(L["%s and %s both changed %s at about the same time. %s's change came later, so it's in force. Both are in the Log."],
 				prev.rec or "?", e.rec or "?", name, cur and cur.rec or "?"))
 		end
 	end
@@ -728,7 +733,7 @@ function Sync.NewerVersion(ver)
 		if x[i] ~= y[i] then
 			if x[i] > y[i] then
 				Sync.toldNewer, Sync.newer = true, ver
-				ns.Print(string.format(L["A newer CrownFall (%s) is out. You have %s."], ver, ns.VERSION))
+				ns.Print(string.format(L["CrownFall %s is out. You have %s."], ver, ns.VERSION))
 			end
 			return
 		end
