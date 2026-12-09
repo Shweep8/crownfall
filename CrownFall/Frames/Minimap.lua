@@ -243,7 +243,7 @@ local function makePanel()
 	f.close = UI.Button(f.bar, "", 24, 24, nil, "icon")
 	UI.SetIcon(f.close, UI.ICON.close, 10)
 	f.close:SetPoint("RIGHT", -5, 0)
-	UI.Tip(f.close, L["Close"], L["Closes the mini panel. Right-click the crown to bring it back."])
+	UI.Tip(f.close, L["Close"], L["Closes the mini panel. Click the crown to open it again."])
 	f.close:SetScript("OnClick", function()
 		if ns.you then ns.you.keepCrown = false end
 		MM.ShowPanel(false)

@@ -200,7 +200,7 @@ Main.Render()
 M.Click(CrownFallMain, "^Make it LC$")
 M.Advance(0.2)
 check(G.lcItems["5191"] == nil, "C4: LC items can't mark it either")
-check(M.printed[#M.printed] and M.printed[#M.printed]:find("Its bids were reset", 1, true), "C4: and say why: " .. tostring(M.printed[#M.printed]))
+check(M.printed[#M.printed] and M.printed[#M.printed]:find("This item's bids were reset, so it stays as it is until the Award.", 1, true), "C4: and say why: " .. tostring(M.printed[#M.printed]))
 Main.itemText = "5193"
 Main.Render()
 M.Click(CrownFallMain, "^Make it LC$")

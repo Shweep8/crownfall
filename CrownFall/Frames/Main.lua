@@ -39,7 +39,7 @@ local WHY = {
 	["name-deleted"] = L["An archived List Set has that name. Restore it, or pick another name."],
 	["no-name"] = L["Add a name first."],
 	locked = L["Locked while a Raid is running."],
-	["call-open"] = L["Its call for bids has opened. It stays as it is until the Award."],
+	["call-open"] = L["This item's call for bids is open, so it stays as it is until the Award."],
 	["already-on"] = L["They're already on this List Set."],
 	["linked-elsewhere"] = L["That character is linked to another Player."],
 	["already-linked"] = L["That character is already linked."],
@@ -67,7 +67,7 @@ local WHY = {
 	["no-items"] = L["No items."],
 	["unknown-item"] = L["There's no item with that ID or link. Check the number and try again."],
 	["gm-only"] = L["Only the guild master can change this."],
-	["bids-reset"] = L["Its bids were reset. It stays as it is until the Award."],
+	["bids-reset"] = L["This item's bids were reset, so it stays as it is until the Award."],
 	copied = L["A List Set was copied from these Lists since. Undo isn't possible now."],
 	["used-later"] = L["That Player was put on another List Set since."],
 	range = L["That number doesn't fit this setting."],
@@ -1040,7 +1040,7 @@ function M.RaidBar()
 		end, { disabled = locked, why = lockWhy })
 	elseif cur and officer() then
 		raidButton(1, M.TookFromMe(g, cur) and L["Take it back"] or L["Take over"], function() M.TakeOver(cur) end,
-			{ disabled = locked, why = lockWhy, tip = L["Any officer in the raid group can take over a running Raid (for example when the Loot Master disconnects)."] })
+			{ disabled = locked, why = lockWhy, tip = L["Any officer in the raid group can take over a running Raid. Handy if the Loot Master disconnects."] })
 		local sid = M.Set()
 		if sid then
 			raidButton(2, L["Start Raid"], function() M.StartRaid(sid) end, { disabled = locked, why = lockWhy, tip = L["Start your own Raid, for a second group on the same List Set."] })
@@ -1139,7 +1139,7 @@ function M.StartRaid(sid)
 	elseif dungeon and type(set.inst) == "table" and not E.SetIsFor(set.inst, dungeon, gf) then
 		if set.inst.id == nil and dungeon.type == "raid" then
 			-- decision 136: for a raid known by name, in a raid of another name: yes makes it this raid's
-			D.Confirm(L["Start Raid"], string.format(L["You're in %s, and %s is for %s. Start on %s anyway? It's for %s from then on."],
+			D.Confirm(L["Start Raid"], string.format(L["You're in %s, and %s is for %s. Start on %s anyway? It becomes %s's List Set."],
 				dungeon.name or "?", set.name, set.inst.name or "?", set.name, gf or dungeon.name or "?"),
 				string.format(L["Start on %s"], set.name), function() go(true) end, L["Not now"])
 		else
@@ -1703,9 +1703,9 @@ function M.PostWinner(g, e)
 	local ch = Raid.ChatChannel()
 	local w = { text = line, id = e.id, channel = ch }
 	if not ns.you.post then
-		w.tag, w.why = "off", L["Posting it for you is off in Settings, Player. Copy it into raid chat if you like."]
+		w.tag, w.why = "off", L["Post the winner in raid chat for me is off on Settings' Player tab. Copy the line into raid chat if you like."]
 	elseif not ch then
-		w.tag, w.why = "off", L["You're not in a group, so there's no chat to post in. Copy it if you like."]
+		w.tag, w.why = "off", L["You're not in a group, so there's no chat to post in. Copy the line if you like."]
 	elseif not ns.CanSend() then
 		w.tag, w.why = "held", L["The game is holding group chat back right now. Copy the line into chat yourself."]
 		ns.Check("winner line posted", false, "held")
@@ -1773,7 +1773,7 @@ function M.FixedLC(g)
 	if call and call.item then out[tostring(call.item)] = "call" end
 	return out
 end
-local RESET_LC = L["Its bids were reset. It stays as it is until the Award."]
+local RESET_LC = L["This item's bids were reset, so it stays as it is until the Award."]
 
 -- The newest Award or Award Without Suicide of a Raid, not undone
 function M.LastAward(g, rid)
@@ -1924,7 +1924,7 @@ function M.LMPanel(b, g, r)
 		end
 	end
 	if #queue == 0 then
-		b:Dim(string.format(L["Loot joins here in the order it dropped: %s or better, from bosses and trash, and any item set to Always. Open the corpse or the roll frame, or add an item by hand."],
+		b:Dim(string.format(L["Loot joins here in the order it dropped: %s or better, from bosses and trash, and any item set to Always include. Open the corpse or the roll frame, or add an item by hand."],
 			C.QualityName(E.Fixed(g, r, "minQuality"))))
 	elseif settled > 0 then
 		b:Dim(string.format(L["%d settled tonight."], settled))
@@ -1961,7 +1961,7 @@ function M.LMPanel(b, g, r)
 	local called = Sync.call and Sync.call.e and Sync.call.key == up.key
 	local wasReset = not called and M.ResetPending(g, r.id, up.key)
 	local fixedLC = called or wasReset
-	local fixedWhy = called and L["Its call for bids has opened. It stays as it is until the Award."] or wasReset and RESET_LC or nil
+	local fixedWhy = called and L["This item's call for bids is open, so it stays as it is until the Award."] or wasReset and RESET_LC or nil
 	if lc then
 		b:BoxStart("warn")
 		b:Row()
@@ -1976,7 +1976,7 @@ function M.LMPanel(b, g, r)
 	else
 		b:Button(L["Make this item LC"], function() M.MarkLC({ id = up.item.id, link = up.item.link, name = up.item.name }, true) end,
 			{ style = "link", h = 18, disabled = locked or fixedLC, why = fixedWhy,
-			  tip = L["LC (loot council) means officers decide who gets it. Saved by item ID for next time."] })
+			  tip = L["LC means loot council: officers decide who gets it. It joins LC items on the Loot tab, so it's LC next time too."] })
 	end
 	local lid = M.ListFor(up)
 	b:Row(26)
@@ -2113,7 +2113,7 @@ function M.CallBox(b, g, r, up, call, locked)
 		b:BoxStart("warn")
 		b:Label(L["Not on the Lists"], T.amber)
 		b:Text(table.concat(n, ", "), { font = "small" })
-		b:Dim(L["Roll them in or link them as an alt in Attendance; a Need counts once they're on the Lists."])
+		b:Dim(L["Roll them in or link them as an alt in Attendance. Their Need counts once they're on the Lists."])
 		b:Button(L["Open Attendance"], function() M.Open("attendance") end, { style = "link", h = 18 })
 		b:BoxEnd()
 	end
@@ -2122,7 +2122,7 @@ function M.CallBox(b, g, r, up, call, locked)
 		b:Button(L["Close now"], function() Sync.Close("now") end, { h = 26, disabled = locked, tip = L["Ends the call early. Anyone who hasn't answered shows as Didn't answer."] })
 		-- the Loot Master is asked too (decision 52): their window comes back from here once they close it (self-audit C9)
 		if M.CanShowNP() then
-			b:Button(L["Show Need or Pass"], function() D.NeedOrPass(true) end, { h = 26, disabled = locked, tip = L["Your own answer: you're asked too."] })
+			b:Button(L["Show Need or Pass"], function() D.NeedOrPass(true) end, { h = 26, disabled = locked, tip = L["Opens your own Need or Pass window. You're asked too."] })
 		end
 	else
 		b:Button(L["Call again"], function() local c, why = Sync.StartCall(true); if not c then ns.Print(M.Why(why)) end end,
@@ -2145,7 +2145,7 @@ function M.CallBox(b, g, r, up, call, locked)
 		local tags = {}
 		local st = r.status[pid]
 		if st == "W" then tags[#tags + 1] = { L["Waitlist"], "W" }
-		elseif st ~= "P" then warnings[#warnings + 1] = { text = string.format(L["%s is Absent, so can't win"], E.PlayerName(g, pid)), attendance = true } end
+		elseif st ~= "P" then warnings[#warnings + 1] = { text = string.format(L["%s is Absent, so they can't win"], E.PlayerName(g, pid)), attendance = true } end
 		local use = E.CanUse(E.PlayerClass(g, pid), up.item)
 		if use == "cant" then tags[#tags + 1] = { L["Can't use it"], "no" }
 		elseif use == "armor" then tags[#tags + 1] = { L["Not their armor type"], "lc" } end
@@ -2153,7 +2153,7 @@ function M.CallBox(b, g, r, up, call, locked)
 		if st == "P" and pid == top then
 			local inGroup = false
 			for key in pairs(g.players[pid] and g.players[pid].chars or {}) do if inRaid[key] then inGroup = true end end
-			if not inGroup then warnings[#warnings + 1] = { text = string.format(L["%s isn't in the raid group: they can still win, and must rejoin to receive the item."], E.PlayerName(g, pid)) } end
+			if not inGroup then warnings[#warnings + 1] = { text = string.format(L["%s isn't in the raid group. They can still win, but need to rejoin to get the item."], E.PlayerName(g, pid)) } end
 		end
 		local a = call.e.answers[pid]
 		local sub
@@ -2204,7 +2204,7 @@ end
 function M.NoSuicide(g, r, up)
 	local call = Sync.call
 	if call and (call.key ~= up.key or not call.e) then call = nil end
-	D.Show({ title = L["Award Without Suicide"], text = string.format(L["%s: nobody moves on any List, and the note goes in the Log."], C.ItemName(up.item) or "?") .. " " .. L["Award Without Suicide is for passed or sharded items. Other covers anything else."] .. "\n\n" .. L["Note (required). Raiders can see it."],
+	D.Show({ title = L["Award Without Suicide"], text = string.format(L["%s: nobody moves on any List, and the note goes in the Log."], C.ItemName(up.item) or "?") .. " " .. L["Award Without Suicide is for passed or sharded items. Other covers anything else."] .. "\n\n" .. L["Pick a note below. Raiders can see it."],
 		choices = { { L["Passed"], "Passed" }, { L["Sharded"], "Sharded" },
 			{ L["Other"], "Other", tip = L["For anything else. Say what happened, and pick who got it below."], onPick = function(f) if f.fields and f.fields[1] then f.fields[1]:SetFocus() end end } },
 		fields = { { L["For Other, what happened"], "" }, { L["Given to (optional)"], "" } }, buttons = {
@@ -2229,7 +2229,7 @@ function M.RaiderPanel(b, g, r)
 		b:BoxStart("take")
 		b:Row(22)
 		b:Text(string.format(L["Loot Master: %s"], r.lm), { font = "section" })
-		b:InfoTip(L["Loot Master"], L["Only the Loot Master awards, calls for bids and marks Attendance. If they're gone or can't go on, any officer in the raid group can take over. It goes in the Log."])
+		b:InfoTip(L["Loot Master"], L["Only the Loot Master awards, calls for bids and marks Attendance. If they're gone or can't go on, any officer in the raid group can take over. The Log shows who did."])
 		b:EndRow()
 		if took then b:Dim(string.format(L["Took over from you at %s."], ns.Clock(took.t))) end
 		b:Row(28)
@@ -2240,7 +2240,7 @@ function M.RaiderPanel(b, g, r)
 	else
 		b:Row(20)
 		b:Text(string.format(L["Loot Master: %s"], r.lm), { color = T.gold })
-		b:InfoTip(L["Loot Master"], L["Only the Loot Master awards, calls for bids and marks Attendance. If they're gone or can't go on, any officer in the raid group can take over. It goes in the Log."])
+		b:InfoTip(L["Loot Master"], L["Only the Loot Master awards, calls for bids and marks Attendance. If they're gone or can't go on, any officer in the raid group can take over. The Log shows who did."])
 		b:EndRow()
 	end
 	-- Where you stand: your Position on each List, and among those here tonight
@@ -2419,7 +2419,7 @@ end
 
 -- Add someone: find them by name, or roll them in as a new Player
 function M.AddSomeone(g, r)
-	D.Show({ title = L["Add someone"], text = L["Type their name: First Last, or a first name only one Player has. Someone new is rolled in below the top of each List."],
+	D.Show({ title = L["Add someone"], text = L["Type their name: First Last, or a first name only one Player has. Someone new gets a random spot below the top of each List."],
 		fields = { { L["Name"], "" } }, choices = { { L["Present"], "P" }, { L["Waitlist"], "W" } }, buttons = {
 			{ L["Add"], function(t, st)
 				st = st or "P"
@@ -2504,7 +2504,7 @@ function M.Attendance(b, g, sid)
 	-- the List Set it's for, by name (decision 151): with two Raids, the List Set button can be on the other one
 	b:Text(outside and string.format(L["Who's in %s's group tonight, in %s."], r.lm, set and set.name or "?")
 		or string.format(L["Who's here tonight in %s."], set and set.name or "?"), { font = "small", color = T.dim })
-	b:InfoTip(L["Status"], L["When someone wins, Present and Waitlist Players below them move up; Absent Players stay where they are. Nobody's status changes on its own, so someone who pops out to repair stays Present."])
+	b:InfoTip(L["Status"], L["When someone wins, Present and Waitlist Players below them move up. Absent Players stay where they are. Nobody's status changes by itself, so someone who pops out to repair stays Present."])
 	b:EndRow()
 	-- the other group (decision 53: Hide the other group), and a Player on both List Sets who's in the other List Set's
 	-- Raid tonight (decision 151): they say where, with no buttons, so nobody is in two Raids at once
@@ -2602,8 +2602,8 @@ function M.Attendance(b, g, sid)
 	end
 	b:BoxEnd()
 	if lm then
-		b:Dim(L["Missed weeks are settled at the weekly reset. Anyone who missed every Raid this week, in either group, gets one more. Guests never do."])
-		b:Button(L["Add someone..."], function() M.AddSomeone(g, r) end, { disabled = locked, tip = L["Finds or adds anyone outside the group: for the Waitlist, or a Present Player who isn't here yet. Anyone in the raid group shows up at the top on their own."] })
+		b:Dim(L["Missed weeks are settled at the weekly reset. Anyone who misses every Raid in a week, in either group, gets a missed week. Guests never do."])
+		b:Button(L["Add someone..."], function() M.AddSomeone(g, r) end, { disabled = locked, tip = L["Find or add someone who isn't in the raid group, like a Waitlist Player or someone on their way. Anyone in the raid group is already at the top."] })
 	end
 end
 
