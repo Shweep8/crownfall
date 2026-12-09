@@ -37,12 +37,12 @@ SlashCmdList.CROWNFALL("")
 M.Advance(0.2)
 local function shows(root, text) Main.Render(); return M.Texts(root):find(text, 1, true) ~= nil end
 local function fromBram(text) Sync:OnComm("CrownFall", text, "PARTY", "Bram-Oakhart"); M.Advance(0.3) end
-local LINE = "A fight paused this call, so everyone gets 10 seconds to answer."
+local LINE = "Combat paused this call, so everyone gets 10 seconds to answer."
 
 -- the heads-up: raiders read Settings, Guild too
 Main.Open("settings", "guild")
 M.Advance(0.2)
-check(shows(CrownFallMain, "A fight during a call?"), "Settings, Guild warns a raider ahead: \"A fight during a call?\"")
+check(shows(CrownFallMain, "Combat during a call?"), "Settings, Guild warns a raider ahead: \"Combat during a call?\"")
 Main.Open("lists")
 M.Advance(0.2)
 
@@ -83,7 +83,7 @@ M.Advance(11)
 check(not Sync.AfterFightLine() and not shows(CrownFallMain, LINE), "time up: the callout goes")
 
 -- ---------------------------------------------------------------- decision 158: held for raiders still in a fight
-local HOLD = "Paused for Ada Brightwater and Dain Holt, still fighting. The countdown continues when they're done."
+local HOLD = "Paused for Ada Brightwater and Dain Holt, still in combat. The countdown continues once they're out."
 fromBram(C.Call("c3", start.raid, 5191, "Weapon", 60) .. "|")
 M.Advance(10)
 fromBram("W|c3|2|Ada Brightwater,Dain Holt")
@@ -107,7 +107,7 @@ fromBram("X|c3|now")
 -- more than five waiting: five names and how many more
 fromBram(C.Call("c4", start.raid, 5191, "Weapon", 60) .. "|")
 fromBram("W|c4|7|Ada Brightwater,Dain Holt,Esme Quill,Kael Dusk,Eve Stone")
-check(CrownFallNeedOrPass.fight.text.text:find("Paused for Ada Brightwater, Dain Holt, Esme Quill, Kael Dusk, Eve Stone and 2 more, still fighting.", 1, true),
+check(CrownFallNeedOrPass.fight.text.text:find("Paused for Ada Brightwater, Dain Holt, Esme Quill, Kael Dusk, Eve Stone and 2 more, still in combat.", 1, true),
 	"seven waiting: five names and 2 more")
 -- only the Loot Master's copy holds a call
 fromBram("U|c4|30|")

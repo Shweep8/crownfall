@@ -1399,7 +1399,7 @@ ns.On("PLAYER_REGEN_DISABLED", function()
 	if dlg and dlg:IsShown() then
 		dlg:Hide()
 		if dlg.onCancel then dlg.onCancel() end
-		ns.Print(L["A fight started, so CrownFall closed its box. Nothing was changed."])
+		ns.Print(L["You entered combat, so CrownFall closed its box. Nothing was changed."])
 	end
 end)
 

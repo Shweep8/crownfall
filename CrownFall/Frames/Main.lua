@@ -20,7 +20,7 @@ M.W, M.H = 940, 660
 -- ---------------------------------------------------------------- words for the reasons an action can't happen
 
 local WHY = {
-	combat = L["Not during a fight. Try again when it ends."],
+	combat = L["Not while in combat. Try again once combat ends."],
 	["no-guild"] = L["You're not in a guild."],
 	["not-running"] = L["No Raid is running."],
 	["already-running"] = L["Your Raid is already running."],
@@ -522,7 +522,7 @@ end
 function M.Open(tab, sub)
 	if fight() and ns.you.combat == "fade" then
 		M.openAfterFight = { tab, sub }
-		ns.Print(L["CrownFall opens when the fight ends."])
+		ns.Print(L["CrownFall opens once combat ends."])
 		return
 	end
 	win = win or makeWindow()
@@ -994,7 +994,7 @@ function M.RaidBar()
 	local mine, cur = Raid.Mine(), Raid.Current()
 	local running = E.Running(g, ns.Now())
 	local locked = fight()
-	local lockWhy = L["Not during a fight."]
+	local lockWhy = L["Not while in combat."]
 	local r = mine or cur
 	local second = {}
 	if r then
@@ -1089,7 +1089,7 @@ function M.SyncFoot()
 	UI.Tip(win.syncHit, text, st[3])
 	local wait = Sync.AskWait()
 	win.syncBtn:SetEnabled(not fight() and wait == 0)
-	UI.Tip(win.syncBtn, L["Ask now"], fight() and L["Not during a fight."]
+	UI.Tip(win.syncBtn, L["Ask now"], fight() and L["Not while in combat."]
 		or wait > 0 and string.format(L["You can ask again in %d seconds."], wait)
 		or L["Ask the other copies for anything yours is missing. Once every 30 seconds."])
 end
@@ -2001,7 +2001,7 @@ function M.LMPanel(b, g, r)
 		b:Button(L["Call for bids"], function()
 			local c, why = Sync.StartCall()
 			if not c then ns.Print(M.Why(why)) end
-		end, { style = "primary", h = 28, disabled = locked, why = L["Not during a fight."], tip = L["Raiders with CrownFall get a window to answer Need or Pass."] })
+		end, { style = "primary", h = 28, disabled = locked, why = L["Not while in combat."], tip = L["Raiders with CrownFall get a window to answer Need or Pass."] })
 		b:Dim(L["No bidders yet. Call for bids to ask the raid."])
 		b:BoxEnd()
 	else
@@ -2067,7 +2067,7 @@ function M.CallBox(b, g, r, up, call, locked)
 	-- a fight paused the call near its end (decision 157)
 	elseif Sync.AfterFightLine() then
 		b:BoxStart("notice", { gap = 8 })
-		b:Text(string.format(L["A fight paused the call, so everyone got %d seconds to answer. It still closes once everyone answers."], call.afterFight.given),
+		b:Text(string.format(L["Combat paused the call, so everyone got %d seconds to answer. It still closes once everyone answers."], call.afterFight.given),
 			{ font = "small", color = T.no })
 		b:BoxEnd()
 	end
@@ -2234,7 +2234,7 @@ function M.RaiderPanel(b, g, r)
 		if took then b:Dim(string.format(L["Took over from you at %s."], ns.Clock(took.t))) end
 		b:Row(28)
 		b:Button(took and L["Take it back"] or L["Take over the Raid"], function() M.TakeOver(r) end,
-			{ style = "primary", h = 28, disabled = fight(), why = L["Not during a fight."] })
+			{ style = "primary", h = 28, disabled = fight(), why = L["Not while in combat."] })
 		b:EndRow()
 		b:BoxEnd()
 	else
@@ -2848,7 +2848,7 @@ function M.SyncNotices(b, g)
 			b:Text(string.format(L["%s, recorded by %s: %s"], ns.Day(x.e.t) .. " " .. ns.Clock(x.e.t), x.e.rec or "?", C.Describe(g, x.e)))
 		end
 		b:Row()
-		b:Button(L["Take them"], function() Sync.Confirm(true); M.Dirty() end, { disabled = fight(), why = L["Not during a fight."] })
+		b:Button(L["Take them"], function() Sync.Confirm(true); M.Dirty() end, { disabled = fight(), why = L["Not while in combat."] })
 		b:Button(L["Leave them out"], function() Sync.Confirm(false); M.Dirty() end, { disabled = fight() })
 		b:EndRow()
 		b:Rule()
@@ -3271,7 +3271,7 @@ function M.SettingsTabs(b)
 	local n = M.DraftCount(G())
 	if n > 0 then
 		b:Row(28)
-		b:Button(L["Save changes"], function() M.SaveDraft(G()) end, { style = "primary", h = 26, right = true, disabled = fight(), why = fight() and L["Not during a fight."] or nil })
+		b:Button(L["Save changes"], function() M.SaveDraft(G()) end, { style = "primary", h = 26, right = true, disabled = fight(), why = fight() and L["Not while in combat."] or nil })
 		b:Button(L["Discard"], M.DiscardDraft, { h = 26, right = true, tip = L["Drops these changes. Every setting stays as it is now."] })
 		-- beside the buttons it's about, not across the strip from them (Shweep, 8 Dec: "I don't like that the drafts not
 		-- saved is not near the save buttons")
@@ -3292,7 +3292,7 @@ end
 -- Officers' copies: how each officer's CrownFall, from its last hello, compares with yours
 local COPY = {
 	same = { L["Same as yours"], "green" },
-	behind = { L["Behind yours"], "amber", L["It catches up by itself once that officer is online and out of a fight."] },
+	behind = { L["Behind yours"], "amber", L["It catches up by itself once that officer is online and out of combat."] },
 	ahead = { L["Has more than yours"], "blue", L["Yours is catching up by itself; the round arrow at the bottom asks now."] },
 	differs = { L["Different newest change"], "amber", L["Each has a change the other hasn't seen yet. They swap them by themselves; if two changes clash, the Log says so."] },
 }
@@ -3415,7 +3415,7 @@ function M.GuildSettings(b, g)
 	b:BoxEnd()
 	-- a heads-up for a fight during a call (decisions 80, 157 and 158)
 	b:BoxStart("notice", { gap = 12 })
-	b:Text(UI.Color(L["A fight during a call?"], T.white) .. " " .. string.format(L["The countdown pauses until the fight ends, and up to %d seconds more for anyone still fighting. Then it continues with at least %d seconds, and still closes once everyone answers."], Sync.HOLD_MAX, Sync.AFTER_FIGHT),
+	b:Text(UI.Color(L["Combat during a call?"], T.white) .. " " .. string.format(L["The countdown pauses until combat ends, and up to %d seconds more for anyone still in combat. Then it continues with at least %d seconds, and still closes once everyone answers."], Sync.HOLD_MAX, Sync.AFTER_FIGHT),
 		{ font = "small", color = T.no })
 	b:BoxEnd()
 	b:Section(L["Missed weeks and Guests"])

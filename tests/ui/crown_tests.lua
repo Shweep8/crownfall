@@ -139,7 +139,7 @@ check(G.settings.flagAt == 5 and CrownFallDialog:IsShown(), "the note box stays 
 M.combat = true
 M.Fire("PLAYER_REGEN_DISABLED")
 check(not CrownFallDialog:IsShown(), "a fight closes the box")
-check(M.printed[#M.printed]:find("A fight started, so CrownFall closed its box. Nothing was changed.", 1, true), "and says so")
+check(M.printed[#M.printed]:find("You entered combat, so CrownFall closed its box. Nothing was changed.", 1, true), "and says so")
 M.combat = false
 M.Fire("PLAYER_REGEN_ENABLED")
 for _, x in ipairs(M.errors) do print("error: " .. x) end

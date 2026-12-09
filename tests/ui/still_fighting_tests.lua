@@ -56,14 +56,14 @@ check(last(W) == W .. "1|Cora Vell", "Cora is in a fight: Ada's copy tells the g
 local held = Sync.Left()
 M.Advance(10)
 check(call.open and Sync.Left() == held, "the countdown holds (" .. held .. " seconds left)")
-check(shows("Paused for Cora Vell, still fighting."), "the call box says who it holds for")
-check(shows("The countdown continues when they're done, or after 30 seconds at most."), "and for how long")
-check(CrownFallNeedOrPass:IsShown() and CrownFallNeedOrPass.fight.text.text == "Paused for Cora Vell, still fighting. The countdown continues when they're done.",
+check(shows("Paused for Cora Vell, still in combat."), "the call box says who it holds for")
+check(shows("The countdown continues once they're out, or after 30 seconds at most."), "and for how long")
+check(CrownFallNeedOrPass:IsShown() and CrownFallNeedOrPass.fight.text.text == "Paused for Cora Vell, still in combat. The countdown continues once they're out.",
 	"Ada's own Need or Pass window says it waits for Cora")
 DAIN.combat = true
 M.Advance(0.5)
 check(last(W) == W .. "2|Cora Vell,Dain Holt", "Dain too: the group hears both (" .. tostring(last(W)) .. ")")
-check(shows("Paused for Cora Vell and Dain Holt, still fighting."), "the call box names both")
+check(shows("Paused for Cora Vell and Dain Holt, still in combat."), "the call box names both")
 CORA.combat = false
 M.Advance(0.5)
 check(last(W) == W .. "1|Dain Holt", "Cora is out: just Dain (" .. tostring(last(W)) .. ")")
@@ -101,7 +101,7 @@ M.Advance(3)
 CORA.combat = false
 M.Advance(0.5)
 check(last(U) == U .. "10|1", "Cora's out: everyone gets 10 seconds, marked (" .. tostring(last(U)) .. ")")
-check(shows("A fight paused the call, so everyone got 10 seconds to answer."), "the call box says so")
+check(shows("Combat paused the call, so everyone got 10 seconds to answer."), "the call box says so")
 
 -- ---------------------------------------------------------------- 30 seconds of holding a call at most
 local used = call.holdUsed or 0
@@ -120,7 +120,7 @@ check(resumed and resumed <= 30 - used + 0.6, "Dain stays in the fight: the coun
 check(last(U) == U .. "10|1", "with at least 10 seconds")
 M.sent = {}
 M.Advance(3)
-check(#party(W) == 0 and Sync.Left() < 8, "no more holding for this call, though Dain is still fighting")
+check(#party(W) == 0 and Sync.Left() < 8, "no more holding for this call, though Dain is still in combat")
 
 -- ---------------------------------------------------------------- Close now during a hold
 -- a new call (Call again) starts with 30 seconds of holding again

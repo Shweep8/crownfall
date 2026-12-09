@@ -39,9 +39,9 @@ end
 -- ---------------------------------------------------------------- the heads-up, before it ever happens
 Main.Open("settings", "guild")
 M.Advance(0.2)
-check(shows("A fight during a call?"), "Settings, Guild, under Loot and bids: \"A fight during a call?\"")
+check(shows("Combat during a call?"), "Settings, Guild, under Loot and bids: \"Combat during a call?\"")
 check(shows("Then it continues with at least 10 seconds, and still closes once everyone answers."), "it says what happens after one")
-check(shows("and up to 30 seconds more for anyone still fighting."), "and that it holds for raiders still fighting")
+check(shows("and up to 30 seconds more for anyone still in combat."), "and that it holds for raiders still in combat")
 
 -- ---------------------------------------------------------------- a Raid and a call
 ns.Raid.Start(sid)
@@ -73,7 +73,7 @@ fightOff()
 local u = sentU()
 local left = u and tonumber(u:match("^U|" .. call.id .. "|(%d+)|$"))
 check(left and left >= 39 and left <= 40, "the fight ends: everyone gets the 40 or so seconds that were left (" .. tostring(u) .. ")")
-check(not Sync.AfterFightLine() and not shows("A fight paused the call"), "nothing to say about it")
+check(not Sync.AfterFightLine() and not shows("Combat paused the call"), "nothing to say about it")
 check(CrownFallNeedOrPass:IsShown() and not CrownFallNeedOrPass.fight:IsShown(), "Ada's own window comes back with no callout")
 
 -- ---------------------------------------------------------------- a fight with 4 seconds left: 10 seconds after it
@@ -87,7 +87,7 @@ fightOff()
 u = sentU()
 check(u and u:find("^U|" .. call.id .. "|10|1$"), "the fight ends: everyone gets 10 seconds, marked as the least after a fight (" .. tostring(u) .. ")")
 check(Sync.Left() > 9.4 and Sync.Left() <= 10, "the countdown says 10 (" .. Sync.Left() .. ")")
-check(shows("A fight paused the call, so everyone got 10 seconds to answer."),
+check(shows("Combat paused the call, so everyone got 10 seconds to answer."),
 	"the call box says a fight paused it and everyone got 10 seconds")
 check(shows("It still closes once everyone answers."), "and that it needn't wait them out")
 check(CrownFallNeedOrPass:IsShown() and CrownFallNeedOrPass.fight:IsShown(), "Ada's own Need or Pass window shows the callout")
@@ -113,7 +113,7 @@ check(not call.open and call.closedHow == "everyone", "everyone answered: the ca
 check(M.clock - t0 < 1, "within a fraction of a second")
 check(renders <= 2, "the window is drawn once or twice for all of them, not 25 times (" .. renders .. ")")
 check(#E.Bidders(G, call.e) == 8, "the 8 Needs are the bidders (" .. #E.Bidders(G, call.e) .. ")")
-check(not Sync.AfterFightLine() and not shows("A fight paused the call"), "closed: the callout goes")
+check(not Sync.AfterFightLine() and not shows("Combat paused the call"), "closed: the callout goes")
 
 for _, e in ipairs(M.errors) do print("error: " .. e) end
 check(#M.errors == 0, "no Lua errors (" .. #M.errors .. ")")
