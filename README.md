@@ -8,8 +8,7 @@ your guild already does, and those who install it can answer Need or Pass when l
 won and look back at every raid night.
 
 This repository is CrownFall's source and its tests. `main` holds the release that's out now and `dev` the next one
-in progress. Until the first release, the code is on `dev`. Finished versions go under this repository's Releases
-and on CurseForge.
+in progress. Finished versions go under this repository's Releases and on CurseForge.
 
 ## Features
 

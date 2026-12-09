@@ -1,5 +1,89 @@
 # CrownFall changelog
 
+## 0.2.0 (9 Dec 2026)
+
+CrownFall's first release: Suicide Kings Lists for your guild, calls for bids, Awards and one shared Log, gathered
+from fourteen betas, with a New List Set that asks for the raid first.
+
+*Heads up:*
+
+- *Nothing works during a fight: CrownFall waits until it ends.*
+- *What can't be undone takes the guild's sign-offs, the one who asks included: three to start, and the guild master
+  can set 1 or 2. That's deleting a List Set for good, erasing all Lists and history, trimming the Log, importing a
+  string, resetting the guild's settings and taking a Player off a List Set. A List Set made for testing takes one
+  officer to delete.*
+- *A first release, not yet through a whole raid night. Keep your old sheet going alongside it for the first few
+  nights.*
+
+Since 0.1.0-beta14:
+
+- **New List Set** asks for the Raid first, then the List Set name, which fills in with the raid's name until you
+  type your own. If that name is taken, it gets 2 after it, then 3. Hover the Raid button to see what it does. A line
+  sets Start from apart.
+
+New:
+
+- **Lists.** List Sets for each raid, with Weapon, Armor and Tier Lists: Armor starts as Weapon reversed, and Tier is
+  shuffled on its own. Make a List Set from pasted names, the guild's ranks or a copy; rename, archive and restore it
+  on the List Sets page, or delete it for good. Move a Player up or down with a reason, roll in new members and Guests
+  below the top 5, shuffle with a reason until the first Raid (Weapon and Armor as a pair), add a List for the kinds
+  of items you pick, take someone off. Each List Set is for a raid, picked from Forever's raids even before the game
+  lists them (or a dungeon, for testing), and starting a Raid there picks it. A new List Set is named after its raid
+  until you type your own name. The Lists are a table with a coloured tag for each status (Present, Waitlist, Absent,
+  Other group), Wins and Bid tags during a call, and your own row marked.
+- **Raids.** Start a Raid and the group's Players are marked Present. Attendance shows who joined or left the group,
+  anyone not on the Lists, and Add someone, with Present, Waitlist and Absent as one switch on each row. Two groups
+  can raid on one List Set at the same time, and two List Sets can each run a Raid at once. Any officer in the group
+  can Take over. A Raid ends itself 6 hours after its last entry, or at the weekly reset.
+- **Groups of five.** A Raid can run in a dungeon with a party of five: calls for bids go over the party, and the
+  winner line goes to party chat.
+- **Loot and bidding.** Each boss's loot joins a queue in the order it dropped, one card per item, from the quality the
+  guild picks (Rare to start); trash and chest loot too, under Trash. Officers can set an item to always be included
+  or always skipped.
+  Add an item by hand by dragging it or typing its ID. Call for bids: the call has its own box with who we're waiting
+  on, who passed, and the bidders with what a win would replace, and the top Present bidder is highlighted. Anyone who
+  can't use the item passes by themselves. Close now ends a call early, and the Loot Master presses Need for anyone
+  without CrownFall. Award, Award Without Suicide (Passed, Sharded or Other, with a note), Reset bids, and Undo, which
+  asks first.
+- **Need or Pass.** Raiders with CrownFall answer in a small window with big Need and Pass buttons, the seconds left
+  in gold and a bar that runs down. When it comes up for a call, the ready check sound plays and the game's icon on
+  your taskbar flashes. Raiders outside the group are asked by whisper.
+- **Where you stand.** A raider sees their Position on each List, and among those here tonight, with their missed
+  weeks.
+- **Latest winners.** A raider sees tonight's winners from both groups, newest first, with a link to the Log.
+- **Winner line.** After an Award, CrownFall posts who won and who is next in group chat, or leaves the line to copy.
+- **Log.** Every change, newest first, one night at a time or every night, 100 at a time, with Find, Filter (Just me,
+  Only my groups, Every night, Hide undone entries, Kind of entry, List) and Copy for Discord.
+- **Settings.** Guild (officers; the rules a Raid runs on stay fixed while any Raid runs), Loot (LC items, Loot
+  exceptions and Kinds of items), Player, and Export on its own at the right. The Settings tab shows a count when
+  another officer changed a guild setting or an item, and each line they changed says New. Changes on Guild wait for
+  Save changes. Guild also shows each officer's CrownFall and whether it has the same Log as yours, with Check again.
+- **Alts from guild notes.** When someone's guild note says "Alt of Thalos", "Thalos's alt" or "Main: Thalos
+  Brightward", CrownFall suggests the link on Attendance and in a New List Set from the guild's ranks. Nothing is
+  linked until an officer clicks.
+- **Export.** Rows to paste into a spreadsheet (the Log, Positions or Attendance), by month and night, the CrownFall
+  string for a backup or a new officer, and a readable copy CrownFall writes into its saved file at each logout or
+  reload. Import shows what a string would add before officers sign off on it.
+- **Sign-offs.** What can't be undone is asked by one officer and happens once the guild's sign-offs are in within 7
+  days, each from the officer's own game: three to start, and the guild master picks 1, 2 or 3. In Reset and clean up,
+  the guild master can ask to Erase all Lists and history, which clears CrownFall for the whole guild but keeps its
+  settings, LC items and Loot exceptions, or to Trim the Log, which keeps the Lists and Players and makes the saved
+  file smaller.
+- **Officer Tasks.** A checklist in the title bar, with a small amber dot when something's in it, lists what waits for
+  an officer: sign-offs, a reminder to save a backup string after each Raid, List Sets that look finished, updates
+  from other officers and a newer CrownFall.
+- **Sharing.** Officers' copies share every entry over the guild channel and catch up after a fight, a disconnect or a
+  week away; raiders with CrownFall carry the Log and read everything. An entry another copy passes on joins once the
+  officer who made it, or as many officers as Sign-offs needed, have it. A damaged entry in the saved data is set
+  aside so the rest loads, and chat says so.
+- **The crown.** A small crown button with a silver frame opens and closes the mini panel, the way you pick, and stays
+  on your screen until you close the panel or hide it. Right-click it for a menu that opens the window, locks the
+  crown in place or hides it. The minimap button and /cf always open the window.
+- **The look.** A dark window with the crown and the guild's name in green in its title bar, tabs, a Raid bar with
+  tonight's counts, and a footer that says whose view you're in. Flat buttons, rounded pills and tags, Marcellus for
+  headings and Roboto Condensed for the rest. Help you only need once sits in an (i) you can hover. Where you pick
+  one, the choices are round with a dot. The window and the crown each have a size, from 80% to 125%, under Settings,
+  Player.
 ## 0.1.0-beta14 (9 Dec 2026)
 
 Sizes for the window and the crown, a lock for the crown, a sound when a call asks you, and Attendance that reads
