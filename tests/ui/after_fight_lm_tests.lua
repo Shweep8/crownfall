@@ -41,6 +41,7 @@ Main.Open("settings", "guild")
 M.Advance(0.2)
 check(shows("A fight during a call?"), "Settings, Guild, under Loot and bids: \"A fight during a call?\"")
 check(shows("with at least 10 seconds to answer. It still closes as soon as everyone has answered."), "it says what happens after one")
+check(shows("also holds it, 30 seconds at most, for anyone asked who's still fighting."), "and that it holds for raiders still fighting")
 
 -- ---------------------------------------------------------------- a Raid and a call
 ns.Raid.Start(sid)

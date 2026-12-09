@@ -488,6 +488,28 @@ SCENES.afterfightmini = function()
 	M.Advance(0.3)
 	return CrownFallMiniPanel
 end
+-- Held for raiders still in a fight (decision 158): the Loot Master's call box, and a raider's Need or Pass
+SCENES.holdcall = function()
+	local ns = S.Night()
+	local call = S.Call(ns)
+	-- Varra has CrownFall and hasn't answered; she's still fighting
+	for unit, m in pairs(M.group) do
+		if m.first == "Varra" then
+			ns.Sync:OnComm("CrownFall", "K|" .. call.id, "PARTY", "Varra-Quillfeather")
+			m.combat = true
+		end
+	end
+	M.Advance(0.5)
+	if CrownFallNeedOrPass then CrownFallNeedOrPass:Hide() end
+	tall(ns)
+	return CrownFallMain
+end
+SCENES.holdnp = function()
+	local ns = raider()
+	ns.Sync:OnComm("CrownFall", "W|c1|2|Kaelith Ashveil,Mirelle Dawnmere", "PARTY", "Thalos-Brightward")
+	M.Advance(0.3)
+	return CrownFallNeedOrPass
+end
 SCENES.settingsfight = function()
 	local ns = S.Night()
 	ns.Main.Open("settings", "guild")

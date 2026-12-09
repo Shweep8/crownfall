@@ -536,7 +536,12 @@ end
 _G.UnitExists = function(unit) return unit == "player" or M.group[unit] ~= nil end
 _G.UnitIsConnected = function() return true end
 _G.UnitIsInMyGuild = function(unit) local m = M.group[unit]; return m and m.guild or false end
-_G.UnitAffectingCombat = function() return M.combat end
+-- the player's combat is M.combat; a group member's, its own (M.group.party2.combat = true)
+_G.UnitAffectingCombat = function(unit)
+	if unit == nil or unit == "player" then return M.combat end
+	local m = M.group[unit]
+	return m and m.combat or false
+end
 _G.UnitFullName = function(unit) return UnitName(unit) end
 _G.IsInGuild = function() return M.guild ~= nil end
 _G.GetGuildInfo = function() if M.guild then return M.guild, "Rank", M.rank, nil end end

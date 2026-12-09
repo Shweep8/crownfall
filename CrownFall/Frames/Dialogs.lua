@@ -1693,7 +1693,8 @@ function D.NeedOrPassRefresh()
 		np.armor:Hide()
 		y = y + 6
 	end
-	local afterFight = ns.Sync.AfterFightLine()
+	-- held for raiders still in a fight (decision 158), or given at least 10 seconds after one (decision 157)
+	local afterFight = ns.Sync.HoldLine() or ns.Sync.AfterFightLine()
 	if afterFight then
 		np.fight.text:SetText(afterFight)
 		local h = math.floor((np.fight.text:GetStringHeight() or 14) + 14 + 0.5)

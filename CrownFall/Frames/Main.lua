@@ -2059,8 +2059,13 @@ function M.CallBox(b, g, r, up, call, locked)
 	end
 	b:EndRow()
 	b:Rule({ color = T.sep })
+	-- held for raiders still in a fight (decision 158)
+	if Sync.HoldLine(true) then
+		b:BoxStart("notice", { gap = 8 })
+		b:Text(Sync.HoldLine(true), { font = "small", color = T.no })
+		b:BoxEnd()
 	-- a fight paused the call near its end (decision 157)
-	if Sync.AfterFightLine() then
+	elseif Sync.AfterFightLine() then
 		b:BoxStart("notice", { gap = 8 })
 		b:Text(UI.Color(L["A fight paused the call."], T.white) .. " " .. string.format(L["Little time was left, so everyone got %d seconds to answer after it. It still closes as soon as everyone has answered, or press Close now."], call.afterFight.given),
 			{ font = "small", color = T.no })
@@ -2298,8 +2303,8 @@ function M.RaiderPanel(b, g, r)
 		end
 		if call.open and not call.timeUp then
 			M.secsText = b:Text(string.format(L["%d seconds left."], math.ceil(Sync.Left())), { color = T.gold, font = "bold" })
-			-- a fight paused the call near its end (decision 157)
-			local afterFight = Sync.AfterFightLine()
+			-- held for raiders still in a fight (decision 158), or a fight paused it near its end (decision 157)
+			local afterFight = Sync.HoldLine() or Sync.AfterFightLine()
 			if afterFight then
 				b:BoxStart("notice", { gap = 8 })
 				b:Text(afterFight, { font = "small", color = T.no })
@@ -3408,9 +3413,9 @@ function M.GuildSettings(b, g)
 	-- decision 140 (Shweep, 8 Dec: "maybe we at least word it a bit better?", then "choice A for first one")
 	checkLine(b, g, "askArmor", L["Let raiders Need armor that isn't their type"], L["Like mail for a paladin. When it's off, CrownFall passes for them, the same as items they can't use. When it's on, they're asked, and their window says \"Not your armor type.\" in red."], canLocked)
 	b:BoxEnd()
-	-- a heads-up for a fight during a call (decisions 80 and 157)
+	-- a heads-up for a fight during a call (decisions 80, 157 and 158)
 	b:BoxStart("notice", { gap = 12 })
-	b:Text(UI.Color(L["A fight during a call?"], T.white) .. " " .. string.format(L["The countdown stops and Need or Pass hides until the fight ends. Then the call picks up where it was, with at least %d seconds to answer. It still closes as soon as everyone has answered."], Sync.AFTER_FIGHT),
+	b:Text(UI.Color(L["A fight during a call?"], T.white) .. " " .. string.format(L["The countdown stops and Need or Pass hides until the fight ends. The Loot Master's CrownFall also holds it, %d seconds at most, for anyone asked who's still fighting. Then the call picks up where it was, with at least %d seconds to answer. It still closes as soon as everyone has answered."], Sync.HOLD_MAX, Sync.AFTER_FIGHT),
 		{ font = "small", color = T.no })
 	b:BoxEnd()
 	b:Section(L["Missed weeks and Guests"])

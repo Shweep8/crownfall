@@ -860,7 +860,7 @@ function Sync.StartCall(again)
 		Sync.call = call
 	end
 	call.open, call.paused, call.secs, call.deadline, call.resetBy = true, nil, secs, GetTime() + secs, nil
-	call.afterFight = nil
+	call.afterFight, call.hold, call.holdUsed = nil, nil, nil
 	call.unreachable = (Sync.lockdown or not ns.CanSend()) or nil
 	call.e.open = true
 	call.asked = Sync.Asked(G, r)
@@ -894,7 +894,7 @@ function Sync.OnCall(sender, p)
 		Sync.call = call
 	end
 	call.open, call.secs, call.paused, call.resetBy, call.timeUp = true, c.secs, nil, nil, nil
-	call.afterFight = nil
+	call.afterFight, call.held = nil, nil
 	call.deadline = GetTime() + c.secs
 	call.lid = G and r and E.ListByName(G, r.set, c.list)
 	local me = E.Key(ns.Me())
@@ -1116,6 +1116,42 @@ end
 -- least AFTER_FIGHT seconds (decision 157): a call that was nearly out of time when a fight started gives everyone
 -- that long to answer after it, and says so. It still closes as soon as everyone has answered.
 Sync.AFTER_FIGHT = 10
+
+-- Raiders still in a fight (decision 158): the Loot Master's copy holds the countdown while anyone asked, with
+-- CrownFall, who hasn't answered is in a fight, HOLD_MAX seconds a call at most in all, and tells the group who it
+-- waits for ("W"). When they're out it sends the time left, at least AFTER_FIGHT seconds, as after its own fight.
+Sync.HOLD_MAX = 30
+local function hasAnswered(G, call, pid)
+	if call.e and call.e.answers[pid] then return true end
+	local pl = G.players[pid]
+	for key in pairs(pl and pl.chars or {}) do if call.raw[key] then return true end end
+	return false
+end
+-- The asked Players in the group who haven't answered and are in a fight, by name, sorted
+function Sync.StillFighting(call)
+	local G = ns.Guild()
+	if not (G and call and call.e and UnitAffectingCombat) then return {} end
+	local me = E.Key(ns.Me())
+	local asked, seen, out = {}, {}, {}
+	for _, pid in ipairs(call.asked or {}) do asked[pid] = true end
+	for _, unit in ipairs(ns.Raid.Units()) do
+		if unit ~= "player" and ns.Plain(UnitAffectingCombat(unit)) == true then
+			local name = ns.Raid.UnitFullName(unit)
+			local pid = name and E.Key(name) ~= me and E.PlayerOfChar(G, name)
+			if pid and asked[pid] and not seen[pid] and not hasAnswered(G, call, pid) and Sync.HasCF(G, pid) then
+				seen[pid] = true
+				out[#out + 1] = E.PlayerName(G, pid)
+			end
+		end
+	end
+	table.sort(out)
+	return out
+end
+-- Seconds of holding left for this call
+local function holdLeft(call)
+	return Sync.HOLD_MAX - (call.holdUsed or 0) - (call.hold and GetTime() - call.hold.at or 0)
+end
+
 local ticker
 function Sync.Tick()
 	if ticker then return end
@@ -1133,6 +1169,26 @@ function Sync.Tick()
 			end
 			return
 		end
+		-- the Loot Master: hold for raiders still in a fight, or stop holding (decision 158)
+		if call.e then
+			local fighting = holdLeft(call) > 0 and Sync.StillFighting(call) or {}
+			if #fighting > 0 then
+				if not call.hold then
+					call.hold = { at = GetTime() }
+					if not call.paused then call.paused = math.max(0, call.deadline - GetTime()) end
+				end
+				local key = table.concat(fighting, ",")
+				if call.hold.key ~= key then
+					call.hold.key, call.hold.names, call.hold.n = key, fighting, #fighting
+					sendCall(call, C.Pack("W", call.id, #fighting, table.concat(fighting, ",", 1, math.min(5, #fighting))))
+					ns.Signal("Call")
+				end
+				return
+			elseif call.hold then
+				call.holdUsed = (call.holdUsed or 0) + (GetTime() - call.hold.at)
+				call.hold = nil
+			end
+		end
 		if call.paused then
 			if call.e then
 				-- the Loot Master: send the time that was left, or AFTER_FIGHT seconds when less was (the "1" says so)
@@ -1144,6 +1200,13 @@ function Sync.Tick()
 				call.paused = nil
 				-- everyone may have answered during the fight
 				ns.After(0, Sync.MaybeCloseEarly)
+			elseif call.held then
+				-- the Loot Master's copy holds the call for raiders still in a fight: its time left comes when they're
+				-- out; if it never does, the countdown goes on by itself once the hold can't still be on
+				if GetTime() - call.held.at > Sync.HOLD_MAX + 5 then
+					call.deadline = GetTime() + math.max(call.paused, Sync.AFTER_FIGHT)
+					call.paused, call.held = nil, nil
+				end
 			elseif not call.waitResume then
 				call.waitResume = GetTime()
 			elseif GetTime() - call.waitResume > 4 then
@@ -1171,13 +1234,55 @@ function Sync.OnResume(sender, p)
 	local call = Sync.call
 	if call and call.id == p[2] and E.Key(sender) == E.Key(call.lm) then
 		call.deadline = GetTime() + (tonumber(p[3]) or 0)
-		call.paused, call.waitResume = nil, nil
+		-- the Loot Master's time left is the call's, though this copy's own countdown ran out meanwhile (decision 158)
+		call.paused, call.waitResume, call.held, call.timeUp = nil, nil, nil, nil
 		-- the Loot Master's copy gave everyone the least time after a fight (decision 157)
 		call.afterFight = p[4] == "1" and { given = tonumber(p[3]) or Sync.AFTER_FIGHT } or nil
 		if not ns.InFight() then Sync.PopUp(call) end
 		ns.Signal("Call")
 		Sync.Tick()
 	end
+end
+
+-- Everyone else: the Loot Master's copy holds the call for raiders still in a fight (decision 158). The countdown
+-- stops here too until its time left comes, and the window says who it waits for.
+function Sync.OnHold(sender, p)
+	local call = Sync.call
+	if not (call and call.open and call.id == p[2] and not call.e and E.Key(sender) == E.Key(call.lm)) then return end
+	if not call.paused then call.paused = math.max(0, (call.deadline or GetTime()) - GetTime()) end
+	local names = {}
+	for n in (p[4] or ""):gmatch("[^,]+") do names[#names + 1] = n end
+	call.held = { at = GetTime(), n = tonumber(p[3]) or #names, names = names }
+	call.timeUp, call.waitResume = nil, nil
+	if not ns.InFight() then Sync.PopUp(call) end
+	ns.Signal("Call")
+	Sync.Tick()
+end
+
+-- Who the call waits for, "Kael Dusk and Dain Holt" or "A, B, C, D, E and 3 more"
+local function waitingFor(names, n)
+	names = names or {}
+	n = math.max(n or #names, #names)
+	if n > #names and #names > 0 then return string.format(L["%s and %d more"], table.concat(names, ", "), n - #names) end
+	return C.AndList(names)
+end
+
+-- The line while the call is held for raiders still in a fight (decision 158), nil otherwise. lm: the Loot Master's
+-- call box's longer words.
+function Sync.HoldLine(lm)
+	local call = Sync.call
+	if not (call and call.open) then return nil end
+	if call.e and call.hold then
+		local who = waitingFor(call.hold.names, call.hold.n)
+		if lm then
+			return string.format(L["Holding the countdown for %s, still in a fight. It goes on once they're out, with at least %d seconds, and holds %d seconds at most. Close now still works."],
+				who, Sync.AFTER_FIGHT, Sync.HOLD_MAX)
+		end
+		return string.format(L["Waiting for %s, still in a fight. The countdown goes on once they're out."], who)
+	elseif call.held and not call.e then
+		return string.format(L["Waiting for %s, still in a fight. The countdown goes on once they're out."], waitingFor(call.held.names, call.held.n))
+	end
+	return nil
 end
 
 -- A raider's copy: the call stays in view until its Award arrives (decision 80)
@@ -1285,6 +1390,7 @@ function Sync:OnComm(prefix, text, channel, sender)
 		elseif kind == "X" then Sync.OnClose(sender, p)
 		elseif kind == "Z" then Sync.OnReset(sender, p)
 		elseif kind == "U" then Sync.OnResume(sender, p)
+		elseif kind == "W" then Sync.OnHold(sender, p)
 		elseif kind == "V" then Sync.peers[E.Key(sender)] = p[2]; ns.Signal("Call")
 		elseif kind == "R" then onFetch(sender, p)
 		elseif kind == "S" then onClaim(sender, p)

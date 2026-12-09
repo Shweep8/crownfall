@@ -1,4 +1,4 @@
--- Decision 157, a raider's seat: Cora in Bram's party, as in call_alert_tests. Settings warns ahead that a fight
+-- Decisions 157 and 158, a raider's seat: Cora in Bram's party, as in call_alert_tests. Settings warns ahead that a fight
 -- pauses a call; when Bram's copy gives everyone 10 seconds after a fight, Cora's Need or Pass window, Up for bids and
 -- the mini panel say so. Time left without the mark (plenty was left, or an older CrownFall sent it) says nothing.
 -- Mock results, not the real game.
@@ -81,6 +81,59 @@ check(Sync.call.id == "c2" and not Sync.AfterFightLine() and not CrownFallNeedOr
 fromBram("U|c2|10|1")
 M.Advance(11)
 check(not Sync.AfterFightLine() and not shows(CrownFallMain, LINE), "time up: the callout goes")
+
+-- ---------------------------------------------------------------- decision 158: held for raiders still in a fight
+local HOLD = "Waiting for Ada Brightwater and Dain Holt, still in a fight. The countdown goes on once they're out."
+fromBram(C.Call("c3", start.raid, 5191, "Weapon", 60) .. "|")
+M.Advance(10)
+fromBram("W|c3|2|Ada Brightwater,Dain Holt")
+local held = Sync.Left()
+M.Advance(8)
+check(Sync.Left() == held, "Bram's copy holds the call: Cora's countdown holds too (" .. held .. ")")
+check(CrownFallNeedOrPass:IsShown() and CrownFallNeedOrPass.fight.text.text == HOLD, "Need or Pass says who it waits for")
+check(shows(CrownFallMain, HOLD), "so does Up for bids")
+Main.Minimize()
+M.Advance(0.3)
+check(shows(CrownFallMiniPanel, HOLD), "and the mini panel")
+Main.Open("lists")
+M.Advance(0.2)
+M.Advance(20)
+check(Sync.Left() == held and Sync.call.open and not Sync.call.timeUp, "it waits for Bram's copy past the 4 seconds it waits after a fight")
+fromBram("U|c3|45|")
+M.Advance(1)
+check(Sync.Left() < 45 and Sync.Left() > 43 and not CrownFallNeedOrPass.fight:IsShown(), "the time left comes: the countdown goes on, no callout")
+fromBram("X|c3|now")
+
+-- more than five waiting: five names and how many more
+fromBram(C.Call("c4", start.raid, 5191, "Weapon", 60) .. "|")
+fromBram("W|c4|7|Ada Brightwater,Dain Holt,Esme Quill,Kael Dusk,Eve Stone")
+check(CrownFallNeedOrPass.fight.text.text:find("Waiting for Ada Brightwater, Dain Holt, Esme Quill, Kael Dusk, Eve Stone and 2 more, still in a fight.", 1, true),
+	"seven waiting: five names and 2 more")
+-- only the Loot Master's copy holds a call
+fromBram("U|c4|30|")
+Sync:OnComm("CrownFall", "W|c4|1|Ada Brightwater", "PARTY", "Dain-Holt")
+M.Advance(0.3)
+check(not Sync.call.held and not Sync.HoldLine(), "a hold from someone else's copy is ignored")
+fromBram("X|c4|now")
+
+-- Cora's own countdown ran out before Bram's copy said it holds: the call comes back
+fromBram(C.Call("c5", start.raid, 5191, "Weapon", 15) .. "|")
+M.Advance(16)
+check(Sync.call.timeUp and not CrownFallNeedOrPass:IsShown(), "Cora's copy thinks time's up")
+fromBram("W|c5|1|Dain Holt")
+check(not Sync.call.timeUp and CrownFallNeedOrPass:IsShown() and CrownFallNeedOrPass.fight:IsShown(), "the hold brings Need or Pass back, saying who it waits for")
+fromBram("U|c5|10|1")
+check(math.abs(Sync.Left() - 10) < 0.5 and CrownFallNeedOrPass.fight.text.text == LINE, "then 10 seconds, with the after-fight callout")
+fromBram("X|c5|now")
+
+-- Bram's time left never comes: the countdown goes on by itself once the hold can't still be on
+fromBram(C.Call("c6", start.raid, 5191, "Weapon", 60) .. "|")
+fromBram("W|c6|1|Dain Holt")
+M.Advance(20)
+check(Sync.call.paused, "held 20 seconds in")
+M.Advance(16)
+check(not Sync.call.paused and not Sync.call.held and Sync.Left() > 0, "past 35 seconds with no word: it goes on by itself")
+fromBram("X|c6|now")
 
 for _, e in ipairs(M.errors) do print("error: " .. e) end
 check(#M.errors == 0, "no Lua errors (" .. #M.errors .. ")")
