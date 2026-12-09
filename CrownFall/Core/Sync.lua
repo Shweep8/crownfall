@@ -60,6 +60,7 @@ function Sync.Refused(m, result)
 	if result == NOT_IN_GROUP then return end
 	m.tries = (m.tries or 1) + 1
 	if m.tries <= Sync.TRIES then
+		m.due = GetTime() + Sync.RETRY_AFTER
 		outbox[#outbox + 1] = m
 		Sync.status = "waiting"
 	else
@@ -82,11 +83,20 @@ function Sync.Send(text, channel, target, prio, opts)
 	end
 end
 
+-- A refused message is tried again this many seconds later (the check every second would use up its tries at once);
+-- what was queued after it waits behind it, in order (decision 156)
+Sync.RETRY_AFTER = 5
+
 function Sync.Flush()
 	if #outbox == 0 or not ns.CanSend() then return end
 	local list = outbox
 	outbox = {}
-	for _, m in ipairs(list) do
+	local now = GetTime()
+	for i, m in ipairs(list) do
+		if m.due and m.due > now then
+			for j = i, #list do outbox[#outbox + 1] = list[j] end
+			break
+		end
 		local call = Sync.call
 		-- calls for a group you've left don't go out late, nor a call that has closed since
 		if m[2] ~= "PARTY" and m[2] ~= "RAID" or ns.Raid.Channel() == m[2] then
@@ -94,14 +104,18 @@ function Sync.Flush()
 		end
 	end
 	if #outbox == 0 then Sync.status = "idle" end
-	ns.Signal("Sync")
+	-- the screen is told only when something went (the check runs every second while one waits)
+	if #outbox ~= #list then ns.Signal("Sync") end
 end
 
 function Sync.Waiting() return #outbox end
 
-ns.On("PLAYER_REGEN_ENABLED", function() ns.After(1, Sync.Flush) end)
-ns.On("ADDON_RESTRICTION_STATE_CHANGED", function() Sync.lockdown = false; ns.After(1, Sync.Flush) end)
-ns.On("ENCOUNTER_END", function() ns.After(2, Sync.Flush) end)
+-- What waited goes out as soon as a fight ends; the check every second (Login) catches what the game still held back
+-- then, and anything that came in behind a message waiting to go again (decision 156)
+ns.On("PLAYER_REGEN_ENABLED", function() ns.After(0.1, Sync.Flush) end)
+ns.On("ADDON_RESTRICTION_STATE_CHANGED", function() Sync.lockdown = false; ns.After(0.1, Sync.Flush) end)
+ns.On("ENCOUNTER_END", function() ns.After(0.5, Sync.Flush) end)
+Sync.FLUSH_EVERY = 1
 
 -- ---------------------------------------------------------------- the guild channel: entries, hello, catch-up
 
@@ -129,13 +143,44 @@ function Sync.Hello(ask)
 	Sync.Send(C.Pack("H", ns.VERSION, #G.log, last and last.t or 0, heads, ask and "?" or "", era, mine), "GUILD", nil, "BULK")
 end
 
--- Settings > Guild: ask the officers' copies again (not more than once in 20 seconds)
-function Sync.CheckCopies()
-	if Sync.checked and GetTime() - Sync.checked < 20 then return false end
+-- The governor (decision 156): this copy asks the others (the footer's refresh button, /cf sync, Settings' Check
+-- again) at most once in ASK_EVERY seconds, its own catch-up asks included; each copy takes one ask from a person in
+-- ANSWER_EVERY seconds, a little under, so a fair ask is never passed over and a copy asking more often (a macro, a
+-- changed CrownFall) gets no more answers.
+Sync.ASK_EVERY = 30
+Sync.ANSWER_EVERY = 25
+
+-- Seconds until this copy may ask again (0: now)
+function Sync.AskWait()
+	local last = math.max(Sync.requested or -1e9, Sync.checked or -1e9)
+	return math.max(0, math.ceil(Sync.ASK_EVERY - (GetTime() - last)))
+end
+
+-- Ask the other copies now: every officer's says hello (so Settings and the footer compare), and whatever this copy
+-- is missing comes. Returns true, or false and why: "fight", "guild" or the seconds to wait.
+function Sync.AskNow()
+	if ns.InFight() then return false, "fight" end
+	if not guildOK() then return false, "guild" end
+	local wait = Sync.AskWait()
+	if wait > 0 then return false, wait end
 	Sync.checked = GetTime()
+	Sync.requested = nil
 	Sync.Hello(true)
+	Sync.Request()
 	return true
 end
+Sync.CheckCopies = Sync.AskNow
+
+-- One ask from each person in ANSWER_EVERY seconds: true when this one is passed over
+local takenFrom = { Q = {}, ["?"] = {} }
+local function passOver(kind, sender)
+	local k, now = E.Key(sender), GetTime()
+	local last = k and takenFrom[kind][k]
+	if last and now - last < Sync.ANSWER_EVERY then return true end
+	if k then takenFrom[kind][k] = now end
+	return false
+end
+Sync.takenFrom = takenFrom
 
 -- How an officer's copy compares with mine, from its last hello: "same", "behind", "ahead" or "differs"
 function Sync.CopyState(c)
@@ -185,7 +230,7 @@ end
 function Sync.Request(since)
 	local G = ns.Guild()
 	if not G or not guildOK() then return end
-	if Sync.requested and GetTime() - Sync.requested < 20 then return end
+	if Sync.requested and GetTime() - Sync.requested < Sync.ASK_EVERY then return end
 	Sync.requested = GetTime()
 	local floor = math.min(newest(G), Sync.floorT or newest(G))
 	since = since or math.max(0, floor - 86400)
@@ -193,6 +238,8 @@ function Sync.Request(since)
 	Sync.myRequest = rid
 	Sync.askedSince = since
 	Sync.status = "catching up"
+	-- for the footer: asked when, how many entries then, and when the last ones came in (decision 156)
+	Sync.catching = { at = GetTime(), from = #G.log, last = GetTime() }
 	Sync.Send(C.Pack("Q", rid, since, fp8s(G, since)), "GUILD", nil, "BULK")
 	ns.Signal("Sync")
 end
@@ -215,10 +262,20 @@ local function sendEntries(rid, list)
 	end
 end
 
+-- The Loot Master of a running Raid leaves catch-ups to the other copies, so its calls for bids never queue behind
+-- one; it answers only when nobody else has a few seconds in (decision 156)
+Sync.LM_WAIT = 5
+local function leading()
+	return ns.Raid and ns.Raid.Mine and ns.Raid.Mine() ~= nil
+end
+
 local function answerLater(rid, list)
 	if #list == 0 or answering[rid] then return end
 	answering[rid] = "waiting"
-	local wait = ns.AmOfficer() and (0.3 + math.random() * 1.2) or (1.5 + math.random() * 2.5)
+	local wait
+	if leading() then wait = Sync.LM_WAIT + math.random() * 2
+	elseif ns.AmOfficer() then wait = 0.3 + math.random() * 1.2
+	else wait = 1.5 + math.random() * 2.5 end
 	ns.After(wait, function()
 		if answering[rid] ~= "waiting" then return end
 		answering[rid] = "claimed"
@@ -242,6 +299,7 @@ local function onRequest(sender, p)
 	if not G then return end
 	local rid, since, have = p[2], tonumber(p[3]) or 0, p[4] or ""
 	if not rid or rid == "" or rid == "-" then return end
+	if passOver("Q", sender) then return end
 	local known = {}
 	for f in have:gmatch("[^,]+") do known[f] = true end
 	local list = {}
@@ -529,6 +587,8 @@ local function onEntries(sender, rid, payload)
 	end
 	afterArrivals(G, rid == "-" and held > 0)
 	if rid == Sync.myRequest then Sync.status = "idle" end
+	if applied > 0 and Sync.catching then Sync.catching.last = GetTime() end
+	if applied > 0 then Sync.Recheck() end
 	if applied > 0 then
 		ns.Signal("Entry", nil, false)
 		-- an officer's copy says hello once it has caught up, so other officers see it's in step
@@ -564,10 +624,11 @@ local function onHello(sender, p)
 		Sync.copies[E.Key(sender)] = { name = E.Display(sender), n = n, lastT = lastT, top = heads:match("^[^,]+"), at = ns.Now() }
 		ns.Signal("Sync")
 	end
-	-- an officer asked every officer's copy to answer (Settings' Check again)
-	if p[6] == "?" and ns.AmOfficer() and not Sync.answerSoon then
+	-- someone asked every officer's copy to answer (the footer's refresh button, Settings' Check again): one ask from
+	-- each person in ANSWER_EVERY seconds (decision 156)
+	if p[6] == "?" and ns.AmOfficer() and not passOver("?", sender) and not Sync.answerSoon then
 		Sync.answerSoon = true
-		ns.After(1 + math.random() * 4, function() Sync.answerSoon = false; Sync.Hello() end)
+		ns.After(0.5 + math.random() * 2, function() Sync.answerSoon = false; Sync.Hello() end)
 	end
 	-- a Start over (decision 114): their copy's hello says it started over with this one, which vouches for it here as
 	-- one of its officers' own word; one this copy hasn't seen is fetched; copies on different ones don't compare counts
@@ -585,6 +646,9 @@ local function onHello(sender, p)
 	if want then Sync.FetchFrom(sender, want) end
 	if era ~= mine then return end
 	local myT = newest(G)
+	-- an officer's copy with all this one has: raiders' copies leave answering a copy that's behind to it
+	if officer and heads ~= "" and lastT >= myT and n >= #G.log then Sync.officerHelloAt = GetTime() end
+	Sync.Recheck()
 	-- an officer's newest entries I don't have, though the count and time match ("Different newest change"): ask too
 	local unknown = false
 	if heads ~= "" and lastT >= myT and officer then
@@ -599,14 +663,57 @@ local function onHello(sender, p)
 		if officer and lastT <= myT and n > #G.log and Sync.askedSince and Sync.askedSince > 0 and not (Sync.wideAt and GetTime() - Sync.wideAt < 600) then
 			Sync.wideAt, since = GetTime(), 0
 		end
-		ns.After(1 + math.random() * 3, function() Sync.Request(since) end)
+		ns.After(0.3 + math.random() * 0.7, function() Sync.Request(since) end)
 	elseif lastT < myT or n < #G.log then
-		-- they're behind: say hello so they ask
+		-- they're behind: say hello so they ask. An officer's copy answers within two seconds; a raider's waits longer
+		-- and stays quiet once an officer's copy has said it has all this one has (decision 156)
 		if not Sync.helloSoon then
 			Sync.helloSoon = true
-			ns.After(5 + math.random() * 5, function() Sync.helloSoon = false; Sync.Hello() end)
+			local at = GetTime()
+			local wait = ns.AmOfficer() and (0.5 + math.random() * 1.5) or (5 + math.random() * 5)
+			ns.After(wait, function()
+				Sync.helloSoon = false
+				if not ns.AmOfficer() and Sync.officerHelloAt and Sync.officerHelloAt >= at then return end
+				Sync.Hello()
+			end)
 		end
 	end
+end
+
+-- In step (decision 156): an officer's copy has been heard from and none has more than this one. The footer's "Up to
+-- date as of" is the last time that held; a catch-up that has got there is over.
+function Sync.Recheck()
+	local G = ns.Guild()
+	if not G then return end
+	local heard, ahead = false, false
+	for _, c in pairs(Sync.copies) do
+		heard = true
+		local st = Sync.CopyState(c)
+		if st == "ahead" or st == "differs" then ahead = true end
+	end
+	if heard and not ahead then
+		Sync.inStepAt = ns.Now()
+		Sync.catching = nil
+	end
+end
+
+-- What the footer says (decision 156): kind, and a time or counts. "catching" (entries coming in: got, of or nil),
+-- "asking" (asked, nothing back yet), "behind", "inStep" (with the time) or "unheard".
+Sync.QUIET = 8 -- a catch-up nothing has come in for this long is over
+function Sync.Standing()
+	local G = ns.Guild()
+	if not G or not guildOK() then return nil end
+	local c = Sync.catching
+	if c and GetTime() - c.last < Sync.QUIET then
+		local got = #G.log - c.from
+		if got <= 0 then return "asking" end
+		local of
+		for _, x in pairs(Sync.copies) do if x.n > #G.log and (not of or x.n > of) then of = x.n end end
+		return "catching", #G.log, of
+	end
+	for _, x in pairs(Sync.copies) do if Sync.CopyState(x) == "ahead" then return "behind" end end
+	if Sync.inStepAt then return "inStep", Sync.inStepAt end
+	return "unheard"
 end
 
 -- A newer CrownFall than mine is out there: say so once
@@ -1178,12 +1285,29 @@ local function setFloor()
 end
 ns.Listen("GuildChanged", setFloor)
 
+-- Hello at login (decision 156): once the guild roster is read, so this copy knows who the officers are, and at the
+-- latest 8 seconds in. A copy with nothing in its Log yet (a fresh install) asks for everything at once rather than
+-- waiting for a hello back.
+local loggedIn, greeted
+local function greet()
+	if greeted or not loggedIn or not guildOK() then return end
+	greeted = true
+	Sync.Hello()
+	local G = ns.Guild()
+	if G and #G.log == 0 and next(G.held) == nil then Sync.Request(0) end
+end
+local function greetSoon() if loggedIn and not greeted then ns.After(0.5, greet) end end
+ns.Listen("Roster", greetSoon)
+ns.Listen("GuildChanged", greetSoon)
+
 ns.Listen("Login", function()
 	setFloor()
+	loggedIn = true
 	if Sync.RegisterComm then Sync:RegisterComm(ns.PREFIX, "OnComm") end
-	ns.After(8, function() Sync.Hello() end)
+	if ns.rosterRead then greetSoon() end
+	ns.After(8, greet)
 	ns.After(12, function() if ns.Raid.InGroup() then sendGroup(C.Pack("V", ns.VERSION), "BULK") end end)
-	if C_Timer and C_Timer.NewTicker then C_Timer.NewTicker(5, function() pcall(Sync.Flush) end) end
+	if C_Timer and C_Timer.NewTicker then C_Timer.NewTicker(Sync.FLUSH_EVERY, function() pcall(Sync.Flush) end) end
 end)
 
 -- Leaving an instance: compare copies (decision 48)

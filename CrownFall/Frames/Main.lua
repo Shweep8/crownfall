@@ -321,6 +321,23 @@ local function makeWindow()
 	f.version = UI.Text(f.foot, "tiny")
 	f.version:SetPoint("RIGHT", -28, 0)
 	f.version:SetText(ns.VERSION)
+	-- how this copy stands with the officers', and the round arrow that asks now (decision 156)
+	f.syncBtn = UI.Button(f.foot, "", 20, 20, function() M.AskNow() end, "icon")
+	UI.SetIcon(f.syncBtn, UI.ICON.refresh, 11)
+	f.syncBtn:SetPoint("RIGHT", f.version, "LEFT", -10, 0)
+	f.syncText = UI.Text(f.foot, "tiny")
+	f.syncText:SetPoint("RIGHT", f.syncBtn, "LEFT", -4, 0)
+	f.syncText:SetWordWrap(false)
+	f.syncHit = CreateFrame("Frame", nil, f.foot)
+	f.syncHit:SetAllPoints(f.syncText)
+	f.syncHit:EnableMouse(true)
+	f.footText:SetPoint("RIGHT", f.syncText, "LEFT", -16, 0)
+	-- the countdown and a catch-up going quiet change it with no message: a look every second while it shows
+	local since = 0
+	f.foot:SetScript("OnUpdate", function(_, el)
+		since = since + el
+		if since >= 1 then since = 0; M.SyncFoot() end
+	end)
 	f.grip = CreateFrame("Button", nil, f)
 	f.grip:SetSize(16, 16)
 	f.grip:SetPoint("BOTTOMRIGHT", -3, 3)
@@ -1043,6 +1060,43 @@ function M.Footer(g)
 	if r then win.footText:SetText(string.format(L["Loot Master: %s"], r.lm))
 	elseif g then win.footText:SetText(officer() and string.format(L["Officer view: %s"], ns.Me()) or string.format(L["Raider view: %s"], ns.Me()))
 	else win.footText:SetText("") end
+	M.SyncFoot()
+end
+
+-- The footer's sync line and round arrow (decision 156): how this copy stands with the officers' copies, and asking
+-- the other copies now, once in 30 seconds (the same as /cf sync and Check again)
+local STANDING = {
+	inStep = { L["Up to date as of %s"], "dim", L["The last time an officer's copy had nothing yours didn't. Your copy keeps in step by itself."] },
+	catching = { L["Catching up: %d of %d changes"], "blue", L["Changes are coming in from the other copies."] },
+	asking = { L["Asking the other copies"], "dim", L["Your copy asked the other copies for anything it's missing."] },
+	behind = { L["Behind the officers' copies"], "amber", L["An officer's copy has changes yours hasn't got yet. Yours asks by itself; the round arrow asks now."] },
+	unheard = { L["No officer's copy heard from yet"], "dim", L["No officer's CrownFall has said hello since you logged in. If you're the only officer online, that's expected."] },
+}
+function M.SyncFoot()
+	if not win or not win.syncText then return end
+	local kind, a, b = Sync.Standing()
+	local st = STANDING[kind or ""]
+	win.syncText:SetShown(st ~= nil)
+	win.syncBtn:SetShown(st ~= nil)
+	if not st then return end
+	local text
+	if kind == "inStep" then text = string.format(st[1], ns.Clock(a))
+	elseif kind == "catching" then text = b and string.format(st[1], a, b) or L["Catching up"]
+	else text = st[1] end
+	win.syncText:SetText(text)
+	local c = UI.COLORS[st[2]] or T.dim
+	win.syncText:SetTextColor(c[1], c[2], c[3])
+	UI.Tip(win.syncHit, text, st[3])
+	local wait = Sync.AskWait()
+	win.syncBtn:SetEnabled(not fight() and wait == 0)
+	UI.Tip(win.syncBtn, L["Ask now"], fight() and L["Not during a fight."]
+		or wait > 0 and string.format(L["Asked a moment ago. You can ask again in %d seconds."], wait)
+		or L["Asks the other copies for anything yours is missing. Once in 30 seconds."])
+end
+
+function M.AskNow()
+	Sync.AskNow()
+	M.SyncFoot()
 end
 
 -- Take over asks first (decision 70); Take it back is the same, for the officer it was taken from
@@ -3220,7 +3274,7 @@ end
 local COPY = {
 	same = { L["Same as yours"], "green" },
 	behind = { L["Behind yours"], "amber", L["It catches up by itself once that officer is online and out of a fight."] },
-	ahead = { L["Has more than yours"], "blue", L["Yours is catching up. It asks by itself; /cf sync asks now."] },
+	ahead = { L["Has more than yours"], "blue", L["Yours is catching up. It asks by itself; the round arrow at the bottom asks now."] },
 	differs = { L["Different newest change"], "amber", L["Each has a change the other hasn't seen yet. They swap them by themselves; if two changes clash, the Log says so."] },
 }
 function M.Copies(b)
@@ -3228,8 +3282,10 @@ function M.Copies(b)
 	b:Gap(4)
 	b:Row(26)
 	b:Button(L["Check again"], function()
-		if Sync.CheckCopies() then ns.Print(L["Asked every officer's CrownFall to answer. Their lines update in a few seconds."])
-		else ns.Print(L["Asked a moment ago. Give it a few seconds."]) end
+		-- one ask in 30 seconds, shared with the footer's refresh button and /cf sync (decision 156)
+		local ok, why = Sync.AskNow()
+		if ok then ns.Print(L["Asked every officer's CrownFall to answer. Their lines update in a few seconds."])
+		elseif type(why) == "number" then ns.Print(string.format(L["Asked a moment ago. You can ask again in %d seconds."], why)) end
 	end, { h = 24, right = true, icon = UI.ICON.refresh, iconSize = 12, disabled = fight(), tip = L["Asks every officer's CrownFall online to say hello again."] })
 	b:Text(L["Officers' copies"], { font = "section", width = math.max(40, b:RowRoom()) })
 	b:EndRow()

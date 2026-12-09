@@ -171,7 +171,8 @@ do
 	check(Sync.status == "idle", "catch-up is done")
 end
 
--- answering: an officer's copy claims the answer first; a copy that hears a claim stands down
+-- answering: an officer's copy claims the answer first; a copy that hears a claim stands down. Each ask comes from
+-- a different raider: a copy takes one ask from a person in 25 seconds (decision 156)
 do
 	M.sent = {}
 	from("Cora-Vell", C.Pack("Q", "q1", G.log[#G.log].t - 10, ""))
@@ -180,7 +181,7 @@ do
 	M.Advance(1)
 	check(#sentNow("E") >= 1, "then sends it")
 	M.sent = {}
-	from("Cora-Vell", C.Pack("Q", "q2", G.log[#G.log].t - 10, ""))
+	from("Dain-Holt", C.Pack("Q", "q2", G.log[#G.log].t - 10, ""))
 	from("Bram-Oakhart", C.Pack("S", "q2"))
 	M.Advance(5)
 	check(#sentNow("S") == 0 and #sentNow("E") == 0, "Bram claimed it first: Ada's copy stays quiet")
@@ -188,13 +189,13 @@ do
 	-- (step until Ada's claim goes out, then the other claim arrives inside her short wait)
 	local function untilClaim() for _ = 1, 40 do if #sentNow("S") > 0 then return true end M.Advance(0.05) end end
 	M.sent = {}
-	from("Cora-Vell", C.Pack("Q", "q3", G.log[#G.log].t - 10, ""))
+	from("Kael-Dusk", C.Pack("Q", "q3", G.log[#G.log].t - 10, ""))
 	check(untilClaim(), "Ada claims q3")
 	from("Bram-Oakhart", C.Pack("S", "q3"))
 	M.Advance(1)
 	check(#sentNow("E") >= 1, "Ada and Bram both claimed: Ada answers (first in order)")
 	M.sent = {}
-	from("Cora-Vell", C.Pack("Q", "q4", G.log[#G.log].t - 10, ""))
+	from("Eve-Stone", C.Pack("Q", "q4", G.log[#G.log].t - 10, ""))
 	check(untilClaim(), "Ada claims q4")
 	from("Aaron-Pike", C.Pack("S", "q4"))
 	M.Advance(1)

@@ -46,11 +46,12 @@ SlashCmdList.CROWNFALL = function(msg)
 	elseif cmd == "export" then
 		if ns.Main then ns.Main.Open("settings", "export") end
 	elseif cmd == "sync" then
-		if ns.InFight() then ns.Print(L["CrownFall waits until combat ends."]); return end
-		ns.Sync.requested = nil
-		ns.Sync.Hello()
-		ns.Sync.Request()
-		ns.Print(L["Asked the other copies for anything you're missing."])
+		-- one ask in 30 seconds, the footer's refresh button and Check again included (decision 156)
+		local ok, why = ns.Sync.AskNow()
+		if ok then ns.Print(L["Asked the other copies for anything you're missing."])
+		elseif why == "fight" then ns.Print(L["CrownFall waits until combat ends."])
+		elseif why == "guild" then ns.Print(L["You're not in a guild."])
+		else ns.Print(string.format(L["Asked a moment ago. You can ask again in %d seconds."], why)) end
 	elseif cmd == "checks" then
 		printChecks()
 	elseif cmd == "version" then
