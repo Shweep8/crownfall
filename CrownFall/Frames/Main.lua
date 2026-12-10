@@ -2366,12 +2366,6 @@ function M.CallBox(b, g, r, up, call, locked)
 			{ font = "small", color = T.no })
 		b:BoxEnd()
 	end
-	-- nobody in the group can use it, so everyone's asked anyway (decision 189)
-	if call.all then
-		b:BoxStart("notice", { gap = 8 })
-		b:Text(L["Nobody in the group can use this, so CrownFall asks everyone anyway."], { font = "small", color = T.no })
-		b:BoxEnd()
-	end
 	local lists = answerLists(g, r, call)
 	local any = #lists.waiting + #lists.passed + #lists.auto + #lists.cant + #lists.nocf + #lists.none + #lists.unknown > 0
 	local waitlist = false

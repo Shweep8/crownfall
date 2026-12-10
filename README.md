@@ -20,9 +20,9 @@ in progress. Finished versions go under this repository's Releases and on CurseF
   List Set at the same time and share one order. Works for raids of 10, 20 and 40, Waitlist included.
 - New members and Guests (pugs and anyone else from outside the guild) rolled into a random spot below the top 5.
 - Loot handed out in the order it dropped, one item at a time.
-- A call for bids: raiders with CrownFall answer Need or Pass in a small window, and everyone sees the answers. Anyone
-  who can't use the item passes by themselves, unless nobody in the group can use it. For anyone without CrownFall,
-  the loot master presses Need beside their name.
+- A call for bids: raiders with CrownFall answer Need or Pass in a small window, anyone who can't use the item passes
+  by themselves, and everyone sees the answers. For anyone without CrownFall, the loot master presses Need beside
+  their name.
 - Undo that puts every position back exactly.
 - A Log of every change, one raid night at a time, with a summary to copy into Discord. Each Award shows who said
   Need and where they stood. Anything that left the usual path is marked Worth a look.

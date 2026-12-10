@@ -1748,8 +1748,6 @@ local function makeNP()
 	f.where:SetTextColor(T.ink[1], T.ink[2], T.ink[3])
 	f.armor = UI.Text(f, "smallBold")
 	f.armor:SetPoint("TOPLEFT", f.icon, "BOTTOMLEFT", 0, -8)
-	f.armor:SetWidth(NP_IN)
-	f.armor:SetJustifyH("LEFT")
 	-- a fight paused the call near its end (decision 157): a callout with a lavender bar, as in the main window
 	f.fight = CreateFrame("Frame", nil, f)
 	f.fight:SetWidth(NP_IN)
@@ -1860,12 +1858,8 @@ function D.NeedOrPassRefresh()
 	-- a long item name or List line wraps: the armor line and the buttons go below it, not under it (self-audit C12)
 	local textH = (np.item:GetStringHeight() or 16) + 3 + (np.kind:GetStringHeight() or 12) + 3 + (np.where:GetStringHeight() or 14)
 	local y = NP_BAR_H + 12 + math.max(40, textH) + 8
-	-- can't use it: only when nobody in the group can, so everyone's asked anyway (decision 189)
-	local useLine = call.myUse == "armor" and L["Not your armor type."] or call.myUse == "cant" and L["You can't use this."] or nil
-	if useLine then
-		if call.all then useLine = UI.Color(useLine, UI.COLORS.red) .. " " .. UI.Color(L["Nobody here can use it, so everyone's asked."], T.no)
-		else useLine = UI.Color(useLine, UI.COLORS.red) end
-		np.armor:SetText(useLine)
+	if call.myUse == "armor" then
+		np.armor:SetText(UI.Color(L["Not your armor type."], UI.COLORS.red))
 		np.armor:ClearAllPoints()
 		np.armor:SetPoint("TOPLEFT", np, "TOPLEFT", 14, -y)
 		np.armor:Show()

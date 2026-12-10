@@ -359,11 +359,8 @@ end
 
 -- A call for bids: item ID, List, call ID and deadline (seconds left) (decision 52), then whether it's Call again and
 -- the item string (decision 173). A copy from before 0.4.0 reads the first seven and leaves the item string alone.
--- Last, "1" when nobody in the group can use the item, so everyone's asked anyway (decision 189). An older copy
--- doesn't read it and passes by itself, as before.
-function C.Call(cid, rid, itemID, listName, secs, again, istr, all)
-	if again == nil and istr == nil and not all then return C.Pack("C", cid, rid, itemID, listName, secs) end
-	if all then return C.Pack("C", cid, rid, itemID, listName, secs, again and "1" or "", C.ItemString(istr) or "", "1") end
+function C.Call(cid, rid, itemID, listName, secs, again, istr)
+	if again == nil and istr == nil then return C.Pack("C", cid, rid, itemID, listName, secs) end
 	return C.Pack("C", cid, rid, itemID, listName, secs, again and "1" or "", C.ItemString(istr) or "")
 end
 function C.ParseCall(p)
@@ -371,7 +368,7 @@ function C.ParseCall(p)
 	-- an item string for some other item than the call's is left out, and the call goes by the ID
 	local istr = C.ItemString(p[8])
 	if istr and tonumber(istr:match("^item:(%d+)")) ~= item then istr = nil end
-	return { cid = p[2], raid = p[3], item = item, list = p[5], secs = tonumber(p[6]) or 60, istr = istr, all = p[9] == "1" }
+	return { cid = p[2], raid = p[3], item = item, list = p[5], secs = tonumber(p[6]) or 60, istr = istr }
 end
 -- An answer: the call ID, Need or Pass, the item it would replace, and why it passed by itself
 function C.Answer(cid, ans, rep, auto) return C.Pack("A", cid, ans, rep, auto) end

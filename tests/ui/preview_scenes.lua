@@ -723,8 +723,8 @@ SCENES.waitlist = function()
 	M.Advance(0.2)
 	return CrownFallMain
 end
--- decision 189: nobody in the group can use the item, so everyone's asked anyway
-SCENES.nobodynp = function()
+-- decision 189: nobody in the group can use the item; everyone passes by themselves and the Loot Master decides
+SCENES.nobodycall = function()
 	local ns = S.Night({ loot = false })
 	ns.Raid.AddByHand(M.Item(99012, "Earthshaker Charm", 4, 4, 0, "INVTYPE_TRINKET", "Shaman"))
 	M.Advance(0.5)
@@ -732,13 +732,16 @@ SCENES.nobodynp = function()
 	M.Advance(0.2)
 	M.Click(CrownFallMain, "^Call for bids$")
 	M.Advance(0.3)
+	local call = ns.Sync.call
+	-- most copies pass by themselves; a few don't have CrownFall
+	for i = 2, S.size - 4 do
+		local who = A[i][1] .. "-" .. A[i][2]
+		ns.Sync:OnComm("CrownFall", "K|" .. call.id, "RAID", who)
+		ns.Sync:OnComm("CrownFall", "A|" .. call.id .. "|P||cant", "RAID", who)
+	end
+	M.Advance(ns.Sync.ACK_WAIT)
 	ns.Main.Render()
 	tall(ns)
-	return CrownFallNeedOrPass
-end
-SCENES.nobodycall = function()
-	SCENES.nobodynp()
-	if CrownFallNeedOrPass then CrownFallNeedOrPass:Hide() end
 	return CrownFallMain
 end
 

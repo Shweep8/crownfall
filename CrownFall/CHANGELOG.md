@@ -3,8 +3,8 @@
 ## 0.4.0 (10 Dec 2026)
 
 The Loot Master can pop the bid panel out, sees the last 3 Suicides with an Undo beside each, and says why when an
-Award skips the top bidder. The Log shows who said Need and where they stood, and an item nobody can use still gets a
-call for bids.
+Award skips the top bidder. The Log shows who said Need and where they stood, and a call no longer closes the moment
+it opens.
 
 *Heads up:*
 
@@ -14,8 +14,6 @@ call for bids.
   the reason in the Log. Loot council items don't ask.*
 - *Award Without Suicide needs a few words after Passed or Sharded, like "Nobody needed it".*
 - *The Winner line box after an Award is now Last 3 Suicides. Copy a winner line from the small icon beside it.*
-- *When nobody in the group can use an item, raiders are asked only when they have 0.4.0. Copies on 0.3.2 or older
-  still pass for them.*
 - *A raider sees the item's full name, like "of the Bear", only when the Loot Master has 0.4.0.*
 - *A copy on 0.3.2 or older says its version only when it logs in, reloads or joins the group. After you reload, its
   Player may show No CrownFall on Attendance until they do one of those.*
@@ -67,12 +65,11 @@ Changed:
 
 Fixed:
 
-- **An item nobody can use.** When nobody in the group could use an item, every copy passed by itself and the call
-  closed the moment it opened, so the Loot Master never got to see it. Now CrownFall asks everyone anyway. Need or Pass
-  says "You can't use this." in red and why everyone's asked, and the call box says so too.
 - **A call closing as it opened.** When the Loot Master's own copy passed by itself before any other copy had
-  answered, the call closed straight away. A call now waits about 5 seconds for the raid's copies before it can close
-  early, and shows them under Waiting on until then.
+  answered, the call closed straight away, as with an item nobody in the group can use. A call now waits about 5
+  seconds for the raid's copies before it can close early, and shows them under Waiting on until then. When nobody can
+  use an item, everyone still passes by themselves, and the Loot Master decides what to do with it, such as Award
+  Without Suicide.
 - **The bid panel scrolls all the way down,** however tall it is. Before, you sometimes had to make the pop-out taller
   to reach the bottom.
 - **Award Without Suicide fits** in the pop-out bid panel. When there isn't room beside the other buttons, it goes on
