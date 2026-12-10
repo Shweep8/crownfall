@@ -1,5 +1,22 @@
 # CrownFall changelog
 
+## 0.4.2 (10 Dec 2026)
+
+Tier tokens say which classes they're for, and a raider whose class can't use one passes by themselves, even when
+their game hadn't loaded the token yet.
+
+Fixed:
+
+- **Tier tokens nobody had seen yet.** When a token dropped that a raider's game hadn't loaded yet, CrownFall couldn't
+  tell which classes it was for, so it asked everyone. Now it waits a moment for the token, then passes for you if
+  your class can't use it. If the token takes longer than that, you're asked as before, and it still passes for you
+  once the token loads if you haven't answered yet.
+
+Changed:
+
+- **The line under a token's name.** It now says which classes the token is for, like "Tier token: Warrior, Shaman,
+  Warlock", in the Need or Pass window and on the item's card. It used to say something like "Junk".
+
 ## 0.4.1 (10 Dec 2026)
 
 The countdown in the Loot Master's call box stays on one line.
