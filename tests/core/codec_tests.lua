@@ -92,6 +92,25 @@ do
 	local k2, p2 = C.Unpack(C.Answer("c1", "N", 1234))
 	local a = C.ParseAnswer(p2)
 	check(k2 == "A" and a.a == "N" and a.rep == "1234" and not a.auto, "an answer")
+	-- decision 173: the item string rides last, after Call again, so a copy from before reads the first seven as ever
+	local owl = "item:15210::::::-1083:1234567:60:::::"
+	local link = "|cff1eff00|H" .. owl .. "|h[Ivycloth Cloak of the Owl]|h|r"
+	check(C.ItemString(link) == owl, "the item string comes out of a link")
+	check(C.ItemString(owl) == owl, "and stands on its own")
+	check(C.ItemString("item:15210:abc") == nil and C.ItemString("item:x") == nil and C.ItemString("spell:133") == nil,
+		"anything but digits, minus signs and colons is refused")
+	check(C.ItemString("item:15210" .. string.rep(":1", 80)) == nil, "so is one too long")
+	local k3, p3 = C.Unpack(C.Call("c2", rid, 15210, "Cloth", 45, false, link))
+	local call3 = C.ParseCall(p3)
+	check(k3 == "C" and p3[7] == "" and p3[8] == owl, "a call: Call again seventh, the item string eighth")
+	check(call3.item == 15210 and call3.istr == owl and call3.secs == 45, "and it reads back")
+	local _, p4 = C.Unpack(C.Call("c2", rid, 15210, "Cloth", 45, true, owl))
+	check(p4[7] == "1", "Call again keeps its place")
+	check(C.ParseCall(p).istr == nil, "a call without one goes by the ID")
+	local _, p5 = C.Unpack(C.Call("c2", rid, 5191, "Cloth", 45, false, owl))
+	check(C.ParseCall(p5).istr == nil, "an item string for another item than the call's is left out")
+	local _, p6 = C.Unpack("C|c2|" .. rid .. "|15210|Cloth|45||item:15210:/x")
+	check(C.ParseCall(p6).istr == nil and C.ParseCall(p6).item == 15210, "and a broken one too, the call going on by the ID")
 	-- words
 	-- decision 164: past, with where they stood before it
 check(C.Describe(G, G.log[#G.log]):find("Pell Harrow won Fang of the Drowned King from ", 1, true) and C.Describe(G, G.log[#G.log]):find(" on the Weapon List.", 1, true), "the Award in words")

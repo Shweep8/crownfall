@@ -35,6 +35,12 @@ ns.Sync:OnComm("CrownFall", "K|" .. call.id, "RAID", "Bram-Oakhart")
 ns.Sync:OnComm("CrownFall", "A|" .. call.id .. "|P||", "RAID", "Bram-Oakhart")
 Main.Render()
 M.Advance(0.1)
+-- decision 189: for the first few seconds, copies not heard from yet are Waiting on; then No CrownFall
+check(not (M.Texts(CrownFallMain)):find("No CrownFall", 1, true) and #M.Find(CrownFallMain, "^Need$", "Button") == 0,
+	"while the call waits for copies, nobody shows as without CrownFall yet")
+M.Advance(ns.Sync.ACK_WAIT)
+Main.Render()
+M.Advance(0.1)
 
 local function has(s, word) return (s or ""):find(word, 1, true) ~= nil end
 -- green Need pills: tags (frames with a word on them) reading Need

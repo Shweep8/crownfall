@@ -105,6 +105,8 @@ M.Advance(0.3)
 local call = ns.Sync.call
 ns.Sync:OnComm("CrownFall", "K|" .. call.id, "PARTY", "Bram-Oakhart")
 ns.Sync:OnComm("CrownFall", "A|" .. call.id .. "|N||", "PARTY", "Bram-Oakhart")
+-- the call waits a few seconds for raiders' copies before counting anyone as without CrownFall (decision 189)
+M.Advance(ns.Sync.ACK_WAIT)
 Main.Render()
 check(M.Texts(CrownFallMain):find("No CrownFall"), "those without CrownFall are listed")
 local press = M.Find(CrownFallMain, "^Need$", "Button")

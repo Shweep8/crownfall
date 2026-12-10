@@ -319,7 +319,25 @@ function Raid.End(rid)
 	return ns.Record("EndRaid", rid, "end")
 end
 
--- ---------------------------------------------------------------- the raid reminder (decision 46)
+-- ---------------------------------------------------------------- the raid reminder (decisions 46, 174)
+
+-- Am I a ghost or dead? A wipe's run back starts outside the instance, and that isn't leaving (decision 174)
+local function ghost()
+	return UnitIsDeadOrGhost and ns.Plain(UnitIsDeadOrGhost("player")) == true or false
+end
+
+-- In my Raid's instance: remember it, so leaving asks whether the night is over. Noted whenever I'm seen there, not
+-- only on arriving: a Raid started inside, one taken over inside, and a login or reload inside all count (decision
+-- 174; until 0.4.0 only arriving counted, so a Raid started inside never asked)
+function Raid.NoteInside()
+	local r = Raid.Mine()
+	local inst = Raid.Instance()
+	if r and inst and r.inst and inst.id ~= nil and tostring(r.inst.id) == tostring(inst.id) then
+		Raid.wasIn = r.id
+		return true
+	end
+	return false
+end
 
 function Raid.CheckLeftInstance()
 	local G = ns.Guild()
@@ -334,15 +352,28 @@ function Raid.CheckLeftInstance()
 		ns.Record("RaidInstance", r.id, Raid.InstanceRecord(dungeon))
 		r = Raid.Mine()
 	end
-	if r then
-		if Raid.wasIn == r.id and (not here or (r.inst and tostring(r.inst.id) ~= tostring(here))) then
-			Raid.wasIn = nil
-			if ns.Dialogs then ns.Dialogs.RaidReminder(r, true) end
-		elseif here and r.inst and tostring(r.inst.id) == tostring(here) then
-			Raid.wasIn = r.id
-		end
-	end
+	if not r then return end
+	if Raid.NoteInside() then Raid.remind = nil; return end
+	if Raid.wasIn ~= r.id then return end
+	-- outside it (or in another instance): not while a ghost, and a fight waits until it's over (decision 174)
+	if ghost() then return end
+	Raid.wasIn = nil
+	if ns.InFight() then Raid.remind = r.id; return end
+	Raid.remind = nil
+	if ns.Dialogs then ns.Dialogs.RaidReminder(r, true) end
 end
+
+-- A reminder held for a fight or a ghost's run: look again once it's over
+local function lookAgain()
+	local r = Raid.Mine()
+	if Raid.remind and r and Raid.remind == r.id then Raid.wasIn, Raid.remind = r.id, nil end
+	Raid.CheckLeftInstance()
+end
+ns.On("PLAYER_REGEN_ENABLED", function() if Raid.remind then ns.After(1, lookAgain) end end)
+ns.On("PLAYER_UNGHOST", function() ns.After(2, lookAgain) end)
+ns.On("PLAYER_ALIVE", function() ns.After(2, lookAgain) end)
+ns.Listen("Entry", function() Raid.NoteInside() end)
+ns.Listen("Login", function() ns.After(5, Raid.NoteInside) end)
 
 function Raid.CheckLMLeft(group)
 	local G = ns.Guild()
@@ -402,9 +433,12 @@ end
 function Raid.Item(idOrLink)
 	local id = tonumber(idOrLink) or (type(idOrLink) == "string" and tonumber(idOrLink:match("item:(%d+)")))
 	if not id then return nil end
-	local link = type(idOrLink) == "string" and idOrLink:find("|H") and idOrLink or nil
-	local cached = itemCache[id]
-	if cached and cached.name and (not link or cached.link == link) then return cached end
+	-- a link, or an item string on its own from a call (decision 173): either one keeps the item's affix
+	local link = type(idOrLink) == "string" and (idOrLink:find("|H") or idOrLink:find("^item:")) and idOrLink or nil
+	local bare = link and not link:find("|H")
+	-- each link has its own place, so the plain item and one with an affix don't stand in for each other
+	local cached = itemCache[link or id]
+	if cached and cached.name then return cached end
 	local it = { id = id, link = link }
 	if C_Item and C_Item.GetItemInfoInstant then
 		local known, _, _, loc, icon, classID, subID = C_Item.GetItemInfoInstant(id)
@@ -415,11 +449,12 @@ function Raid.Item(idOrLink)
 	local getInfo = (C_Item and C_Item.GetItemInfo) or GetItemInfo
 	if getInfo then
 		local name, ilink, q = getInfo(link or id)
-		if name then it.name, it.link, it.q = name, link or ilink, q
+		-- an item string on its own takes the game's link for it, so the tooltip and chat show it whole
+		if name then it.name, it.link, it.q = name, (bare and ilink) or link or ilink, q
 		elseif C_Item and C_Item.RequestLoadItemDataByID then pcall(C_Item.RequestLoadItemDataByID, id) end
 	end
 	it.classes = classesLine(id)
-	if it.name then itemCache[id] = it end
+	if it.name then itemCache[link or id] = it end
 	return it
 end
 

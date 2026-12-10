@@ -135,7 +135,8 @@ function S.Call(ns)
 	say(A[2], "P||")
 	say(A[4])
 	for i = 6, S.size - 1 do say(A[i], i % 3 == 0 and "P||" or nil) end
-	M.Advance(0.2)
+	-- past the few seconds a call waits for copies, so those without CrownFall show as such (decision 189)
+	M.Advance(ns.Sync.ACK_WAIT)
 	Main.Render()
 	return call
 end
@@ -160,6 +161,22 @@ SCENES.call = function()
 	if need then need:Click(); M.Advance(0.2) end
 	if CrownFallNeedOrPass then CrownFallNeedOrPass:Hide() end
 	tall(ns)
+	return CrownFallMain
+end
+-- decision 172: the bid panel popped out into a window of its own, during the call; and the Lists, now the whole width
+SCENES.popout = function()
+	local ns = S.Night()
+	S.Call(ns)
+	if CrownFallNeedOrPass then CrownFallNeedOrPass:Hide() end
+	ns.Main.PopOut(true)
+	M.Advance(0.2)
+	return CrownFallBids
+end
+SCENES.popoutlists = function()
+	local ns = S.Night()
+	ns.Main.PopOut(true)
+	ns.Main.Open("lists")
+	M.Advance(0.2)
 	return CrownFallMain
 end
 SCENES.needorpass = function()
@@ -341,6 +358,38 @@ SCENES.settingssync = function()
 	ns.Main.Open("settings", "guild")
 	M.Advance(0.2)
 	tall(ns)
+	return CrownFallMain
+end
+-- Officers' copies with 24 officers (decision 180): two behind, one with a different newest change, one ahead, and 20
+-- the same, folded into one line of names that shows 10 and "+10 more"
+SCENES.officerscopies = function()
+	local ns, G = S.Night({ loot = false })
+	local E, Sync = ns.Engine, ns.Sync
+	-- decision 181: three of them have alts, which say hello too; two expandables are open
+	ns.Record("Link", E.PlayerOfChar(G, A[6][1] .. " " .. A[6][2]), "Sylwenna " .. A[6][2], "WARRIOR")
+	ns.Record("Link", E.PlayerOfChar(G, A[10][1] .. " " .. A[10][2]), "Garrow " .. A[10][2], "WARRIOR")
+	ns.Record("Link", E.PlayerOfChar(G, A[11][1] .. " " .. A[11][2]), "Isola " .. A[11][2], "WARRIOR")
+	M.Advance(1)
+	local last = G.log[#G.log]
+	local top = E.Heads(G, 1)[1]
+	for k in pairs(Sync.copies) do Sync.copies[k] = nil end
+	for i = 6, 29 do
+		local who = A[i]
+		local name = who[1] .. " " .. who[2]
+		local c = { name = name, n = #G.log, lastT = last.t, top = top, at = M.now - (30 - i) * 60 }
+		if i == 6 or i == 7 then c.lastT, c.n = last.t - 300, #G.log - 2
+		elseif i == 8 then c.top = "elsewhere"
+		elseif i == 9 then c.lastT, c.n = last.t + 60, #G.log + 1 end
+		Sync.copies[E.Key(name)] = c
+	end
+	local alts = { { "Sylwenna " .. A[6][2], 40 }, { "Garrow " .. A[10][2], 50 }, { "Isola " .. A[11][2], 55 } }
+	for _, a in ipairs(alts) do
+		Sync.copies[E.Key(a[1])] = { name = a[1], n = #G.log, lastT = last.t, top = top, at = M.now - a[2] * 60 }
+	end
+	ns.Main.altsOpen = { [E.PlayerOfChar(G, A[6][1] .. " " .. A[6][2])] = true, same = true }
+	ns.Main.Open("settings", "guild")
+	M.Advance(0.2)
+	tall(ns, 980, 1500)
 	return CrownFallMain
 end
 -- Alts from guild notes: Attendance offers Link to the note's main; New List Set from ranks starts the alt unticked
@@ -646,6 +695,53 @@ SCENES.winners12 = function()
 	M.Advance(0.2)
 	CrownFallMain:SetSize(940, 900)
 	ns.Main.Render()
+	return CrownFallMain
+end
+
+-- decision 182: an Award's answers opened in the Log, with each Need's Position just before it
+SCENES.logneeds = function()
+	local ns = S.Night()
+	S.Call(ns)
+	M.Click(CrownFallNeedOrPass, "^Pass$")
+	M.Advance(70)
+	ns.Main.Render()
+	local b = M.Find(CrownFallMain, "^Award to ", "Button")[1]
+	if b then b:Click(); M.Advance(0.5) end
+	ns.Main.Open("log")
+	M.Advance(0.2)
+	local link = M.Find(CrownFallMain, "said Need$", "Button")[1]
+	if link then link:Click(); M.Advance(0.2) end
+	tall(ns)
+	return CrownFallMain
+end
+-- decision 191: the Waitlist in a section of its own under everyone else, in a raid of 10
+SCENES.waitlist = function()
+	S.size = 10
+	local ns = S.Night({ loot = false })
+	ns.you.ourRaid = true
+	ns.Main.Open("lists")
+	M.Advance(0.2)
+	return CrownFallMain
+end
+-- decision 189: nobody in the group can use the item; everyone passes by themselves and the Loot Master decides
+SCENES.nobodycall = function()
+	local ns = S.Night({ loot = false })
+	ns.Raid.AddByHand(M.Item(99012, "Earthshaker Charm", 4, 4, 0, "INVTYPE_TRINKET", "Shaman"))
+	M.Advance(0.5)
+	ns.Main.Open("lists")
+	M.Advance(0.2)
+	M.Click(CrownFallMain, "^Call for bids$")
+	M.Advance(0.3)
+	local call = ns.Sync.call
+	-- most copies pass by themselves; a few don't have CrownFall
+	for i = 2, S.size - 4 do
+		local who = A[i][1] .. "-" .. A[i][2]
+		ns.Sync:OnComm("CrownFall", "K|" .. call.id, "RAID", who)
+		ns.Sync:OnComm("CrownFall", "A|" .. call.id .. "|P||cant", "RAID", who)
+	end
+	M.Advance(ns.Sync.ACK_WAIT)
+	ns.Main.Render()
+	tall(ns)
 	return CrownFallMain
 end
 

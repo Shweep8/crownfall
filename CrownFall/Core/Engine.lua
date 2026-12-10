@@ -336,8 +336,8 @@ local function reset(G)
 	G.settingBy, G.byId, G.index, G.undone, G.lastOn = {}, {}, {}, {}, {}
 	G.settled, G.conflicts, G.pending, G.heldApplied, G.prevSeen, G.charIndex = {}, {}, {}, {}, {}, {}
 	G.autoEnded, G.settingClash, G.notApplied, G.listSetOf = {}, {}, {}, {}
-	-- the Worth a look marks (decision 168)
-	G.marks = {}
+	-- the Worth a look marks (decision 168), and who said Need on each Award with their Positions then (decision 182)
+	G.marks, G.needs = {}, {}
 	G.asks, G.era = {}, nil
 	G.byClock = nil
 	-- the first entry in the Log with this CrownFall's mark (decision 120)
@@ -936,7 +936,7 @@ MARK["award"] = function(G, e)
 	end
 	if #higher == 0 then return end
 	table.sort(higher, function(x, y) return pos[x.pid] < pos[y.pid] end)
-	addMark(G, e, { k = "higher", list = e.list, who = higher })
+	addMark(G, e, { k = "higher", list = e.list, who = higher, note = e.note })
 end
 -- A3: given without the List while someone who could win said Need
 MARK["award-no-suicide"] = function(G, e)
@@ -972,6 +972,46 @@ MARK["bids-reset"] = function(G, e)
 	if said and #said > 0 then addMark(G, e, { k = "reset", who = said }) end
 end
 
+-- Decision 182 (Shweep, 9 Dec: "log should have a record of all needs and what position they were when they needed so
+-- people can look back at an award and see what happened there"): who said Need on an Award, each with their Position
+-- on its List just before it and whether they were Present, on the Waitlist or Absent then. Worked out like the marks,
+-- as each copy applies the Log, so nothing new is saved or sent. An Award Without Suicide and a Reset bids keep the
+-- Needs without Positions: neither moves anyone on a List.
+local NEED = {}
+local function needRows(G, e, answers, bidders, lid)
+	local said = saidNeed(G, answers, bidders)
+	if not said then return end
+	local r, l = G.raids[e.raid], lid and G.lists[lid]
+	local pos = {}
+	if l then for i, pid in ipairs(l.order) do pos[pid] = i end end
+	-- what each Need said with it: the item it would replace, or Need said in raid chat
+	local said2 = {}
+	if type(answers) == "table" then
+		for _, a in pairs(answers) do
+			if type(a) == "table" and a.a == "N" and type(a.p) == "string" then said2[a.p] = a end
+		end
+	end
+	local rows = {}
+	for _, n in ipairs(said) do
+		local a = (n.pid and said2[n.pid]) or (n.name and said2[n.name]) or nil
+		rows[#rows + 1] = { pid = n.pid, name = n.name, pos = n.pid and pos[n.pid] or nil, st = n.pid and r and r.status[n.pid] or nil,
+			rep = a and a.r or nil, rname = a and type(a.rname) == "string" and a.rname or nil, chat = a and a.chat or nil }
+	end
+	sort(rows, function(x, y)
+		if x.pos and y.pos then return x.pos < y.pos end
+		if x.pos or y.pos then return x.pos ~= nil end
+		return tostring(x.pid or x.name) < tostring(y.pid or y.name)
+	end)
+	G.needs[e.id] = { list = l and lid or nil, rows = rows }
+end
+NEED["award"] = function(G, e) needRows(G, e, e.answers, e.bidders, e.list) end
+NEED["award-no-suicide"] = function(G, e) needRows(G, e, e.answers) end
+NEED["bids-reset"] = function(G, e) needRows(G, e, e.cleared) end
+
+-- Who said Need on an entry (decision 182): { list = , rows = { { pid, name, pos, st, rep, rname, chat } } } in Position
+-- order, or nil when it kept no answers
+function E.Needs(G, id) return G.needs and G.needs[id] end
+
 -- The marks on an entry, in words' order, or nil: a move up or an Award taken back by its own winner's officer counts
 -- as their own place (any of their characters, as the Log stands now)
 function E.Marks(G, id)
@@ -996,6 +1036,8 @@ local function applyEntry(G, e)
 	autoEnd(G, e.t)
 	local mark = MARK[e.k]
 	if mark then pcall(mark, G, e) end
+	local need = NEED[e.k]
+	if need then pcall(need, G, e) end
 	if not G.undone[e.id] then
 		local f = K[e.k]
 		local why = f and setAside(G, e)
@@ -2422,7 +2464,12 @@ end
 
 -- Award: the winner drops to the bottom among the Raid's Present and Waitlist Players on that List.
 -- bidders: pids in Position order; answers: the call's answers (kept with the entry)
-function E.Award(G, ctx, rid, key, lid, winner, bidders, answers)
+-- why: the reason, when the Award passes over the top bidder (decision 187; Shweep, 9 Dec: "when a situation happens
+-- where Loot Master is awarding someone other than who was highest and is supposed to, ask here for a reason to be
+-- written for the override - it is required to be entered"). The top bidder is the first in bidders (Position order)
+-- who can win; an LC item is the loot council's pick, so it needs none. Kept as the entry's note, a field every copy
+-- already takes, so older copies keep it as it came.
+function E.Award(G, ctx, rid, key, lid, winner, bidders, answers, why)
 	local r = G.raids[rid]
 	if not r or not E.IsRunning(G, rid, ctx.now) then return nil, "not-running" end
 	local up = E.UpNow(G, rid)
@@ -2432,11 +2479,21 @@ function E.Award(G, ctx, rid, key, lid, winner, bidders, answers)
 	if not l or l.set ~= r.set then return nil, "no-list" end
 	local st = r.status[winner]
 	if st ~= "P" and st ~= "W" then return nil, "absent" end
+	why = type(why) == "string" and why:match("^%s*(.-)%s*$") or ""
+	if why == "" then why = nil end
+	if not E.IsLC(G, up.item) and not why then
+		for _, pid in ipairs(type(bidders) == "table" and bidders or {}) do
+			if r.status[pid] == "P" or r.status[pid] == "W" then
+				if pid ~= winner then return nil, "needs-why" end
+				break
+			end
+		end
+	end
 	local b, a = E.Suicide(l.order, E.PresentSet(r), winner)
 	if not b then return nil, "not-on-list" end
 	local from = indexOf(l.order, winner)
 	return E.Record(G, ctx, "award", {
-		raid = rid, key = key, item = up.item, list = lid, to = winner, from = from,
+		raid = rid, key = key, item = up.item, list = lid, to = winner, from = from, note = why,
 		bidders = bidders, answers = answers, ch = { [lid] = { b = b, a = a } },
 	})
 end
@@ -2450,6 +2507,10 @@ function E.AwardNoSuicide(G, ctx, rid, key, note, to, answers)
 	note = note and note:match("^%s*(.-)%s*$") or ""
 	if note == "" then return nil, "no-note" end
 	if note:lower():match("^other:%s*$") then return nil, "other-empty" end
+	-- decision 186 (Shweep, 9 Dec: "notes for time when no suicied need to be required to be filled"): a pick alone
+	-- isn't a note; checked here only, never on an entry that comes in, so older copies' notes still apply
+	local bare = note:lower():gsub("[:%.%s]*$", "")
+	if bare == "passed" or bare == "sharded" then return nil, "note-words" end
 	return E.Record(G, ctx, "award-no-suicide", { raid = rid, key = key, item = up.item, note = note, to = to, answers = answers })
 end
 

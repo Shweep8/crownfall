@@ -55,13 +55,14 @@ M.Click(CrownFallMain, "^Close now$")
 M.Advance(0.3)
 M.Click(CrownFallMain, "^Award Without Suicide$")
 CrownFallDialog.choices[1]:Click()
+CrownFallDialog.fields[1]:Type("Nobody needed it")
 M.Click(CrownFallDialog, "^Award Without Suicide$")
 M.Advance(0.3)
 check(E.UpNow(G, r.id) and E.UpNow(G, r.id).item.id == 5191, "the Cruel Barb is up next")
 M.Click(CrownFallMain, "^Call for bids$")
 M.Advance(0.3)
 local frame, needR = P.Rect(np), P.Rect(np.need)
-check(frame and needR and math.abs((frame.t - needR.t) - 100) < 1, "C12: a short name keeps Need where it was")
+check(frame and needR and math.abs((frame.t - needR.t) - ns.Dialogs.NP_NEED_TOP) < 1, "C12: a short name keeps Need where it was (decision 179's place)")
 
 -- C13: Bartholomewyn bids on a sword a priest can't use: two tags, a long name, the smallest window
 local call = ns.Sync.call

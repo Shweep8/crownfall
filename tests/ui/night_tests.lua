@@ -87,6 +87,9 @@ ns.Sync:OnComm("CrownFall", "A|" .. call.id .. "|N||", "PARTY", "Dain-Holt")
 ns.Sync:OnComm("CrownFall", "A|" .. call.id .. "|P||", "PARTY", "Esme-Quill")
 M.Click(CrownFallNeedOrPass, "^Pass$")
 M.Advance(0.3)
+-- Cora's copy hasn't been heard from yet: the call waits a few seconds before counting her as without CrownFall (189)
+check(call.open, "the call waits a few seconds for copies not heard from yet")
+M.Advance(ns.Sync.ACK_WAIT)
 local bidders = E.Bidders(G, call.e)
 check(#bidders == 2, "two bidders from the call")
 local top = E.TopBidder(G, call.e)
@@ -108,8 +111,11 @@ check(#M.chat == 1 and M.chat[1].channel == "PARTY", "the winner line went to pa
 check(M.chat[1] and M.chat[1].text:find("Bram Oakhart wins") and M.chat[1].text:find("Next up: Ada Brightwater"), "it names who's next: " .. tostring(M.chat[1] and M.chat[1].text))
 check(ns.Sync.call == nil, "the call is done")
 check(not CrownFallNeedOrPass:IsShown(), "the Need or Pass window is put away")
-check(M.Texts(CrownFallMain):find("Posted in party chat"), "the winner line says it was posted")
-check(M.Texts(CrownFallMain):find("Absent Players and hidden Guests stayed put.", 1, true), "it says who stayed put (decision 72)")
+-- decision 185: the Last 3 Suicides box in place of the Winner line; a posted line needs no word, and who stayed put is
+-- in the title's (i)
+check(M.Texts(CrownFallMain):find("Last 3 Suicides", 1, true), "the Last 3 Suicides box shows the Award")
+check(not M.Texts(CrownFallMain):find("Not posted", 1, true), "the winner line was posted, so it doesn't say otherwise")
+check(M.Tips(CrownFallMain):find("Absent Players and hidden Guests stayed put.", 1, true), "it says who stayed put (decision 72)")
 
 -- Undo asks first, then puts everyone back
 M.Click(CrownFallMain, "^Undo$")
@@ -127,10 +133,15 @@ check(E.UpNow(G, r.id) and E.UpNow(G, r.id).item.id == 5191, "the item is up aga
 M.Click(CrownFallMain, "^Award Without Suicide$")
 check(CrownFallDialog:IsShown(), "Award Without Suicide asks what happened")
 CrownFallDialog.choices[2]:Click()
+-- decision 186: a pick and what happened, every time
+local nosBtn = M.Find(CrownFallDialog, "^Award Without Suicide$", "Button")[1]
+check(nosBtn.enabled == false and nosBtn.tipText == "Say what happened first, so everyone knows.", "Sharded alone isn't enough: it asks what happened")
+CrownFallDialog.fields[1]:Type("nobody here could use it.")
+check(nosBtn.enabled ~= false, "with the words, it can go")
 M.Click(CrownFallDialog, "^Award Without Suicide$")
 M.Advance(0.3)
 local nos = Main.LastAward(G, r.id)
-check(nos and nos.k == "award-no-suicide" and nos.note == "Sharded", "Sharded is kept as its note")
+check(nos and nos.k == "award-no-suicide" and nos.note == "Sharded. Nobody here could use it", "Sharded and the words are kept as its note (" .. tostring(nos and nos.note) .. ")")
 check(E.UpNow(G, r.id) == nil, "nothing left to bid on")
 
 -- The Log shows the night, Find and Filter work

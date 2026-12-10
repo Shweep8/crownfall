@@ -177,7 +177,7 @@ function Sync.AgainIn(n)
 end
 
 -- One ask from each person in ANSWER_EVERY seconds: true when this one is passed over
-local takenFrom = { Q = {}, ["?"] = {} }
+local takenFrom = { Q = {}, ["?"] = {}, V = {} }
 local function passOver(kind, sender)
 	local k, now = E.Key(sender), GetTime()
 	local last = k and takenFrom[kind][k]
@@ -808,6 +808,74 @@ local function sendGroup(msg, prio, opts)
 	if ch then Sync.Send(msg, ch, nil, prio or "ALERT", opts) end
 end
 
+-- ---------------------------------------------------------------- who has CrownFall, and which (decision 178)
+
+-- Shweep, 9 Dec: "can attendance notify if someone does not have crownfall or does not have the latest version of it?"
+-- A copy says its version at login and on joining a group. An officer's copy also asks the group to say theirs, so a
+-- reload doesn't leave it guessing. Someone who just came along gets VERSION_WAIT seconds before "No CrownFall".
+Sync.VERSION_WAIT = 20
+local function versionParts(v)
+	if type(v) ~= "string" then return nil end
+	local a, b, c, beta = v:match("^(%d+)%.(%d+)%.(%d+)%-?b?e?t?a?(%d*)")
+	if not a then return nil end
+	return { tonumber(a), tonumber(b), tonumber(c), tonumber(beta) or 999 }
+end
+-- -1, 0 or 1 as version a is older than, the same as or newer than b; nil when either isn't a version
+function Sync.CompareVersions(a, b)
+	local x, y = versionParts(a), versionParts(b)
+	if not (x and y) then return nil end
+	for i = 1, 4 do if x[i] ~= y[i] then return x[i] < y[i] and -1 or 1 end end
+	return 0
+end
+-- The newest CrownFall heard from anyone, mine included
+function Sync.NewestVersion()
+	local best = versionParts(ns.VERSION) and ns.VERSION or nil
+	for _, v in pairs(Sync.peers) do
+		if versionParts(v) and (not best or Sync.CompareVersions(v, best) == 1) then best = v end
+	end
+	return best
+end
+-- A Player's CrownFall, from any of their characters: the newest version heard, "?" for a copy that answered a call
+-- without saying which, or nil when none was heard
+function Sync.VersionOf(G, pid)
+	local pl = G and G.players[pid]
+	if not pl then return nil end
+	local found
+	for key in pairs(pl.chars) do
+		local v = key == E.Key(ns.Me()) and ns.VERSION or Sync.peers[key]
+		if v and (not found or found == "?" or Sync.CompareVersions(v, found) == 1) then found = v end
+	end
+	return found
+end
+-- Say my version to the group; an officer's copy asks everyone in it to say theirs too
+function Sync.SayVersion(ask)
+	if not ns.Raid.InGroup() then return end
+	ask = ask and ns.AmOfficer()
+	if ask then Sync.versionAskAt = GetTime() end
+	sendGroup(ask and C.Pack("V", ns.VERSION, "?") or C.Pack("V", ns.VERSION), "BULK")
+end
+-- Seconds left before a copy not heard from counts as none: after this copy's login, or its ask, the group gets
+-- VERSION_WAIT seconds to answer
+function Sync.VersionWait()
+	local since = math.max(Sync.versionAskAt or 0, Sync.loginAt or 0)
+	if since == 0 then return 0 end
+	return math.max(0, Sync.VERSION_WAIT - (GetTime() - since))
+end
+local function onVersion(sender, p)
+	local v = p[2]
+	if type(v) == "string" and v ~= "" and #v <= 24 then Sync.peers[E.Key(sender)] = v end
+	-- an ask: one answer from this copy covers every ask within a few seconds, and one ask from each person in
+	-- ANSWER_EVERY seconds is taken
+	if p[3] == "?" and E.Key(sender) ~= E.Key(ns.Me()) and not passOver("V", sender) and not Sync.versionSoon then
+		Sync.versionSoon = true
+		ns.After(1 + math.random() * 3, function()
+			Sync.versionSoon = false
+			Sync.SayVersion(false)
+		end)
+	end
+	ns.Signal("Call")
+end
+
 -- The call's own messages after it opens (close, time left after a fight, reset) go to the group, and by whisper to
 -- the Present Players outside it who were asked (the self-audit's B10)
 local function sendCall(call, msg)
@@ -864,8 +932,8 @@ function Sync.StartCall(again)
 	local call = Sync.call
 	if not again or not call or call.key ~= up.key then
 		local cid = E.Hex8(ns.Me() .. up.key .. GetTime())
-		call = { id = cid, raid = r.id, key = up.key, item = up.item.id, itemRec = up.item, list = G.lists[lid].name, lid = lid,
-			lm = ns.Me(), raw = {}, acks = {}, e = E.NewCall(cid, r.id, up.key, lid, up.item, secs) }
+		call = { id = cid, raid = r.id, key = up.key, item = up.item.id, istr = C.ItemString(up.item.link), itemRec = up.item,
+			list = G.lists[lid].name, lid = lid, lm = ns.Me(), raw = {}, acks = {}, e = E.NewCall(cid, r.id, up.key, lid, up.item, secs) }
 		Sync.call = call
 	end
 	call.open, call.paused, call.secs, call.deadline, call.resetBy = true, nil, secs, GetTime() + secs, nil
@@ -873,15 +941,24 @@ function Sync.StartCall(again)
 	call.unreachable = (Sync.lockdown or not ns.CanSend()) or nil
 	call.e.open = true
 	call.asked = Sync.Asked(G, r)
+	-- raiders' copies say they have CrownFall within a few seconds; until then nobody counts as without it (decision 189)
+	call.startedAt = GetTime()
 	-- a call that waits (a fight, or the game refused it) goes out with the time left then, or not at all once closed
-	local function msg() return C.Call(call.id, r.id, call.item, call.list, math.max(1, math.floor(Sync.Left() + 0.5))) .. "|" .. (again and "1" or "") end
+	local function msg() return C.Call(call.id, r.id, call.item, call.list, math.max(1, math.floor(Sync.Left() + 0.5)), again or false, call.istr) end
 	sendGroup(msg(), nil, { call = call.id, build = msg })
 	call.whispered = outsiders(G, r)
 	for _, who in ipairs(call.whispered) do Sync.Send(msg(), "WHISPER", who, "ALERT", { call = call.id, build = msg }) end
 	ns.Signal("Call")
 	Sync.Tick()
+	-- once the wait for raiders' copies is over, those not heard from show as No CrownFall, and the call may close
+	ns.After(Sync.ACK_WAIT + 0.05, function()
+		if Sync.call == call and call.open then
+			ns.Signal("Call")
+			Sync.MaybeCloseEarly()
+		end
+	end)
 	-- my own answer, like any raider (decision 52: the Loot Master is asked too)
-	Sync.OnCall(ns.Me(), { "C", call.id, r.id, tostring(call.item), call.list, tostring(secs), again and "1" or "" })
+	Sync.OnCall(ns.Me(), { "C", call.id, r.id, tostring(call.item), call.list, tostring(secs), again and "1" or "", call.istr or "" })
 	return call
 end
 
@@ -902,6 +979,7 @@ function Sync.OnCall(sender, p)
 		call = { id = c.cid, raid = c.raid, item = c.item, list = c.list, lm = E.Display(sender), raw = {}, acks = {}, at = ns.Now() - 5 }
 		Sync.call = call
 	end
+	call.istr = call.istr or c.istr
 	call.open, call.secs, call.paused, call.resetBy, call.timeUp = true, c.secs, nil, nil, nil
 	call.afterFight, call.held = nil, nil
 	call.deadline = GetTime() + c.secs
@@ -909,7 +987,8 @@ function Sync.OnCall(sender, p)
 	local me = E.Key(ns.Me())
 	-- tell the Loot Master I have CrownFall
 	if E.Key(sender) ~= me then Sync.Reply(C.Pack("K", c.cid)) end
-	local item = ns.Raid.Item(c.item)
+	-- the item as it dropped, its affix included, when the Loot Master's copy sent it (decision 173)
+	local item = ns.Raid.Item(call.istr or c.item)
 	call.itemRec = item
 	-- Present only: the Waitlist isn't asked (decision 83)
 	local mine = G and E.PlayerOfChar(G, ns.Me())
@@ -917,7 +996,8 @@ function Sync.OnCall(sender, p)
 	call.myStatus = st
 	if r and st ~= "P" then ns.Signal("Call"); return end
 	if again and call.raw[me] then ns.Signal("Call"); return end
-	-- Can't use: pass automatically; Not their armor type: asked unless the guild turned that off (decision 52)
+	-- Can't use: pass automatically; Not their armor type: asked unless the guild turned that off (decision 52). When
+	-- nobody in the group can use it, everyone passes by themselves and the Loot Master decides (decision 189)
 	local use = item and ns.Raid.MyUse(item) or "yes"
 	local ask = not G or E.Fixed(G, r, "askArmor") ~= false
 	if use == "cant" or (use == "armor" and not ask) then
@@ -932,6 +1012,18 @@ function Sync.OnCall(sender, p)
 	if again then call.alerted = nil end
 	Sync.PopUp(call)
 	Sync.Tick()
+end
+
+-- The item a call is for, as it dropped (decision 173), looked up again until the game has it loaded
+function Sync.CallItem(call)
+	call = call or Sync.call
+	if not call then return nil end
+	local it = call.itemRec
+	if not (it and it.name) then
+		it = ns.Raid.Item(call.istr or call.item) or it
+		call.itemRec = it
+	end
+	return it
 end
 
 -- The Need or Pass window comes up by itself: the first time for a call, and again for Call again, it plays the ready
@@ -1038,18 +1130,34 @@ function Sync.OnAck(sender, p)
 	end
 end
 
+local function hasAnswered(G, call, pid)
+	if call.e and call.e.answers[pid] then return true end
+	local pl = G.players[pid]
+	for key in pairs(pl and pl.chars or {}) do if call.raw[key] then return true end end
+	return false
+end
+
+-- How long a new call waits for raiders' copies to say they have CrownFall before it counts the rest as without it.
+-- Without the wait, a call closed the moment it opened when the Loot Master's own copy passed by itself and no other
+-- copy had been heard from yet (decision 189).
+Sync.ACK_WAIT = 5
+
 -- Closes early once everyone with CrownFall has answered
 function Sync.MaybeCloseEarly()
 	local call, G = Sync.call, ns.Guild()
 	if not (call and call.e and call.open and G) then return end
+	local early = Sync.AckWaiting(call)
 	for _, pid in ipairs(call.asked or {}) do
-		if Sync.HasCF(G, pid) and not call.e.answers[pid] then
-			local answered = false
-			for key in pairs(G.players[pid] and G.players[pid].chars or {}) do if call.raw[key] then answered = true end end
-			if not answered then return end
-		end
+		if (early or Sync.HasCF(G, pid)) and not hasAnswered(G, call, pid) then return end
 	end
 	Sync.Close("everyone")
+end
+
+-- Is a new call still waiting for raiders' copies to say they have CrownFall? Until then the call box lists them as
+-- Waiting on, not No CrownFall (decision 189).
+function Sync.AckWaiting(call)
+	call = call or Sync.call
+	return (call and call.startedAt and GetTime() - call.startedAt < Sync.ACK_WAIT) and true or false
 end
 
 function Sync.Close(how)
@@ -1130,12 +1238,6 @@ Sync.AFTER_FIGHT = 10
 -- CrownFall, who hasn't answered is in a fight, HOLD_MAX seconds a call at most in all, and tells the group who it
 -- waits for ("W"). When they're out it sends the time left, at least AFTER_FIGHT seconds, as after its own fight.
 Sync.HOLD_MAX = 30
-local function hasAnswered(G, call, pid)
-	if call.e and call.e.answers[pid] then return true end
-	local pl = G.players[pid]
-	for key in pairs(pl and pl.chars or {}) do if call.raw[key] then return true end end
-	return false
-end
 -- The asked Players in the group who haven't answered and are in a fight, by name, sorted
 function Sync.StillFighting(call)
 	local G = ns.Guild()
@@ -1399,7 +1501,7 @@ function Sync:OnComm(prefix, text, channel, sender)
 		elseif kind == "Z" then Sync.OnReset(sender, p)
 		elseif kind == "U" then Sync.OnResume(sender, p)
 		elseif kind == "W" then Sync.OnHold(sender, p)
-		elseif kind == "V" then Sync.peers[E.Key(sender)] = p[2]; ns.Signal("Call")
+		elseif kind == "V" then onVersion(sender, p)
 		elseif kind == "R" then onFetch(sender, p)
 		elseif kind == "S" then onClaim(sender, p)
 		elseif kind == "Y" then onAsk(sender, p)
@@ -1435,10 +1537,11 @@ ns.Listen("GuildChanged", greetSoon)
 ns.Listen("Login", function()
 	setFloor()
 	loggedIn = true
+	Sync.loginAt = GetTime()
 	if Sync.RegisterComm then Sync:RegisterComm(ns.PREFIX, "OnComm") end
 	if ns.rosterRead then greetSoon() end
 	ns.After(8, greet)
-	ns.After(12, function() if ns.Raid.InGroup() then sendGroup(C.Pack("V", ns.VERSION), "BULK") end end)
+	ns.After(12, function() Sync.SayVersion(true) end)
 	if C_Timer and C_Timer.NewTicker then C_Timer.NewTicker(Sync.FLUSH_EVERY, function() pcall(Sync.Flush) end) end
 end)
 
@@ -1450,5 +1553,5 @@ ns.On("PLAYER_ENTERING_WORLD", function()
 	wasInInstance = inside
 end)
 
--- Joining a group: say I have CrownFall
-ns.On("GROUP_JOINED", function() ns.After(3, function() sendGroup(C.Pack("V", ns.VERSION), "BULK") end) end)
+-- Joining a group: say I have CrownFall, and which (an officer's copy asks the group too, decision 178)
+ns.On("GROUP_JOINED", function() ns.After(3, function() Sync.SayVersion(true) end) end)

@@ -1,5 +1,86 @@
 # CrownFall changelog
 
+## 0.4.0 (10 Dec 2026)
+
+The Loot Master can pop the bid panel out, sees the last 3 Suicides with an Undo beside each, and says why when an
+Award skips the top bidder. The Log shows who said Need and where they stood, and a call no longer closes the moment
+it opens.
+
+*Heads up:*
+
+- *The Need or Pass window goes away as soon as you press Need or Pass. Show Need or Pass, in the main window or the
+  mini panel, brings it back if you want to change your answer.*
+- *Giving an item to someone other than the top bidder now asks why. Award waits until you say, and raiders can read
+  the reason in the Log. Loot council items don't ask.*
+- *Award Without Suicide needs a few words after Passed or Sharded, like "Nobody needed it".*
+- *The Winner line box after an Award is now Last 3 Suicides. Copy a winner line from the small icon beside it.*
+- *A raider sees the item's full name, like "of the Bear", only when the Loot Master has 0.4.0.*
+- *A copy on 0.3.2 or older says its version only when it logs in, reloads or joins the group. After you reload, its
+  Player may show No CrownFall on Attendance until they do one of those.*
+
+New:
+
+- **Pop out bids.** The Loot Master can move the bid panel into a window of its own, from Pop out bids on the Raid bar
+  or the new icon in the mini panel. Drag its title bar to move it and its corner to make it taller or shorter. It
+  remembers where you left it and how tall it was. Its X, Put bids back or the icon puts it back in the main window.
+  While it's out, the Lists take the whole main window. It stays out for your next Raid until you put it back.
+- **Last 3 Suicides.** In place of the Winner line, the Loot Master sees the Raid's last 3 Awards, newest first and
+  numbered, each with who got it and on which List. Each has its own Undo and a copy icon for its winner line. An Undo
+  that can't go yet is greyed, and hovering it says why. The X hides the box until the next Award.
+- **Who said Need, in the Log.** Under an Award, a link like "3 said Need" opens who said Need in Position order. Each
+  shows the Position they had just before the Award, whether they were Present, on the Waitlist or Absent, and who
+  won. Then come who passed, who passed automatically, who has no CrownFall and who didn't answer. An Award marked
+  Worth a look opens by itself. Award Without Suicide and Reset bids show who said Need too, and the export's answers
+  include each Need's Position.
+- **A reason for passing over the top bidder.** Awarding to someone else asks why, and the Award waits for an answer.
+  The reason shows in the Log and in the Award's Worth a look mark.
+- **The Waitlist gets its own section.** During a Raid, the Lists show the Waitlist under everyone else, under a
+  Waitlist heading. Each keeps their real Position.
+- **Given to fills in names.** In Award Without Suicide, Given to fills in the name of someone in the raid as you
+  type.
+- **Who has CrownFall.** Officers see it on Attendance. A Present Player in the group shows No CrownFall when their
+  game hasn't answered. One whose CrownFall is behind the newest one heard shows which they have, like "CrownFall
+  0.3.2, older than 0.4.0". A line at the top counts each. CrownFall asks the group about 12 seconds after you log
+  in and 3 seconds after you join a group, and gives everyone 20 seconds to answer.
+
+Changed:
+
+- **Need or Pass looks better.** It has a title bar like the mini panel's, the item with its kind under it, Need and
+  Pass side by side across the window, and the time as a bar with the seconds under it. The seconds turn red for the
+  last ten.
+- **Need or Pass goes away** once you press Need or Pass.
+- **Award Without Suicide asks what happened.** Passed or Sharded alone isn't enough: say a few words, like "Nobody
+  needed it". The hint in the box changes with your pick, and Award Without Suicide waits until there are words.
+- **The loot threshold warning** has an X that hides it until your next Raid.
+- **The Log's search and Filter** stay at the top while the Log scrolls.
+- **Copy for Discord, Shuffle and + New List** stay at the bottom of the Lists while they scroll.
+- **Copy boxes** put the cursor in with the text already selected, so Ctrl+C copies straight away. Done is on the
+  right.
+- **Officers' copies** on Settings, Guild groups the officers by how their copy compares with yours. Behind yours,
+  Different newest change and Has more than yours come first, one row each with when it was heard, and the group's
+  note once. Same as yours is one line of names. A group of more than 12 shows 10 and "+N more".
+- **Alts in Officers' copies.** An officer is one line under their main's name, however many of their characters said
+  hello, and their newest hello decides how their copy compares. The alts that said hello open under the officer's
+  row with "1 alt" or "2 alts". Same as yours has one of these for its alts.
+
+Fixed:
+
+- **A call closing as it opened.** When the Loot Master's own copy passed by itself before any other copy had
+  answered, the call closed straight away, as with an item nobody in the group can use. A call now waits about 5
+  seconds for the raid's copies before it can close early, and shows them under Waiting on until then. When nobody can
+  use an item, everyone still passes by themselves, and the Loot Master decides what to do with it, such as Award
+  Without Suicide.
+- **The bid panel scrolls all the way down,** however tall it is. Before, you sometimes had to make the pop-out taller
+  to reach the bottom.
+- **Award Without Suicide fits** in the pop-out bid panel. When there isn't room beside the other buttons, it goes on
+  its own line instead of running past the edge.
+- **Item names with a suffix.** Need or Pass, the mini panel and their tooltips show the item's full name, like
+  "of the Bear", not only the plain item.
+- **The End Raid reminder** now comes when the Loot Master leaves the instance of a Raid they started inside it, took
+  over inside it, or logged in inside it. Before, it came only after walking in from outside. A wipe's run back as a
+  ghost doesn't count, and in a fight it waits until the fight ends.
+- **Copy a backup** didn't put the cursor in the box, so there was nothing to copy from until you clicked in it.
+
 ## 0.3.2 (9 Dec 2026)
 
 The Log points out anything that left the usual path, the footer keeps saying when your copy was last up to date, and

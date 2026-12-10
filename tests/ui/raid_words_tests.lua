@@ -91,7 +91,7 @@ M.Click(CrownFallMain, "^Close now$")
 M.Advance(0.3)
 M.Click(CrownFallMain, "^Award Without Suicide$")
 M.Advance(0.2)
-check(CrownFallDialog:IsShown() and M.Texts(CrownFallDialog):find("Pick a note below. Raiders can see it.", 1, true) ~= nil, "L9: Award Without Suicide")
+check(CrownFallDialog:IsShown() and M.Texts(CrownFallDialog):find("Pick a note below and say what happened. Raiders can see it.", 1, true) ~= nil, "L9: Award Without Suicide")
 CrownFallDialog:Hide()
 
 -- ---------------------------------------------------------------- the winner line, not posted

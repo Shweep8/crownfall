@@ -31,6 +31,8 @@ local WHY = {
 	["not-on-list"] = L["They aren't on this List."],
 	["no-note"] = L["Add a note first."],
 	["other-empty"] = L["Add a few words after Other, so everyone knows what happened."],
+	["note-words"] = L["Say what happened first, so everyone knows."],
+	["needs-why"] = L["Say why first. They aren't the top bidder."],
 	["no-reason"] = L["Add a reason first."],
 	["after-raid"] = L["Lists shuffle only until the List Set's first Raid. This one has had a Raid, so its order stays as the Raids made it."],
 	["no-change"] = L["Nothing changed."],
@@ -304,6 +306,22 @@ local function makeWindow()
 	pl:SetColorTexture(T.line[1], T.line[2], T.line[3], 1)
 	pl:SetAllPoints(f.pinLine)
 	f.pinLine:Hide()
+	-- a strip under the page that doesn't scroll: the Lists' Copy for Discord, Shuffle and + New List stay put
+	-- (decision 176; Shweep, 9 Dec: "copy for discord, shuffle and + new list should be frozen at bottom for Lists when
+	-- scrolling"). Under the left side only, with a line above it
+	f.pinBottom = UI.Body(f)
+	f.pinBottom.scroll:Hide()
+	f.pinBottom.widthFrom = function()
+		local W = f:GetWidth() or 0
+		return M.HasPanel() and (W - M.PanelWidth(W) - 11) or (W - 10)
+	end
+	f.pinBottomLine = CreateFrame("Frame", nil, f)
+	f.pinBottomLine:SetHeight(1)
+	f.pinBottomLine:SetFrameLevel(f.left.scroll:GetFrameLevel() + 31)
+	local pbl = f.pinBottomLine:CreateTexture(nil, "OVERLAY")
+	pbl:SetColorTexture(T.line[1], T.line[2], T.line[3], 1)
+	pbl:SetAllPoints(f.pinBottomLine)
+	f.pinBottomLine:Hide()
 	f.left.scroll.onScroll = function() M.PinShade() end
 	f.split = f:CreateTexture(nil, "BORDER")
 	f.split:SetColorTexture(T.line[1], T.line[2], T.line[3], 1)
@@ -362,6 +380,7 @@ end
 
 -- the bid panel's width: the mockup's 280 to 330, a little more on a wide window
 local function panelWidth(W) return math.max(300, math.min(380, math.floor(W * 0.38))) end
+M.PanelWidth = panelWidth
 
 function M.Layout()
 	if not win then return end
@@ -390,11 +409,31 @@ function M.Layout()
 	win.pinShade:SetPoint("TOPLEFT", win, "TOPLEFT", 1, top)
 	win.pinShade:SetPoint("TOPRIGHT", win, "TOPRIGHT", -1, top)
 	M.PinShade()
+	-- the strip under the left side (decision 176): the page ends above it
+	local leftRight = M.HasPanel() and -(panelWidth(W) + 10) or -9
+	local pb = win.pinBottom.scroll
+	local pageBottom = bottom
+	if (M.pinBotH or 0) > 0 then
+		pb:ClearAllPoints()
+		pb:SetPoint("BOTTOMLEFT", win, "BOTTOMLEFT", 1, bottom)
+		pb:SetPoint("BOTTOMRIGHT", win, "BOTTOMRIGHT", leftRight, bottom)
+		pb:SetHeight(M.pinBotH)
+		pb:Show()
+		pageBottom = bottom + M.pinBotH
+		win.pinBottomLine:ClearAllPoints()
+		win.pinBottomLine:SetPoint("BOTTOMLEFT", win, "BOTTOMLEFT", 1, pageBottom - 1)
+		win.pinBottomLine:SetPoint("BOTTOMRIGHT", win, "BOTTOMRIGHT", M.HasPanel() and leftRight or -1, pageBottom - 1)
+		win.pinBottomLine:Show()
+	else
+		pb:Hide()
+		win.pinBottomLine:Hide()
+	end
+	if pb.bar then pb.bar:Hide() end
 	l:ClearAllPoints()
 	l:SetPoint("TOPLEFT", win, "TOPLEFT", 1, top)
 	if M.HasPanel() then
 		local pw = panelWidth(W)
-		l:SetPoint("BOTTOMRIGHT", win, "BOTTOMRIGHT", -(pw + 10), bottom)
+		l:SetPoint("BOTTOMRIGHT", win, "BOTTOMRIGHT", -(pw + 10), pageBottom)
 		r:ClearAllPoints()
 		r:SetPoint("TOPLEFT", win, "TOPRIGHT", -pw, top)
 		r:SetPoint("BOTTOMRIGHT", win, "BOTTOMRIGHT", -9, bottom)
@@ -403,7 +442,7 @@ function M.Layout()
 		win.split:SetPoint("BOTTOMLEFT", win, "BOTTOMRIGHT", -(pw + 1), bottom)
 		r:Show(); win.split:Show()
 	else
-		l:SetPoint("BOTTOMRIGHT", win, "BOTTOMRIGHT", -9, bottom)
+		l:SetPoint("BOTTOMRIGHT", win, "BOTTOMRIGHT", -9, pageBottom)
 		r:Hide(); win.split:Hide()
 		if r.bar then r.bar:Hide() end
 	end
@@ -411,7 +450,7 @@ end
 
 -- The bid panel shows beside the List while a Raid matters to me
 function M.HasPanel()
-	return M.tab == "lists" and G() ~= nil and Raid.Current() ~= nil
+	return M.tab == "lists" and G() ~= nil and Raid.Current() ~= nil and not M.PoppedOut()
 end
 
 -- ---------------------------------------------------------------- resizing by an outline (decision 50)
@@ -551,7 +590,7 @@ local dirty
 function M.Dirty()
 	if dirty then return end
 	dirty = true
-	ns.After(0.05, function() dirty = false; M.Render() end)
+	ns.After(0.05, function() dirty = false; M.Render(); M.RenderPop() end)
 end
 
 -- The List Set being looked at
@@ -568,6 +607,7 @@ function M.Render()
 	if fight() and ns.you.combat == "fade" then return end
 	M.RaidBar()
 	-- what stays put above the page (Settings' sub tabs), drawn first so the page starts below it
+	local pinBefore = M.pinH or 0
 	M.pinH = 0
 	if M.tab == "settings" and G() then
 		local pin = win.pin
@@ -575,7 +615,14 @@ function M.Render()
 		M.SettingsTabs(pin)
 		pin:End()
 		M.pinH = math.floor(pin.content:GetHeight() + 0.5)
+	elseif M.tab == "log" and G() then
+		-- the Log draws its own strip as it goes (decision 175): until then it keeps the height it had, so the strip
+		-- isn't hidden for a moment, which would take the keyboard from Find while it's being typed in
+		M.pinH = pinBefore
 	end
+	-- the Lists draw the strip under the page as they go (decision 176), keeping its height until then
+	if not (M.tab == "lists" and G()) then M.pinBotH = 0 end
+	local placed, placedBot = M.pinH, M.pinBotH or 0
 	M.Layout()
 	if win.pin.scroll.bar then win.pin.scroll.bar:Hide() end
 	local g = G()
@@ -636,6 +683,11 @@ function M.Render()
 		end
 	end)
 	if not ok then ns.Error(err) end
+	-- a page that drew its own strip as it went (the Log, decision 175; the Lists, decision 176) is placed by it now
+	if M.pinH ~= placed or (M.pinBotH or 0) ~= placedBot then
+		M.Layout()
+		if win.pin.scroll.bar then win.pin.scroll.bar:Hide() end
+	end
 end
 
 for _, msg in ipairs({ "Entry", "Call", "Group", "Roster", "Items", "Loot", "Sync", "Bell", "GuildChanged", "Login" }) do
@@ -906,7 +958,7 @@ ns.Listen("Login", function() local g = G(); M.logSeen = g and #g.log or 0; M.se
 local function fightStarts()
 	-- no box of the window keeps the keyboard in a fight
 	if win then
-		for _, body in ipairs({ win.left, win.right, win.pin }) do
+		for _, body in ipairs({ win.left, win.right, win.pin, win.pinBottom }) do
 			for _, e in ipairs(body.pools.edit or {}) do if e:HasFocus() then e:ClearFocus() end end
 		end
 	end
@@ -916,6 +968,8 @@ local function fightStarts()
 	elseif win and win:IsShown() then
 		M.Render()
 	end
+	-- the bid panel's own window fades or locks with the main window (decision 172)
+	M.RenderPop()
 	if M.resizing then M.StopResize() end
 end
 -- Combat can end while the boss fight goes on (an intermission): the window comes back once both are over, when the
@@ -1038,6 +1092,9 @@ function M.RaidBar()
 		raidButton(1, L["End Raid"], function()
 			D.Confirm(L["End Raid"], L["End tonight's Raid? Awards stop until a Raid starts again. Attendance is kept."], L["End Raid"], function() act("EndRaid", mine.id, "end") end, L["Keep raiding"])
 		end, { disabled = locked, why = lockWhy })
+		-- the bid panel in a window of its own, or back in here (decision 172)
+		local words, tip = M.PopButtonWords()
+		raidButton(2, words, function() M.PopOut(not ns.you.popOut) end, { tip = tip })
 	elseif cur and officer() then
 		raidButton(1, M.TookFromMe(g, cur) and L["Take it back"] or L["Take over"], function() M.TakeOver(cur) end,
 			{ disabled = locked, why = lockWhy, tip = L["Any officer in the raid group can take over a running Raid. Handy if the Loot Master disconnects."] })
@@ -1378,6 +1435,7 @@ end
 local STATUS_COLOR = { P = CO.green, W = T.W, A = T.A }
 
 function M.Lists(b, g, sid)
+	M.pinBotH = 0
 	local set = sid and g.listSets[sid]
 	if not set then
 		b:Heading(L["No List Sets yet"])
@@ -1479,9 +1537,39 @@ function M.Lists(b, g, sid)
 	local cols = { { "#", 6, 26, "RIGHT" }, { L["Player"], 42 }, { L["Status"], -STATUS_X, 90 } }
 	if missOn then cols[#cols + 1] = { L["Missed"], -(MISSED_W + 10), MISSED_W, "RIGHT" } end
 	b:Header(cols, { h = 28 })
-	local first = true
+	-- decision 191 (Shweep, 9 Dec, with a screenshot of the Lists during a Raid: "Waitlist needs to be swimlaned or
+	-- something so that they are kept outside of the present list but still visible - also would be under the present
+	-- list"): during a Raid on this List Set, the Waitlist goes in a section of its own under everyone else. Display only:
+	-- each row keeps its real Position.
+	local main, waiting = {}, {}
 	for pos, pid in ipairs(l.order) do
 		if not hidden[pid] then
+			local st = onSet and not other[pid] and r.status[pid]
+			if st == "W" then waiting[#waiting + 1] = pos else main[#main + 1] = pos end
+		end
+	end
+	local rows = main
+	if #waiting > 0 then
+		rows = {}
+		for _, pos in ipairs(main) do rows[#rows + 1] = pos end
+		rows[#rows + 1] = "waitlist"
+		for _, pos in ipairs(waiting) do rows[#rows + 1] = pos end
+	end
+	local first = true
+	for _, pos in ipairs(rows) do
+		local pid = pos ~= "waitlist" and l.order[pos]
+		if pos == "waitlist" then
+			b:Custom("wlhead", function(p)
+				local h = CreateFrame("Frame", nil, p)
+				h.bg = h:CreateTexture(nil, "BACKGROUND")
+				h.bg:SetAllPoints()
+				h.bg:SetColorTexture(T.W[1], T.W[2], T.W[3], 0.10)
+				h.text = UI.Text(h, "tinyBold")
+				h.text:SetPoint("LEFT", 12, 0)
+				return h
+			end, 22).text:SetText(UI.Color(L["Waitlist"], T.W) .. "  " .. UI.Color(#waiting == 1 and L["1 Player"] or string.format(L["%d Players"], #waiting), T.dim))
+			first = true
+		elseif pid then
 			local row = b:Custom("prow", makeRow, ROW_H)
 			local pl = g.players[pid]
 			local tags = {}
@@ -1503,17 +1591,22 @@ function M.Lists(b, g, sid)
 		end
 	end
 	b:BoxEnd()
-	b:Row()
-	b:Button(L["Copy for Discord"], function() D.ShowText(L["Copy for Discord"], C.ListText(g, l.id, awayGuests(g, sid))) end,
+	-- Copy for Discord, Shuffle and + New List stay put under the page while the List scrolls (decision 176)
+	local foot = win.pinBottom
+	foot:Begin()
+	foot:Row()
+	foot:Button(L["Copy for Discord"], function() D.ShowText(L["Copy for Discord"], C.ListText(g, l.id, awayGuests(g, sid))) end,
 		{ icon = UI.ICON.copy, iconSize = 13, tip = L["The List as numbered lines, ready to paste into Discord. Guests who aren't here are left out."] })
 	if canList(sid) then
 		-- decision 107: Lists shuffle only until the List Set's first Raid, with a reason
 		local canShuffle = E.CanShuffle(g, l.id)
-		b:Button(L["Shuffle"], function() M.ShuffleList(g, l.id) end, { disabled = fight() or not canShuffle,
+		foot:Button(L["Shuffle"], function() M.ShuffleList(g, l.id) end, { disabled = fight() or not canShuffle,
 			why = fight() and WHY.combat or not canShuffle and WHY["after-raid"] or nil })
-		b:Button(L["New List"], function() M.NewList(g, sid) end, { disabled = fight(), icon = UI.ICON.plus, iconSize = 12 })
+		foot:Button(L["New List"], function() M.NewList(g, sid) end, { disabled = fight(), icon = UI.ICON.plus, iconSize = 12 })
 	end
-	b:EndRow()
+	foot:EndRow()
+	foot:End()
+	M.pinBotH = math.floor(foot.content:GetHeight() + 0.5)
 end
 
 -- Shuffle with a reason for the Log; Weapon or Armor takes the other along as its reverse (decision 107)
@@ -1702,10 +1795,11 @@ local function nextUp(g, r, lid)
 	return nil
 end
 
-function M.WinnerLine(g, e)
+-- noNext: leave out who's next up (an older Award's, where that has moved on since)
+function M.WinnerLine(g, e, noNext)
 	local r = g.raids[e.raid]
 	if e.k == "award" then
-		local nx = nextUp(g, r, e.list)
+		local nx = not noNext and nextUp(g, r, e.list)
 		local line = string.format(L["%s wins %s on the %s List."], E.PlayerName(g, e.to), itemText(e.item), g.lists[e.list] and g.lists[e.list].name or "?")
 		if nx then line = line .. " " .. string.format(L["Next up: %s."], E.PlayerName(g, nx)) end
 		return line
@@ -1791,6 +1885,35 @@ function M.FixedLC(g)
 end
 local RESET_LC = L["This item's bids were reset, so it stays as it is until the Award."]
 
+-- A Raid's n newest Awards and Awards Without Suicide, not undone, newest first
+function M.LastAwards(g, rid, n)
+	local out = {}
+	for i = #g.log, 1, -1 do
+		local e = g.log[i]
+		if e.raid == rid and (e.k == "award" or e.k == "award-no-suicide") and not g.undone[e.id] then
+			out[#out + 1] = e
+			if #out >= n then break end
+		end
+	end
+	return out
+end
+
+-- The line under an Award in the Last 3 Suicides box: who got it on which List (and, for the newest, who's next up),
+-- or an Award Without Suicide's note and who it was given to
+function M.SuicideLine(g, e, newest)
+	if e.k == "award" then
+		local l = g.lists[e.list]
+		local line = string.format(L["%s on the %s List."], E.PlayerName(g, e.to), l and l.name or "?")
+		local nx = newest and nextUp(g, g.raids[e.raid], e.list)
+		if nx then line = line .. " " .. string.format(L["Next up: %s."], E.PlayerName(g, nx)) end
+		return line
+	end
+	local note = e.note or ""
+	if not note:match("[%.!?]$") then note = note .. "." end
+	if e.to and e.to ~= "" then note = note .. string.format(L[" Given to %s."], e.to) end
+	return note
+end
+
 -- The newest Award or Award Without Suicide of a Raid, not undone
 function M.LastAward(g, rid)
 	for i = #g.log, 1, -1 do
@@ -1807,7 +1930,8 @@ function M.Reason(code) return code and (REASONS[code] or code) end
 
 local function answerLists(g, r, call)
 	local out = { waiting = {}, passed = {}, auto = {}, none = {}, nocf = {}, unknown = {}, cant = {} }
-	local nocf = Sync.NoCF(g, call)
+	-- for the first few seconds of a call, nobody counts as without CrownFall yet (decision 189)
+	local nocf = Sync.AckWaiting(call) and {} or Sync.NoCF(g, call)
 	local me = E.PlayerOfChar(g, ns.Me())
 	for _, pid in ipairs(call.asked or {}) do
 		local a = call.e.answers[pid]
@@ -1833,6 +1957,127 @@ function M.Panel(b, g)
 	local r, mine = Raid.Current(), Raid.Mine()
 	if not r then return end
 	if mine then M.LMPanel(b, g, mine) else M.RaiderPanel(b, g, r) end
+end
+
+-- ---------------------------------------------------------------- the bid panel in a window of its own (decision 172)
+
+-- Shweep, 9 Dec: "need a way for loot master to pop-out the bid panel as it's own window for them to use", then "LM
+-- icon in mini panel to open and close it + the option from main window"; then "bid panel would just be rezsizing
+-- it's height I think". The Loot Master's own: out while they choose it and their Raid runs, so it comes back out at
+-- their next Start Raid. Its X puts it back in the main window, where the Lists take the whole width while it's out.
+-- It keeps its own place and height, with the character's other choices, and follows Size and In combat.
+M.POP_W, M.POP_H, M.POP_MIN_H = 340, 520, 240
+local pop
+local function popSave()
+	if not pop then return end
+	local l, t = pop:GetLeft(), pop:GetTop()
+	local s = pop:GetScale() or 1
+	ns.you.pop = ns.you.pop or {}
+	if l and t then ns.you.pop.x, ns.you.pop.y = l * s, t * s end
+	ns.you.pop.h = math.floor((pop:GetHeight() or M.POP_H) + 0.5)
+end
+local function popPlace()
+	local p, s = ns.you.pop or {}, UI.Size("winScale")
+	pop:SetScale(s)
+	pop.scale = s
+	pop:SetSize(M.POP_W, math.max(M.POP_MIN_H, p.h or M.POP_H))
+	pop:ClearAllPoints()
+	if p.x and p.y then pop:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", p.x / s, p.y / s)
+	else pop:SetPoint("RIGHT", UIParent, "RIGHT", -60, 40) end
+end
+local function makePop()
+	local f = CreateFrame("Frame", "CrownFallBids", UIParent)
+	f:SetFrameStrata("HIGH")
+	f:SetToplevel(true)
+	f:SetClampedToScreen(true)
+	f:EnableMouse(true)
+	f:SetMovable(true)
+	f.shape = UI.Shape(f, f, { r = 6, fill = T.win, edge = T.edge, sub = -8 })
+	local bar = CreateFrame("Frame", nil, f)
+	bar:SetPoint("TOPLEFT", 1, -1)
+	bar:SetPoint("TOPRIGHT", -1, -1)
+	bar:SetHeight(34)
+	bar.shape = UI.Shape(bar, bar, { r = 5, top = true, fill = T.title, edge = T.title })
+	line(bar, T.line, "BOTTOM")
+	bar:EnableMouse(true)
+	bar:RegisterForDrag("LeftButton")
+	bar:SetScript("OnDragStart", function() if not fight() then f:StartMoving() end end)
+	bar:SetScript("OnDragStop", function() f:StopMovingOrSizing(); popSave() end)
+	UI.Tip(bar, nil, L["Drag to move the bid panel"])
+	f.crown = bar:CreateTexture(nil, "ARTWORK")
+	f.crown:SetSize(18, 18)
+	f.crown:SetPoint("LEFT", 10, 0)
+	f.crown:SetTexture(UI.ICON.crown)
+	f.title = UI.Text(bar, "panelTitle")
+	f.title:SetPoint("LEFT", f.crown, "RIGHT", 7, 0)
+	f.title:SetText(L["Bids"])
+	f.close = UI.Button(bar, "", 26, 26, function() M.PopOut(false) end, "icon")
+	UI.SetIcon(f.close, UI.ICON.close, 11)
+	f.close:SetPoint("RIGHT", -5, 0)
+	UI.Tip(f.close, L["Put it back"], L["Puts the bid panel back in the main window."])
+	f.body = UI.Body(f)
+	f.body.widthFrom = function() return M.POP_W - 10 end
+	f.body.scroll:SetPoint("TOPLEFT", 1, -36)
+	f.body.scroll:SetPoint("BOTTOMRIGHT", -9, 20)
+	-- its height, from the grip at the bottom right: the width stays
+	f.grip = CreateFrame("Button", nil, f)
+	f.grip:SetSize(16, 16)
+	f.grip:SetPoint("BOTTOMRIGHT", -3, 3)
+	f.grip:SetNormalTexture("Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-Up")
+	f.grip:SetHighlightTexture("Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-Highlight")
+	f.grip:SetPushedTexture("Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-Down")
+	UI.Tip(f.grip, nil, L["Drag to make the bid panel taller or shorter"])
+	f.grip:SetScript("OnMouseDown", function()
+		if fight() then return end
+		local _, y0 = GetCursorPosition()
+		local h0, es = f:GetHeight(), f:GetEffectiveScale() or 1
+		local most = math.max(M.POP_MIN_H, (UIParent:GetHeight() or 800) / (f:GetScale() or 1) - 20)
+		f.grip:SetScript("OnUpdate", function()
+			local _, y = GetCursorPosition()
+			f:SetHeight(math.floor(math.max(M.POP_MIN_H, math.min(most, h0 + (y0 - y) / es)) + 0.5))
+		end)
+	end)
+	f.grip:SetScript("OnMouseUp", function()
+		f.grip:SetScript("OnUpdate", nil)
+		popSave()
+		UI.ScrollUpdate(f.body.scroll)
+	end)
+	f:SetScript("OnHide", function() f.grip:SetScript("OnUpdate", nil) end)
+	f:Hide()
+	return f
+end
+
+-- Is the bid panel out in its own window? The Loot Master's choice, while their Raid runs
+function M.PoppedOut() return ns.you ~= nil and ns.you.popOut == true and Raid.Mine() ~= nil end
+function M.PopShown() return pop ~= nil and pop:IsShown() end
+function M.PopOut(on)
+	ns.you.popOut = on and true or nil
+	M.RenderPop()
+	M.Dirty()
+	if ns.Minimap then ns.Minimap.Render() end
+end
+function M.RenderPop()
+	local g = G()
+	if not (g and M.PoppedOut()) or (fight() and ns.you.combat == "fade") then
+		if pop then pop:Hide() end
+		return
+	end
+	pop = pop or makePop()
+	local opening = not pop:IsShown()
+	if opening or pop.scale ~= UI.Size("winScale") then popPlace() end
+	pop:Show()
+	local b = pop.body
+	b:Begin()
+	local ok, err = pcall(M.LMPanel, b, g, Raid.Mine())
+	b:End()
+	if not ok then ns.Error(err) end
+	-- decision 183: once more after the game has laid the window out, so its height is the one it opened at
+	if opening then ns.After(0, function() if pop:IsShown() then UI.ScrollUpdate(pop.body.scroll) end end) end
+end
+-- the main window's way in and out of it: a button in the Raid bar, for the Loot Master
+function M.PopButtonWords()
+	if ns.you.popOut then return L["Put bids back"], L["Puts the bid panel back in the main window."] end
+	return L["Pop out bids"], L["Opens the bid panel in a window of its own, to move anywhere. The Lists then take the whole window."]
 end
 
 local function namesOf(g, list)
@@ -1890,31 +2135,62 @@ end
 
 function M.LMPanel(b, g, r)
 	local locked = fight()
-	-- the winner line after an Award
+	-- decision 185 (Shweep, 9 Dec, with a screenshot of the Winner line: "instead of this the most recent 3 items and
+	-- undo buttons beside them (numbered and titled last 3 Suicides)", then "sorry forget hiding the loot title just able
+	-- to dismiss that message"): the Raid's 3 newest Awards, newest first, each with its winner line to copy and its
+	-- Undo. Its X hides it until the next Award; Undo the last Award stands in for it then.
 	local w = M.winner
-	if w and g.byId[w.id] and not g.undone[w.id] then
+	local recent = M.LastAwards(g, r.id, 3)
+	local newest = recent[1]
+	local boxShown = newest and M.lastHidden ~= newest.id
+	if boxShown then
 		b:BoxStart("win", { gap = 12 })
-		b:Label(L["Winner line"], T.gem2, { after = 3 })
-		b:Text(w.text)
+		b:Row(18)
+		b:Label(L["Last 3 Suicides"], T.gem2)
 		local others = {}
 		for _, o in ipairs(E.Running(g, ns.Now())) do if o.id ~= r.id and o.set == r.set then others[#others + 1] = o.lm end end
-		b:Dim(#others > 0 and string.format(L["Absent Players, hidden Guests and %s's group stayed put."], table.concat(others, ", "))
+		b:InfoTip(L["Last 3 Suicides"], #others > 0 and string.format(L["Absent Players, hidden Guests and %s's group stayed put."], table.concat(others, ", "))
 			or L["Absent Players and hidden Guests stayed put."])
-		local tags = { posted = UI.Color(Raid.ChatChannel() == "PARTY" and L["Posted in party chat"] or L["Posted in raid chat"], CO.green), off = UI.Color(L["Not posted"], CO.dim), held = UI.Color(L["Not posted"], CO.amber) }
-		b:Text(tags[w.tag] or "", { font = "smallBold" })
-		b:Row(26)
-		b:Button(w.tag == "posted" and L["Copy it to chat yourself"] or L["Copy it"], function() D.ShowText(L["Winner line"], w.text) end, { h = 24, icon = UI.ICON.copy, iconSize = 12 })
-		b:Button(L["Undo"], function() M.Undo(w.id) end, { h = 24, icon = UI.ICON.undo, iconSize = 12, disabled = locked })
+		b:Button("", function() M.lastHidden = newest.id; M.Dirty() end, { h = 18, w = 18, style = "bare", icon = UI.ICON.close, iconSize = 9,
+			right = true, tipTitle = L["Hide"], tip = L["It shows again after the next Award."] })
 		b:EndRow()
-		if w.why then b:Dim(w.why) end
+		local open = Sync.call and Sync.call.open and Sync.call.e
+		local ctx = ns.Ctx()
+		for i, e in ipairs(recent) do
+			b:Row(24)
+			b:Text(i .. ".", { color = T.dim, width = 14, gap = 6 })
+			local ok, why = E.CanUndo(g, e.id, ctx)
+			local whyText = open and L["Not while a call for bids is open. Award or reset bids first."] or (not ok and M.Why(why)) or nil
+			b:Button(L["Undo"], function() M.Undo(e.id) end, { h = 22, icon = UI.ICON.undo, iconSize = 11, right = true,
+				disabled = locked or open or not ok, why = whyText })
+			b:Button("", function() D.ShowText(L["Winner line"], M.WinnerLine(g, e, i > 1)) end,
+				{ h = 22, w = 22, style = "bare", icon = UI.ICON.copy, iconSize = 12, right = true, tipTitle = L["Copy the winner line"] })
+			b:Text(itemText(e.item))
+			b:EndRow()
+			b:Indent(20)
+			b:Text(M.SuicideLine(g, e, i == 1), { font = "small", color = T.no, after = 4 })
+			-- the newest one's winner line, when it wasn't posted, and why
+			if i == 1 and w and w.id == e.id and w.tag ~= "posted" then
+				b:Text(L["Not posted"], { font = "smallBold", color = w.tag == "held" and T.amber or T.dim, after = 2 })
+				if w.why then b:Dim(w.why, { after = 4 }) end
+			end
+			b:Indent(0)
+		end
 		b:BoxEnd()
 	end
 	-- the loot queue in drop order (decision 54): a card for each item, under its boss
 	b:Heading(L["Loot"], { tip = L["Items are awarded one at a time, in the order they dropped."] })
 	-- the group's threshold above the guild's lowest quality (decision 102): say what slips past
+	-- decision 184 (Shweep, 9 Dec: "this should be able to be dismissed until the raid ends - then it shows up next
+	-- time"): its X hides it for this Raid, remembered on the character so a reload keeps it hidden
 	local thr, min = Raid.ThresholdAbove()
-	if thr and r.lm == ns.Me() then
+	if thr and r.lm == ns.Me() and ns.you.thrHidden ~= r.id then
 		b:BoxStart("warn", { gap = 8 })
+		b:Row(18)
+		b:Label(L["Loot threshold"], T.no)
+		b:Button("", function() ns.you.thrHidden = r.id; M.Dirty() end, { h = 18, w = 18, style = "bare", icon = UI.ICON.close, iconSize = 9,
+			right = true, tipTitle = L["Hide for this Raid"], tip = L["It shows again at your next Raid."] })
+		b:EndRow()
 		b:Text(string.format(L["The group's loot threshold is %s, but the guild wants %s and up. An item under %s that someone else loots never reaches your screen. Set the threshold to %s, or open the corpses yourself."],
 			C.QualityName(thr), C.QualityName(min), C.QualityName(thr), C.QualityName(min)), { font = "small", color = T.no })
 		b:BoxEnd()
@@ -1967,7 +2243,7 @@ function M.LMPanel(b, g, r)
 	b:EndRow()
 	if not up then
 		local last = M.LastAward(g, r.id)
-		if last and not w then b:Button(L["Undo the last Award"], function() M.Undo(last.id) end, { disabled = locked }) end
+		if last and not boxShown then b:Button(L["Undo the last Award"], function() M.Undo(last.id) end, { disabled = locked }) end
 		return
 	end
 	b:Rule()
@@ -2003,7 +2279,7 @@ function M.LMPanel(b, g, r)
 			M.lid = l.id
 			if E.UsualList(g, r.set, up.item) ~= l.id and up.item.id then ns.Record("ChangeSetting", "usual", { item = up.item.id, list = l.name }) end
 			M.Dirty()
-		end, { h = 24, style = "pill", selected = l.id == lid, minW = 50, gap = 6, disabled = Sync.call and Sync.call.key == up.key and Sync.call.open })
+		end, { h = 24, style = "pill", selected = l.id == lid, minW = 50, gap = 6, wrap = true, disabled = Sync.call and Sync.call.key == up.key and Sync.call.open })
 	end
 	b:EndRow()
 	local call = Sync.call
@@ -2042,12 +2318,12 @@ function M.LMPanel(b, g, r)
 		end, { h = 30, w = 34, icon = UI.ICON.refresh, iconSize = 14, disabled = locked, tipTitle = L["Reset bids"], tip = L["Reset bids: clear everyone's answers, so you can call for bids again"] })
 	end
 	b:Button(L["Award Without Suicide"], function() M.NoSuicide(g, r, up) end,
-		{ h = 30, disabled = locked or waits, why = waits and waitWhy or nil,
+		{ h = 30, wrap = true, disabled = locked or waits, why = waits and waitWhy or nil,
 		  tip = L["Award Without Suicide is for passed or sharded items. Other covers anything else."] })
 	b:EndRow()
 	if waits then b:Dim(L["Award waits until the call closes."]) end
 	local last = M.LastAward(g, r.id)
-	if last and not (w and w.id == last.id) then
+	if last and not boxShown then
 		b:Button(L["Undo the last Award"], function() M.Undo(last.id) end, { disabled = locked, icon = UI.ICON.undo, iconSize = 13 })
 	end
 end
@@ -2216,11 +2492,8 @@ function M.CallBox(b, g, r, up, call, locked)
 		if isTop then b:Text(L["Wins"], { font = "bold", color = T.white, right = true })
 		elseif st == "P" or st == "W" then
 			-- decision 38: the Loot Master can always award to anyone; for an LC item, the loot council's pick
-			b:Button(L["Award"], function()
-				D.Confirm(L["Award"], string.format(L["Award %s to %s? %s is the top bidder. %s drops to the bottom among tonight's Present Players on the %s List."],
-					C.ItemName(up.item) or "?", E.PlayerName(g, pid), top and E.PlayerName(g, top) or "?", E.PlayerName(g, pid), l and l.name or "?"),
-					L["Award"], function() M.DoAward(g, r, up, call, pid) end, L["Not now"])
-			end, { h = 22, right = true, disabled = locked or call.open, why = call.open and L["Award waits while the call is open. Close now ends it early."] or nil })
+			b:Button(L["Award"], function() M.AwardOver(g, r, up, call, pid, top, l) end,
+				{ h = 22, right = true, disabled = locked or call.open, why = call.open and L["Award waits while the call is open. Close now ends it early."] or nil })
 		end
 		b:EndRow()
 		if sub then
@@ -2238,33 +2511,80 @@ function M.CallBox(b, g, r, up, call, locked)
 	end
 end
 
-function M.DoAward(g, r, up, call, winner)
+function M.DoAward(g, r, up, call, winner, why)
 	if fight() then ns.Print(M.Why("combat")); return end
 	local bidders = E.Bidders(g, call.e)
 	local answers = Sync.Summary(g, call)
-	local e = act("Award", r.id, up.key, call.e.list, winner, bidders, answers)
+	local e = act("Award", r.id, up.key, call.e.list, winner, bidders, answers, why)
 	if not e then return end
 	if call.open then Sync.Close("award") end
 	Sync.Done()
 	M.PostWinner(g, e)
 end
 
+-- Award to a bidder who isn't the top bidder (decision 187): it asks why, and Award waits until there's a reason. An
+-- LC item is the loot council's pick, so it only asks first, as before.
+function M.AwardOver(g, r, up, call, pid, top, l)
+	local ask = string.format(L["Award %s to %s? %s is the top bidder. %s drops to the bottom among tonight's Present Players on the %s List."],
+		C.ItemName(up.item) or "?", E.PlayerName(g, pid), top and E.PlayerName(g, top) or "?", E.PlayerName(g, pid), l and l.name or "?")
+	if E.IsLC(g, up.item) or not top or top == pid then
+		D.Confirm(L["Award"], ask, L["Award"], function() M.DoAward(g, r, up, call, pid) end, L["Not now"])
+		return
+	end
+	D.Show({ title = L["Award"], text = ask,
+		fields = { { string.format(L["Why %s and not %s? Raiders can see it in the Log."], E.First(E.PlayerName(g, pid)) or "?", E.First(E.PlayerName(g, top)) or "?"), "" } },
+		buttons = {
+			{ L["Award"], function(why) M.DoAward(g, r, up, call, pid, why) end,
+			  needs = function(v) if (v[1] or ""):match("%S") then return true end; return false, L["Say why first. They aren't the top bidder."] end },
+			{ L["Not now"], nil, focus = true },
+		} })
+end
+
+-- The names that start with what's typed, for Given to (decision 190): tonight's Present Players, then anyone else in
+-- the group, the first in order that fits
+function M.GroupNameFor(g, r, typed)
+	typed = (typed or ""):lower()
+	if typed == "" then return nil end
+	local names = {}
+	for pid, st in pairs(r and r.status or {}) do if st == "P" then names[#names + 1] = E.PlayerName(g, pid) end end
+	table.sort(names)
+	local more = {}
+	for key in pairs(Raid.Group()) do more[#more + 1] = E.Display(key) end
+	table.sort(more)
+	for _, n in ipairs(more) do names[#names + 1] = n end
+	for _, n in ipairs(names) do
+		if type(n) == "string" and n:lower():sub(1, #typed) == typed then return n end
+	end
+	return nil
+end
+
+-- Award Without Suicide: a pick, and what happened, every time (decision 186; Shweep, 9 Dec: "notes for time when no
+-- suicied need to be required to be filled"). Given to stays optional, and fills in names from the group (190).
+local NOTE_HINT = { Passed = L["Like: nobody needed it"], Sharded = L["Like: nobody here could use it"], Other = L["Like: the bank keeps it for crafting"] }
 function M.NoSuicide(g, r, up)
 	local call = Sync.call
 	if call and (call.key ~= up.key or not call.e) then call = nil end
-	D.Show({ title = L["Award Without Suicide"], text = string.format(L["%s: nobody moves on any List, and the note goes in the Log."], C.ItemName(up.item) or "?") .. " " .. L["Award Without Suicide is for passed or sharded items. Other covers anything else."] .. "\n\n" .. L["Pick a note below. Raiders can see it."],
-		choices = { { L["Passed"], "Passed" }, { L["Sharded"], "Sharded" },
-			{ L["Other"], "Other", tip = L["For anything else. Say what happened, and pick who got it below."], onPick = function(f) if f.fields and f.fields[1] then f.fields[1]:SetFocus() end end } },
-		fields = { { L["For Other, what happened"], "" }, { L["Given to (optional)"], "" } }, buttons = {
+	local function hint(f, key) if f.fields and f.fields[1] then UI.EditHint(f.fields[1], NOTE_HINT[key]); f.fields[1]:SetFocus() end end
+	D.Show({ title = L["Award Without Suicide"], text = string.format(L["%s: nobody moves on any List, and the note goes in the Log."], C.ItemName(up.item) or "?") .. " " .. L["Award Without Suicide is for passed or sharded items. Other covers anything else."] .. "\n\n" .. L["Pick a note below and say what happened. Raiders can see it."],
+		choices = { { L["Passed"], "Passed", onPick = function(f) hint(f, "Passed") end }, { L["Sharded"], "Sharded", onPick = function(f) hint(f, "Sharded") end },
+			{ L["Other"], "Other", tip = L["For anything else. Say what happened, and pick who got it below."], onPick = function(f) hint(f, "Other") end } },
+		fields = { { L["What happened"], "" }, { L["Given to (optional)"], "", hint = L["Start typing a name"], complete = function(t) return M.GroupNameFor(g, r, t) end } },
+		buttons = {
 			{ L["Award Without Suicide"], function(_, choice, v)
-				if not choice then ns.Print(L["Pick a note first: Passed, Sharded or Other."]); return true end
-				local note = choice == "Other" and ("Other: " .. (v[1] or "")) or L[choice]
+				-- the Log then reads "Note: Sharded. Nobody here could use it"; for Other, the words alone
+				local words = (v[1] or ""):match("^%s*(.-)[%s%.]*$")
+				words = words:sub(1, 1):upper() .. words:sub(2)
+				local note = choice == "Other" and words or (L[choice] .. ". " .. words)
 				local answers = call and Sync.Summary(g, call) or nil
 				local to = v[2] and v[2]:match("^%s*(.-)%s*$") or ""
 				local e = act("AwardNoSuicide", r.id, up.key, note, to ~= "" and to or nil, answers)
 				if not e then return true end
 				if call then if call.open then Sync.Close("award") end; Sync.Done() end
 				M.PostWinner(g, e)
+			end, needs = function(v, choice)
+				if not choice then return false, L["Pick Passed, Sharded or Other first."] end
+				if not (v[1] or ""):match("%S") then return false, L["Say what happened first, so everyone knows."] end
+				return true
 			end },
 			{ L["Cancel"], nil, focus = true },
 		} })
@@ -2336,7 +2656,7 @@ function M.RaiderPanel(b, g, r)
 		end
 		b:Dim(string.format(L["When %s calls for bids, a window comes up to answer Need or Pass."], r.lm))
 	else
-		local item = call.itemRec or Raid.Item(call.item)
+		local item = ns.Sync.CallItem(call)
 		local card = b:Custom("lootcard", M.MakeCard, 48, { after = 4 })
 		card:Fill(item, true, item and E.IsLC(g, item))
 		UI.Tip(card, nil, nil)
@@ -2465,6 +2785,34 @@ local function inGroup(g, pid, group)
 	return nil
 end
 
+-- Which CrownFall a Present Player has, for an officer's Attendance (decision 178): "none" when none of their
+-- characters was heard from while in the group, "older" with the version when it's older than the newest heard, or
+-- nil. Someone who came along in the last VERSION_WAIT seconds (or everyone, after this copy's login) gets that long to
+-- answer first, and Attendance looks again then.
+local function cfState(g, pid, where)
+	local v = Sync.VersionOf(g, pid)
+	if v == nil then
+		if not where then return nil end
+		local pl, now = g.players[pid], ns.Now()
+		local wait = Sync.VersionWait()
+		for key in pairs(pl and pl.chars or {}) do
+			local j = Raid.joined[key]
+			if j then wait = math.max(wait, Sync.VERSION_WAIT - (now - j.t)) end
+		end
+		if wait > 0 then
+			if not M.cfWait then
+				M.cfWait = true
+				ns.After(wait + 1, function() M.cfWait = nil; M.Dirty() end)
+			end
+			return nil
+		end
+		return "none"
+	end
+	local newest = Sync.NewestVersion()
+	if newest and Sync.CompareVersions(v, newest) == -1 then return "older", v, newest end
+	return nil
+end
+
 -- Add someone: find them by name, or roll them in as a new Player
 function M.AddSomeone(g, r)
 	D.Show({ title = L["Add someone"], text = L["Type their name: First Last, or a first name only one Player has. Someone new gets a random spot below the top of each List."],
@@ -2554,6 +2902,27 @@ function M.Attendance(b, g, sid)
 		or string.format(L["Who's here tonight in %s."], set and set.name or "?"), { font = "small", color = T.dim })
 	b:InfoTip(L["Status"], L["When someone wins, Present and Waitlist Players below them move up. Absent Players stay where they are. Nobody's status changes by itself, so someone who pops out to repair stays Present."])
 	b:EndRow()
+	-- who has no CrownFall or an older one, for officers (decision 178; Shweep, 9 Dec: "can attendance notify if
+	-- someone does not have crownfall or does not have the latest version of it?"); each name below says which
+	local cf = {}
+	if officer() and not outside then
+		local none, older = 0, 0
+		for pid in pairs(set and set.members or {}) do
+			if (r.status[pid] or "A") == "P" then
+				local state, v, newest = cfState(g, pid, inGroup(g, pid, group))
+				if state then cf[pid] = { state, v, newest } end
+				if state == "none" then none = none + 1 elseif state == "older" then older = older + 1 end
+			end
+		end
+		if none > 0 then
+			b:Text(none == 1 and L["1 Present Player has no CrownFall."] or string.format(L["%d Present Players have no CrownFall."], none),
+				{ font = "small", color = T.amber })
+		end
+		if older > 0 then
+			b:Text(older == 1 and L["1 Present Player has an older CrownFall."] or string.format(L["%d Present Players have an older CrownFall."], older),
+				{ font = "small", color = T.amber })
+		end
+	end
 	-- the other group (decision 53: Hide the other group), and a Player on both List Sets who's in the other List Set's
 	-- Raid tonight (decision 151): they say where, with no buttons, so nobody is in two Raids at once
 	local other = {}
@@ -2632,6 +3001,9 @@ function M.Attendance(b, g, sid)
 		-- decision 139: Present in the group and Absent outside it go without saying; the other way round shows, in amber
 		elseif where then if st ~= "P" then lines[#lines + 1] = UI.Color(L["In the raid group"], T.amber) end
 		elseif st == "P" and not outside then lines[#lines + 1] = UI.Color(L["Not in the raid group"], T.amber) end
+		local mark = cf[pid]
+		if mark and mark[1] == "none" then lines[#lines + 1] = UI.Color(L["No CrownFall"], T.amber)
+		elseif mark then lines[#lines + 1] = UI.Color(string.format(L["CrownFall %s, older than %s"], mark[2], mark[3]), T.amber) end
 		-- under the name: alts, then missed weeks (decisions 74 and 88)
 		local pl = g.players[pid]
 		local alts = {}
@@ -2794,6 +3166,10 @@ local function wordsOf(g, e)
 	local w = c.g == g and c.words[e.id]
 	if not w then
 		w = (C.Describe(g, e) .. " " .. (e.rec or "")):lower()
+		-- decision 182: a Need from someone not on the Lists is found by the name it kept
+		for _, a in ipairs(type(e.answers or e.cleared) == "table" and (e.answers or e.cleared) or {}) do
+			if type(a) == "table" and type(a.p) == "string" and not g.players[a.p] then w = w .. " " .. a.p:lower() end
+		end
 		if c.g == g then c.words[e.id] = w end
 	end
 	return w
@@ -2845,6 +3221,74 @@ function M.LogMenu(anchor)
 	-- included (decision 148; Shweep, 9 Dec: "can filter drop down be just a tad taller so it doesn't need to scroll");
 	-- 520 since Worth a look joined Show (decision 168)
 	end, 240, { maxH = LOG_MENU_TALL })
+end
+
+-- Decision 182 (Shweep, 9 Dec: "log should have a record of all needs and what position they were when they needed so
+-- people can look back at an award and see what happened there"; then "link is fine"): under an Award, a link with how
+-- many said Need opens who did, in Position order, each with where they stood just before it, whether they were
+-- Present, and whether they won; then who passed and who didn't answer. An entry marked Worth a look starts open.
+M.needsOpen = {}
+local NEED_ST = { P = { "Present", "P" }, W = { "Waitlist", "W" } }
+function M.LogNeeds(b, g, e, startOpen)
+	if not (e.k == "award" or e.k == "award-no-suicide" or e.k == "bids-reset") then return end
+	local nd = E.Needs(g, e.id)
+	local answers = e.answers or e.cleared
+	local others = type(answers) == "table" and #answers > 0
+	if not (nd and #nd.rows > 0) and not others then return end
+	local open = M.needsOpen[e.id]
+	if open == nil then open = startOpen and true or false end
+	local n = nd and #nd.rows or 0
+	local label = open and L["Hide the answers"] or n == 0 and L["Nobody said Need"]
+		or string.format(e.k == "bids-reset" and L["%d said Need before the reset"] or L["%d said Need"], n)
+	b:Button(label, function() M.needsOpen[e.id] = not open; M.Dirty() end, { style = "link", h = 18 })
+	if not open then return end
+	local lc = e.item and E.IsLC(g, e.item)
+	for _, row in ipairs(nd and nd.rows or {}) do
+		b:Row(20)
+		if nd.list then b:Text(row.pos and C.Ordinal(row.pos) or "", { color = T.dim, width = 30, justify = "RIGHT", font = "small" }) end
+		local name = row.pid and g.players[row.pid] and E.PlayerName(g, row.pid) or E.Display(row.name) or "?"
+		b:Text(name, { font = "small" })
+		local st = NEED_ST[row.st or ""]
+		b:Tag(st and L[st[1]] or L["Absent"], st and st[2] or "A", { gap = 6 })
+		if e.k == "award" and row.pid and row.pid == e.to then b:Tag(L["Won"], "green", { gap = 6 })
+		elseif not st and e.k == "award" then b:Text(L["Absent, so they couldn't win"], { font = "small", color = T.dim, gap = 6 })
+		elseif e.k == "award" and st and not lc and row.pos and e.from and row.pos < e.from then
+			b:Text(L["Higher, passed over"], { font = "small", color = T.amber, gap = 6 })
+		end
+		b:EndRow()
+		local extra = {}
+		if row.rep then extra[#extra + 1] = string.format(L["Would replace %s"], row.rname or Raid.ReplacedNames(row.rep)) end
+		if row.chat then extra[#extra + 1] = L["Said Need in raid chat"] end
+		if #extra > 0 then
+			local base = b.extra or 0
+			b:Indent(base + (nd.list and 38 or 0))
+			b:Dim(table.concat(extra, ". ") .. ".", { after = 2 })
+			b:Indent(base)
+		end
+	end
+	if not others then return end
+	local passed, auto, nocf, none = {}, {}, {}, {}
+	for _, a in ipairs(answers) do
+		local nm = type(a.p) == "string" and g.players[a.p] and E.PlayerName(g, a.p) or E.Display(tostring(a.p or "?"))
+		if a.a == "P" then passed[#passed + 1] = a.changed and (nm .. " " .. UI.Color(L["(changed from Need)"], T.dim)) or nm
+		elseif a.a == "auto" then auto[#auto + 1] = nm .. " " .. UI.Color("(" .. (M.Reason(a.why) or "?") .. ")", T.dim)
+		elseif a.a == "nocf" then nocf[#nocf + 1] = nm
+		elseif a.a == "none" then none[#none + 1] = nm end
+	end
+	local function line(key, label, names)
+		if #names == 0 then return end
+		table.sort(names)
+		local k = e.id .. key
+		local text, more = UI.Shorten(names, M.moreOpen and M.moreOpen[k])
+		b:Text(UI.Color(label .. ": ", T.dim) .. text, { font = "small", after = 2 })
+		if more > 0 then
+			b:Button(string.format(L["+%d more"], more), function() M.moreOpen = M.moreOpen or {}; M.moreOpen[k] = true; M.Dirty() end, { style = "link", h = 18 })
+		end
+	end
+	line("p", L["Passed"], passed)
+	line("a", L["Passed automatically"], auto)
+	line("c", L["No CrownFall"], nocf)
+	line("n", L["Didn't answer"], none)
 end
 
 -- Does an entry pass the Log's Find and Filter?
@@ -2993,7 +3437,7 @@ function M.Log(b, g)
 	local about = canAct() and (L["Every change from both groups, one night at a time. You can undo tonight's entries from your group, unless something later moved the same Players."] .. " " .. clock)
 		or (L["Everything both groups did, one night at a time."] .. " " .. L["Read-only."] .. " " .. clock)
 	M.SyncNotices(b, g)
-	if #nights == 0 then b:Text(L["Nothing in the Log yet. Every change is kept here, newest first."]); return end
+	if #nights == 0 then M.pinH = 0; b:Text(L["Nothing in the Log yet. Every change is kept here, newest first."]); return end
 	local f = M.log
 	local idx = 1
 	for i, n in ipairs(nights) do if n.key == f.night then idx = i end end
@@ -3004,13 +3448,6 @@ function M.Log(b, g)
 	-- a page at a time, from the newest; a new Find, Filter or night starts at the first page again
 	local sig = table.concat({ find, tostring(f.every), tostring(f.just), tostring(f.mine), f.kind, tostring(f.list), tostring(f.hideUndone), tostring(f.marked), span and "" or f.night }, "|")
 	if f.sig ~= sig then f.sig, f.limit = sig, M.LOG_PAGE end
-	b:Row(30)
-	b:Edit(f.find or "", function(t) f.find = t; M.Dirty() end, { w = math.min(330, b:Avail() - 130), keep = true, id = "log find", hint = L["Find a Player or item"] })
-	b:InfoTip(L["Log"], about, { gap = 8 })
-	local on = M.LogFilterOn()
-	b:Button(on > 0 and string.format(L["Filter (%d)"], on) or L["Filter"], function(self) M.LogMenu(self) end,
-		{ h = 30, right = true, icon = UI.ICON.filter, iconSize = 13, style = "ghost" })
-	b:EndRow()
 	-- the night: a band with the arrows to step back and forth
 	b:BoxStart("head", { fill = T.night, edge = T.night, padY = 4, padX = 6 })
 	b:Row(28)
@@ -3051,13 +3488,27 @@ function M.Log(b, g)
 			end
 		end
 	end
+	-- Find, the Filter and its chips stay put at the top while the Log scrolls under them (decision 175; Shweep, 9 Dec:
+	-- "search and filter should be frozen at top of log for scrolling"). Drawn once the filter has counted what it hides;
+	-- the window places the page under them after
+	local top = win.pin
+	top:Begin()
+	top:Row(30)
+	top:Edit(f.find or "", function(t) f.find = t; M.Dirty() end, { w = math.min(330, top:Avail() - 130), keep = true, id = "log find", hint = L["Find a Player or item"] })
+	top:InfoTip(L["Log"], about, { gap = 8 })
+	local on = M.LogFilterOn()
+	top:Button(on > 0 and string.format(L["Filter (%d)"], on) or L["Filter"], function(self) M.LogMenu(self) end,
+		{ h = 30, right = true, icon = UI.ICON.filter, iconSize = 13, style = "ghost" })
+	top:EndRow()
 	if #chips > 0 then
-		b:Row(24)
-		for _, c in ipairs(chips) do b:Button(c[1] .. "  " .. UI.Color("x", T.dim), function() c[2](); M.Dirty() end, { h = 24, style = "chip" }) end
-		if hiddenN > 0 then b:Text(string.format(L["%d hidden"], hiddenN), { color = T.dim, font = "small" }) end
-		if #chips >= 2 then b:Button(L["Clear filters"], M.ClearLogFilters, { h = 18, style = "link" }) end
-		b:EndRow()
+		top:Row(24)
+		for _, c in ipairs(chips) do top:Button(c[1] .. "  " .. UI.Color("x", T.dim), function() c[2](); M.Dirty() end, { h = 24, style = "chip" }) end
+		if hiddenN > 0 then top:Text(string.format(L["%d hidden"], hiddenN), { color = T.dim, font = "small" }) end
+		if #chips >= 2 then top:Button(L["Clear filters"], M.ClearLogFilters, { h = 18, style = "link" }) end
+		top:EndRow()
 	end
+	top:End()
+	M.pinH = math.floor(top.content:GetHeight() + 0.5)
 	local tonight = C.NightKey(ns.Now(), off) == f.night
 	if f.just and not span then M.JustMeNight(b, g, off, f.night, #shown, tonight) end
 	-- while Find or a Filter choice other than Just me is on, how many of the night's entries show (decision 90)
@@ -3114,6 +3565,7 @@ function M.Log(b, g)
 		b:EndRow()
 		b:Indent((span and 110 or 64) + 8)
 		b:Text(desc, { after = 2 })
+		M.LogNeeds(b, g, e, marks and not undone)
 		b:Indent(0)
 		b:Rule({ color = T.sep })
 	end
@@ -3352,10 +3804,13 @@ end
 -- Officers' copies: how each officer's CrownFall, from its last hello, compares with yours
 local COPY = {
 	same = { L["Same as yours"], "green" },
-	behind = { L["Behind yours"], "amber", L["It catches up by itself once that officer is online and out of combat."] },
+	behind = { L["Behind yours"], "amber", L["It catches up by itself once that officer is online and out of combat."],
+		L["They catch up by themselves once those officers are online and out of combat."] },
 	ahead = { L["Has more than yours"], "blue", L["Yours is catching up by itself. The round arrow at the bottom asks now."] },
 	differs = { L["Different newest change"], "amber", L["Each has a change the other hasn't seen yet. They swap them by themselves. If two changes clash, the Log says so."] },
 }
+-- the ones to keep an eye on first
+local COPY_ORDER = { "behind", "differs", "ahead", "same" }
 function M.Copies(b)
 	-- Check again sits on the heading's line, not on a line of its own under the box (decision 133)
 	b:Gap(4)
@@ -3371,19 +3826,116 @@ function M.Copies(b)
 	b:Gap(-4)
 	b:Dim(L["How each officer's CrownFall compares with yours, from its last hello since you logged in. A copy says hello when it changes something or catches up."])
 	b:BoxStart("group", { padX = 12, padY = 8, gap = 8 })
-	local list = {}
-	for _, c in pairs(Sync.copies) do list[#list + 1] = c end
-	table.sort(list, function(x, y) return x.name < y.name end)
-	if #list == 0 then b:Text(L["No other officer's CrownFall heard from yet."], { font = "small", color = T.dim }) end
-	for i, c in ipairs(list) do
-		local st = COPY[Sync.CopyState(c) or "same"]
-		if i > 1 then b:Rule({ color = T.sep }) end
-		b:Row(22)
-		b:Text(c.name, { font = "bold" })
-		b:Tag(st[1], st[2])
-		b:Text(string.format(L["heard at %s"], ns.Clock(c.at)), { font = "tiny", color = T.dim, right = true })
-		b:EndRow()
-		if st[3] then b:Dim(st[3]) end
+	-- decision 180 (Shweep, 9 Dec: "need this to handle scaling better as more officers check in"): the copies come
+	-- in groups by how they compare, the ones to keep an eye on first, a row each with when it was heard and the group's
+	-- note once. Same as yours is one line of names. A group of more than 12 shows 10 and "+N more" (decision 167).
+	-- decision 181 (Shweep, 9 Dec: "what if some of them are alts, can we stack those into their own expandables?"):
+	-- an officer is one line, by their main's name, however many of their characters said hello. Their newest hello
+	-- says how their copy compares, since their characters share one saved file. The alts that said hello stack in an
+	-- expandable under the officer's row, each with when it was heard. Same as yours has one for its alts.
+	local G = ns.Guild()
+	local byKey, units = {}, {}
+	for key, c in pairs(Sync.copies) do
+		local pid = G and E.PlayerOfChar(G, c.name)
+		local u = byKey[pid or key]
+		if not u then
+			u = { id = pid or key, pid = pid, chars = {} }
+			byKey[pid or key], units[#units + 1] = u, u
+		end
+		u.chars[#u.chars + 1] = { key = key, c = c }
+	end
+	local groups = {}
+	for _, u in ipairs(units) do
+		table.sort(u.chars, function(x, y) return x.c.at > y.c.at end)
+		u.lead = u.chars[1].c
+		u.name = u.pid and E.PlayerName(G, u.pid) or u.lead.name
+		local main = u.pid and G.players[u.pid] and G.players[u.pid].main
+		u.alts = {}
+		if u.pid then
+			for _, x in ipairs(u.chars) do if x.key ~= main then u.alts[#u.alts + 1] = x.c end end
+			table.sort(u.alts, function(x, y) return x.name < y.name end)
+		end
+		local k = Sync.CopyState(u.lead) or "same"
+		groups[k] = groups[k] or {}
+		table.insert(groups[k], u)
+	end
+	if #units == 0 then b:Text(L["No other officer's CrownFall heard from yet."], { font = "small", color = T.dim }) end
+	M.copiesOpen, M.altsOpen = M.copiesOpen or {}, M.altsOpen or {}
+	local function altsWord(n) return n == 1 and L["1 alt"] or string.format(L["%d alts"], n) end
+	local function altsButton(id, n)
+		local open = M.altsOpen[id]
+		b:Button(open and L["Hide alts"] or altsWord(n), function() M.altsOpen[id] = not open or nil; M.Render() end,
+			{ style = "link", h = 18, tip = not open and L["Their other characters that said hello."] or nil })
+	end
+	local first = true
+	for _, k in ipairs(COPY_ORDER) do
+		local list = groups[k]
+		if list then
+			table.sort(list, function(x, y) return x.name < y.name end)
+			local st = COPY[k]
+			if not first then b:Rule({ color = T.sep }) end
+			first = false
+			b:Row(22)
+			b:Tag(st[1], st[2])
+			b:Text(#list == 1 and L["1 officer"] or string.format(L["%d officers"], #list), { font = "small", color = T.dim })
+			b:EndRow()
+			local open = M.copiesOpen[k]
+			local shown = list
+			if not open and #list > UI.MORE_AT then shown = { unpack(list, 1, UI.MORE_SHOW) } end
+			if k == "same" then
+				local names = {}
+				for _, u in ipairs(shown) do names[#names + 1] = u.name end
+				b:Text(table.concat(names, ", "), { font = "bold" })
+			else
+				for _, u in ipairs(shown) do
+					b:Row(20)
+					b:Text(u.name, { font = "bold" })
+					if #u.alts > 0 then altsButton(u.id, #u.alts) end
+					b:Text(string.format(L["heard at %s"], ns.Clock(u.lead.at)), { font = "tiny", color = T.dim, right = true })
+					b:EndRow()
+					if M.altsOpen[u.id] and #u.alts > 0 then
+						b:Indent(16)
+						for _, a in ipairs(u.alts) do
+							b:Row(18)
+							b:Text(a.name, { font = "small" })
+							b:Text(string.format(L["heard at %s"], ns.Clock(a.at)), { font = "tiny", color = T.dim, right = true })
+							b:EndRow()
+						end
+						b:Indent(0)
+					end
+				end
+			end
+			-- Same as yours: +N more and its alts share a line
+			local nAlts, withAlts = 0, {}
+			if k == "same" then
+				for _, u in ipairs(shown) do
+					if #u.alts > 0 then nAlts = nAlts + #u.alts; withAlts[#withAlts + 1] = u end
+				end
+			end
+			local more = #shown < #list or #list > UI.MORE_AT
+			if more or nAlts > 0 then
+				b:Row(18)
+				if #shown < #list then
+					b:Button(string.format(L["+%d more"], #list - #shown), function() M.copiesOpen[k] = true; M.Render() end,
+						{ style = "link", h = 18 })
+				elseif #list > UI.MORE_AT then
+					b:Button(L["Show fewer"], function() M.copiesOpen[k] = nil; M.Render() end, { style = "link", h = 18 })
+				end
+				if nAlts > 0 then altsButton("same", nAlts) end
+				b:EndRow()
+			end
+			if nAlts > 0 and M.altsOpen.same then
+				b:Indent(16)
+				for _, u in ipairs(withAlts) do
+					local names = {}
+					for _, a in ipairs(u.alts) do names[#names + 1] = a.name end
+					b:Text(string.format(L["%s: %s"], u.name, table.concat(names, ", ")), { font = "small" })
+				end
+				b:Indent(0)
+			end
+			local note = #list > 1 and st[4] or st[3]
+			if note then b:Dim(note) end
+		end
 	end
 	b:BoxEnd()
 end
@@ -3997,6 +4549,7 @@ function M.YouSettings(b, g)
 			end
 			ns.you.settingsTab = "you"
 			M.ResetPlace()
+			M.RenderPop()
 			if ns.Minimap then ns.Minimap.ResetCrown(); ns.Minimap.ResetButton(); ns.Minimap.Refresh() end
 			ns.Print(L["Your settings are back to how CrownFall starts. The window is back to its standard size and place, and the crown is back where it started."])
 		end), L["Keep them"])
