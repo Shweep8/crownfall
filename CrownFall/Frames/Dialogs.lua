@@ -1227,7 +1227,7 @@ end
 
 -- Show the dialog. o = { title, text, edit = default text or nil, box = text or nil, readOnly, selectAll, choices =
 -- { { label, value, on = picked at the start } } (round, with a dot, side by side while they fit), checks = { { label,
--- value, on, note, onNote } } with checkCols (2 unless set) and checksSummary(picked) (a line under them), buttons = { { label, fn(text, choice), focus = true } }, onCancel, width }
+-- value, on, note, onNote } } with checkCols (2 unless set) and checksSummary(picked) (a line under them), buttons = { { label, fn(text, choice), focus = true } }, buttonsRight, onCancel, width }
 function D.Show(o)
 	dlg = dlg or makeDialog()
 	local f = dlg
@@ -1239,6 +1239,8 @@ function D.Show(o)
 	f.text:SetText(o.text or "")
 	local y = -14 - f.title:GetStringHeight() - 10 - f.text:GetStringHeight() - 12
 	f.edit:Hide(); f.box:Hide(); f.box.bg:Hide()
+	-- the box that gets the keyboard once the dialog shows, and whether its text starts selected
+	local focus, pick
 	local function placeChoices()
 		for _, c in ipairs(f.choices) do c:Hide() end
 		f.choice = nil
@@ -1351,8 +1353,7 @@ function D.Show(o)
 			f.edit:SetWidth(w - 32)
 			f.edit:SetText(o.edit)
 			f.edit:Show()
-			f.edit:SetFocus()
-			if f.edit.SetCursorPosition then f.edit:SetCursorPosition(#o.edit) end
+			focus, pick = f.edit, false
 			f.edit:SetScript("OnEnterPressed", function()
 				local b = f.buttons[1]
 				if b:IsShown() then b:Click() end
@@ -1381,7 +1382,7 @@ function D.Show(o)
 			fl:SetWidth(w - 32)
 			fl:SetText(spec[2] or "")
 			fl:Show()
-			if i == 1 then fl:SetFocus() end
+			if i == 1 then focus, pick = fl, false end
 			y = y - 36
 		end
 	end
@@ -1400,14 +1401,13 @@ function D.Show(o)
 		f.box.edit:SetScript("OnTextChanged", function(self, user)
 			if o.readOnly and user then self:SetText(o.box); self:HighlightText() end
 		end)
-		if o.selectAll then
-			f.box.edit:SetFocus()
-			f.box.edit:HighlightText()
-		end
+		-- text to copy: a click inside selects all of it again, so Ctrl+C still takes the whole text
+		f.box.edit:SetScript("OnMouseUp", o.readOnly and function(self) self:SetFocus(); self:HighlightText() end or nil)
+		if o.selectAll then focus, pick = f.box.edit, true end
 		y = y - bh - 14
 	end
 	f.focusButton = nil
-	local bx = 16
+	local row = {}
 	for i = 1, 3 do
 		local spec, b = o.buttons and o.buttons[i], f.buttons[i]
 		if spec then
@@ -1415,9 +1415,7 @@ function D.Show(o)
 			-- the first button does the thing; the one the focus starts on (the safe choice) has a lilac edge
 			UI.SetStyle(b, spec.style or (i == 1 and #o.buttons > 1 and "primary") or "default", spec.focus and { edge = T.gem2 } or nil)
 			UI.FitButton(b, 90)
-			b:ClearAllPoints()
-			b:SetPoint("TOPLEFT", bx, y)
-			bx = bx + b:GetWidth() + 8
+			row[#row + 1] = b
 			b:SetScript("OnClick", function()
 				local values = {}
 				for i in ipairs(o.fields or {}) do values[i] = f.fields[i]:GetText() end
@@ -1432,10 +1430,34 @@ function D.Show(o)
 			b:Hide()
 		end
 	end
+	-- a copy box's Done sits on the right, under the box (decision 177; Shweep, 9 Dec: "and done button on right")
+	local bx = 16
+	if o.buttonsRight then
+		bx = w - 16 + 8
+		for _, b in ipairs(row) do bx = bx - b:GetWidth() - 8 end
+	end
+	for _, b in ipairs(row) do
+		b:ClearAllPoints()
+		b:SetPoint("TOPLEFT", bx, y)
+		bx = bx + b:GetWidth() + 8
+	end
 	f.onCancel = o.onCancel
 	f:SetHeight(-y + 44)
 	f:Show()
 	f:Raise()
+	-- the keyboard goes to the box only now: the game gives none to a box out of sight, which left a backup string
+	-- unselected (decision 177; Shweep, 9 Dec: "copy a backup doesn't seem to place ur curser inside for the copy to be
+	-- doable"). Once more a moment later, after a long text is laid out, unless another dialog has come since
+	local mine = {}
+	f.shownFor = mine
+	local function take()
+		if f.shownFor ~= mine or not focus or not focus:IsVisible() then return end
+		focus:SetFocus()
+		if pick then focus:HighlightText()
+		elseif focus == f.edit and focus.SetCursorPosition then focus:SetCursorPosition(#(o.edit or "")) end
+	end
+	take()
+	if focus then ns.After(0, take) end
 	return f
 end
 
@@ -1475,7 +1497,7 @@ end
 -- Text to copy: all of it selected (decision 92: "Press Ctrl+C, then paste...")
 function D.ShowText(title, text, hint)
 	local f = D.Show({ title = title, text = hint or L["Press Ctrl+C to copy, or Cmd+C on a Mac."], box = text, readOnly = true, selectAll = true, width = 560, boxHeight = 240,
-		buttons = { { L["Done"], nil, focus = true } } })
+		buttonsRight = true, buttons = { { L["Done"], nil, focus = true } } })
 	f.isConfirm = false
 	return f
 end
@@ -1613,11 +1635,16 @@ end
 
 local NEED_ON = { fill = T.segP, edge = hex("2f8a57"), text = T.segPText }
 local PASS_ON = { fill = T.segA, edge = T.edge, text = T.white }
+-- the window's width, its inside, its title bar, and where Need sits under a short item name (decision 179)
+local NP_W, NP_BAR_H = 360, 30
+local NP_IN = NP_W - 28
+local NP_NEED_TOP = NP_BAR_H + 12 + 64 + 14
+D.NP_NEED_TOP = NP_NEED_TOP
 local function makeNP()
 	local f = CreateFrame("Frame", "CrownFallNeedOrPass", UIParent, "BackdropTemplate")
 	f:SetFrameStrata("DIALOG")
 	winSized(f)
-	f:SetSize(360, 210)
+	f:SetSize(NP_W, 210)
 	f:SetPoint("CENTER", UIParent, "CENTER", 0, 180)
 	f:SetClampedToScreen(true)
 	f:EnableMouse(true)
@@ -1625,29 +1652,49 @@ local function makeNP()
 	f:RegisterForDrag("LeftButton")
 	f:SetScript("OnDragStart", f.StartMoving)
 	f:SetScript("OnDragStop", f.StopMovingOrSizing)
-	UI.Backdrop(f, T.win, { T.gold[1], T.gold[2], T.gold[3], 0.75 })
-	f.title = UI.Text(f, "tinyBold")
-	f.title:SetPoint("TOPLEFT", 14, -10)
-	f.title:SetTextColor(T.dim[1], T.dim[2], T.dim[3])
+	-- a cleaner look (decision 179; Shweep, 9 Dec: "do you think we can make the popup look a littel nicer?"): rounded,
+	-- with a title bar like the mini panel's, still edged in gold so it reads as the call; the item with its kind, Need and
+	-- Pass side by side across the window, and the time as a bar with the seconds under it
+	f.shape = UI.Shape(f, f, { r = 6, fill = T.win, edge = T.gold, sub = -8 })
+	f.top = CreateFrame("Frame", nil, f)
+	f.top:SetPoint("TOPLEFT", 1, -1)
+	f.top:SetPoint("TOPRIGHT", -1, -1)
+	f.top:SetHeight(NP_BAR_H)
+	f.top.shape = UI.Shape(f.top, f.top, { r = 5, top = true, fill = T.title, edge = T.title })
+	local topLine = f.top:CreateTexture(nil, "BORDER")
+	topLine:SetColorTexture(T.line[1], T.line[2], T.line[3], 1)
+	topLine:SetHeight(1)
+	topLine:SetPoint("BOTTOMLEFT")
+	topLine:SetPoint("BOTTOMRIGHT")
+	f.crown = f.top:CreateTexture(nil, "ARTWORK")
+	f.crown:SetSize(16, 16)
+	f.crown:SetPoint("LEFT", 10, 0)
+	f.crown:SetTexture(UI.ICON.crown)
+	f.title = UI.Text(f.top, "panelTitle")
+	f.title:SetPoint("LEFT", f.crown, "RIGHT", 7, 0)
 	f.title:SetText(L["Call for bids"])
-	f.close = UI.Button(f, "", 24, 24, nil, "bare")
-	UI.SetIcon(f.close, UI.ICON.close, 12)
-	f.close:SetPoint("TOPRIGHT", -6, -6)
+	f.close = UI.Button(f.top, "", 24, 24, nil, "bare")
+	UI.SetIcon(f.close, UI.ICON.close, 11)
+	f.close:SetPoint("RIGHT", -5, 0)
 	UI.Tip(f.close, L["Close"])
 	f.close:SetScript("OnClick", function() f:Hide(); f.closedByMe = ns.Sync.call and ns.Sync.call.id; ns.Signal("Call") end)
-	f.icon = UI.ItemIcon(f, 36)
-	f.icon:SetPoint("TOPLEFT", 14, -28)
+	f.icon = UI.ItemIcon(f, 40)
+	f.icon:SetPoint("TOPLEFT", 14, -(NP_BAR_H + 12))
 	f.item = UI.Text(f, "heading")
-	f.item:SetPoint("TOPLEFT", f.icon, "TOPRIGHT", 10, 1)
-	f.item:SetWidth(280)
+	f.item:SetPoint("TOPLEFT", f.icon, "TOPRIGHT", 11, 1)
+	f.item:SetWidth(NP_W - 14 - 40 - 11 - 14)
+	f.kind = UI.Text(f, "tiny")
+	f.kind:SetPoint("TOPLEFT", f.item, "BOTTOMLEFT", 0, -3)
+	f.kind:SetWidth(NP_W - 14 - 40 - 11 - 14)
 	f.where = UI.Text(f, "small")
-	f.where:SetPoint("TOPLEFT", f.item, "BOTTOMLEFT", 0, -4)
-	f.where:SetWidth(280)
+	f.where:SetPoint("TOPLEFT", f.kind, "BOTTOMLEFT", 0, -3)
+	f.where:SetWidth(NP_W - 14 - 40 - 11 - 14)
+	f.where:SetTextColor(T.ink[1], T.ink[2], T.ink[3])
 	f.armor = UI.Text(f, "smallBold")
 	f.armor:SetPoint("TOPLEFT", f.icon, "BOTTOMLEFT", 0, -8)
 	-- a fight paused the call near its end (decision 157): a callout with a lavender bar, as in the main window
 	f.fight = CreateFrame("Frame", nil, f)
-	f.fight:SetWidth(332)
+	f.fight:SetWidth(NP_IN)
 	local fbg = f.fight:CreateTexture(nil, "BACKGROUND")
 	fbg:SetAllPoints(f.fight)
 	fbg:SetColorTexture(BOX.notice.fill[1], BOX.notice.fill[2], BOX.notice.fill[3], 1)
@@ -1658,40 +1705,34 @@ local function makeNP()
 	fbar:SetPoint("BOTTOMLEFT", f.fight, "BOTTOMLEFT", 0, 0)
 	f.fight.text = UI.Text(f.fight, "small")
 	f.fight.text:SetPoint("TOPLEFT", f.fight, "TOPLEFT", 13, -7)
-	f.fight.text:SetWidth(332 - 13 - 10)
+	f.fight.text:SetWidth(NP_IN - 13 - 10)
 	f.fight.text:SetTextColor(T.ink[1], T.ink[2], T.ink[3])
 	f.fight:Hide()
-	f.need = UI.Button(f, L["Need"], 130, 44)
-	f.pass = UI.Button(f, L["Pass"], 130, 44)
+	-- Need and Pass, the same size, across the window
+	local half = math.floor((NP_IN - 8) / 2)
+	f.need = UI.Button(f, L["Need"], half, 42)
+	f.pass = UI.Button(f, L["Pass"], half, 42)
 	f.need:GetFontString():SetFontObject(UI.F.section)
 	f.pass:GetFontString():SetFontObject(UI.F.section)
-	f.need:SetPoint("TOPLEFT", f, "TOPLEFT", 14, -100)
-	f.pass:SetPoint("LEFT", f.need, "RIGHT", 6, 0)
-	f.secsBox = CreateFrame("Frame", nil, f)
-	f.secsBox:SetSize(64, 44)
-	f.secsBox:SetPoint("LEFT", f.pass, "RIGHT", 6, 0)
-	f.secsBox.shape = UI.Shape(f.secsBox, f.secsBox, { r = 4, fill = T.input, edge = T.btnEdge })
-	f.secs = UI.Text(f.secsBox, "big")
-	f.secs:SetTextColor(T.gold[1], T.gold[2], T.gold[3])
-	f.secs:SetPoint("TOP", 0, -3)
-	f.secs:SetJustifyH("CENTER")
-	f.secsLabel = UI.Text(f.secsBox, "tiny")
-	f.secsLabel:SetPoint("BOTTOM", 0, 4)
-	f.secsLabel:SetJustifyH("CENTER")
-	f.secsLabel:SetText(L["seconds left"])
+	f.need:SetPoint("TOPLEFT", f, "TOPLEFT", 14, -NP_NEED_TOP)
+	f.pass:SetPoint("LEFT", f.need, "RIGHT", 8, 0)
+	-- the time: a bar across, and the seconds under it at the right, in gold, then red for the last ten
 	f.track = f:CreateTexture(nil, "BORDER")
 	f.track:SetColorTexture(T.sep[1], T.sep[2], T.sep[3], 1)
-	f.track:SetHeight(4)
-	f.track:SetPoint("TOPLEFT", f.need, "BOTTOMLEFT", 0, -8)
-	f.track:SetWidth(332)
+	f.track:SetHeight(5)
+	f.track:SetPoint("TOPLEFT", f.need, "BOTTOMLEFT", 0, -10)
+	f.track:SetWidth(NP_IN)
 	f.bar = f:CreateTexture(nil, "ARTWORK")
 	f.bar:SetTexture(WHITE)
 	f.bar:SetVertexColor(T.gold[1], T.gold[2], T.gold[3], 1)
-	f.bar:SetHeight(4)
+	f.bar:SetHeight(5)
 	f.bar:SetPoint("TOPLEFT", f.track, "TOPLEFT", 0, 0)
+	f.secs = UI.Text(f, "smallBold")
+	f.secs:SetPoint("TOPRIGHT", f.track, "BOTTOMRIGHT", 0, -6)
+	f.secs:SetJustifyH("RIGHT")
 	f.answers = UI.Text(f, "small")
-	f.answers:SetPoint("TOPLEFT", f.track, "BOTTOMLEFT", 0, -10)
-	f.answers:SetWidth(332)
+	f.answers:SetPoint("TOPLEFT", f.track, "BOTTOMLEFT", 0, -26)
+	f.answers:SetWidth(NP_IN)
 	f.answers:SetSpacing(3)
 	-- decision 167: "+N more" under a long list of answers opens it, and Show fewer closes it
 	f.more = UI.Button(f, "", 80, 18, function()
@@ -1701,8 +1742,18 @@ local function makeNP()
 	end, "link")
 	f.more:SetPoint("TOPLEFT", f.answers, "BOTTOMLEFT", 0, -4)
 	f.more:Hide()
-	f.need:SetScript("OnClick", function() ns.Sync.Answer("N"); D.NeedOrPassRefresh() end)
-	f.pass:SetScript("OnClick", function() ns.Sync.Answer("P"); D.NeedOrPassRefresh() end)
+	-- an answer puts the window away at once (decision 171; Shweep, 9 Dec: "when you pass or need the pop up should go
+	-- away", "close at once"); Show Need or Pass brings it back to switch while the call is open
+	local function answer(a)
+		if ns.Sync.Answer(a) then
+			f:Hide()
+			ns.Signal("Call")
+		else
+			D.NeedOrPassRefresh()
+		end
+	end
+	f.need:SetScript("OnClick", function() answer("N") end)
+	f.pass:SetScript("OnClick", function() answer("P") end)
 	f:Hide()
 	return f
 end
@@ -1734,7 +1785,7 @@ function D.NeedOrPassRefresh()
 	local call = ns.Sync.call
 	if not call then np:Hide(); return end
 	local G = ns.Guild()
-	local item = call.itemRec or ns.Raid.Item(call.item)
+	local item = ns.Sync.CallItem(call)
 	np.icon:SetItem(item)
 	local r, g, b = ns.Raid.QualityColor(item and item.q)
 	np.item:SetText(item and (item.name or ("item " .. item.id)) or "?")
@@ -1746,8 +1797,11 @@ function D.NeedOrPassRefresh()
 		pos = me and l and E.IndexOf(l.order, me)
 	end
 	np.where:SetText(pos and string.format(L["%s List. You're %s."], call.list or "?", C.Ordinal(pos)) or string.format(L["%s List."], call.list or "?"))
+	-- what kind of item it is, in the game's words (decision 179)
+	np.kind:SetText(item and ns.Raid.ItemKind(item) or "")
 	-- a long item name or List line wraps: the armor line and the buttons go below it, not under it (self-audit C12)
-	local y = math.max(64, 27 + (np.item:GetStringHeight() or 16) + 4 + (np.where:GetStringHeight() or 14)) + 8
+	local textH = (np.item:GetStringHeight() or 16) + 3 + (np.kind:GetStringHeight() or 12) + 3 + (np.where:GetStringHeight() or 14)
+	local y = NP_BAR_H + 12 + math.max(40, textH) + 8
 	if call.myUse == "armor" then
 		np.armor:SetText(UI.Color(L["Not your armor type."], UI.COLORS.red))
 		np.armor:ClearAllPoints()
@@ -1771,7 +1825,7 @@ function D.NeedOrPassRefresh()
 	else
 		np.fight:Hide()
 	end
-	local needTop = math.max(100, math.floor(y + 0.5))
+	local needTop = math.max(NP_NEED_TOP, math.floor(y + 0.5))
 	np.need:ClearAllPoints()
 	np.need:SetPoint("TOPLEFT", np, "TOPLEFT", 14, -needTop)
 	local mine = call.raw[E.Key(ns.Me())]
@@ -1780,12 +1834,16 @@ function D.NeedOrPassRefresh()
 	np.need:GetFontString():SetFontObject(UI.F.section)
 	np.pass:GetFontString():SetFontObject(UI.F.section)
 	local left = ns.Sync.Left()
-	np.secs:SetText(string.format("%d", math.ceil(left)))
+	local n = math.ceil(left)
+	np.secs:SetText(n == 1 and L["1 second left"] or string.format(L["%d seconds left"], n))
+	local c = n <= 10 and UI.COLORS.red or T.gold
+	np.secs:SetTextColor(c[1], c[2], c[3])
+	np.bar:SetVertexColor(c[1], c[2], c[3], 1)
 	local full = math.max(1, call.secs or 60)
-	np.bar:SetWidth(math.max(1, 332 * left / full))
+	np.bar:SetWidth(math.max(1, NP_IN * left / full))
 	local text, hidden, long = answersText(np.moreOpen ~= nil and np.moreOpen == call.id)
 	np.answers:SetText(text)
-	local h = needTop + 82 + np.answers:GetStringHeight()
+	local h = needTop + 42 + 10 + 5 + 26 + np.answers:GetStringHeight() + 16
 	if long then
 		np.more:SetText(hidden > 0 and string.format(L["+%d more"], hidden) or L["Show fewer"])
 		UI.FitButton(np.more)

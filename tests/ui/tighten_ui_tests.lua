@@ -73,6 +73,8 @@ check(shownTextures(CrownFallMain, UI.ICON.lock) == 3, "a lock at the top and on
 check(texts():find("Change these any time.", 1, true), "Missed weeks and Guests still say they change any time")
 
 -- ---------------------------------------------------------------- Attendance: one line per player
+-- the group's copies have said their versions (decision 178), so no "No CrownFall" line comes into it
+for key in pairs(ns.Raid.Group()) do ns.Sync.peers[key] = ns.VERSION end
 Main.Open("attendance")
 M.Advance(0.2)
 local function rows()

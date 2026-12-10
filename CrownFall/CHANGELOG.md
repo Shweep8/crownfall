@@ -1,5 +1,56 @@
 # CrownFall changelog
 
+## 0.4.0-beta1 (9 Dec 2026)
+
+The Loot Master can pop the bid panel out into a window of its own, the Need or Pass window looks better and goes away
+once you answer, and Attendance shows who has no CrownFall or an older one.
+
+*Heads up:*
+
+- *The Need or Pass window goes away as soon as you press Need or Pass. Show Need or Pass, in the main window or the
+  mini panel, brings it back if you want to change your answer.*
+- *A raider sees the item's full name, like "of the Bear", only when the Loot Master has 0.4.0.*
+- *A copy on 0.3.2 or older says its version only when it logs in, reloads or joins the group. After you reload, its
+  Player may show No CrownFall on Attendance until they do one of those.*
+- *Still a beta for testing. Keep the old sheet going alongside it.*
+
+New:
+
+- **Pop out bids.** The Loot Master can move the bid panel into a window of its own, from Pop out bids on the Raid bar
+  or the new icon in the mini panel. Drag its title bar to move it and its corner to make it taller or shorter. It
+  remembers where you left it and how tall it was. Its X, Put bids back or the icon puts it back in the main window.
+  While it's out, the Lists take the whole main window. It stays out for your next Raid until you put it back.
+- **Who has CrownFall.** Officers see it on Attendance. A Present Player in the group shows No CrownFall when their
+  game hasn't answered. One whose CrownFall is behind the newest one heard shows which they have, like "CrownFall
+  0.3.2, older than 0.4.0". A line at the top counts each. CrownFall asks the group about 12 seconds after you log
+  in and 3 seconds after you join a group, and gives everyone 20 seconds to answer.
+
+Changed:
+
+- **Need or Pass looks better.** It has a title bar like the mini panel's, the item with its kind under it, Need and
+  Pass side by side across the window, and the time as a bar with the seconds under it. The seconds turn red for the
+  last ten.
+- **Need or Pass goes away** once you press Need or Pass.
+- **The Log's search and Filter** stay at the top while the Log scrolls.
+- **Copy for Discord, Shuffle and + New List** stay at the bottom of the Lists while they scroll.
+- **Copy boxes** put the cursor in with the text already selected, so Ctrl+C copies straight away. Done is on the
+  right.
+- **Officers' copies** on Settings, Guild groups the officers by how their copy compares with yours. Behind yours,
+  Different newest change and Has more than yours come first, one row each with when it was heard, and the group's
+  note once. Same as yours is one line of names. A group of more than 12 shows 10 and "+N more".
+- **Alts in Officers' copies.** An officer is one line under their main's name, however many of their characters said
+  hello, and their newest hello decides how their copy compares. The alts that said hello open under the officer's
+  row with "1 alt" or "2 alts". Same as yours has one of these for its alts.
+
+Fixed:
+
+- **Item names with a suffix.** Need or Pass, the mini panel and their tooltips show the item's full name, like
+  "of the Bear", not only the plain item.
+- **The End Raid reminder** now comes when the Loot Master leaves the instance of a Raid they started inside it, took
+  over inside it, or logged in inside it. Before, it came only after walking in from outside. A wipe's run back as a
+  ghost doesn't count, and in a fight it waits until the fight ends.
+- **Copy a backup** didn't put the cursor in the box, so there was nothing to copy from until you clicked in it.
+
 ## 0.3.2 (9 Dec 2026)
 
 The Log points out anything that left the usual path, the footer keeps saying when your copy was last up to date, and

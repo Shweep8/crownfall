@@ -44,7 +44,8 @@ end
 -- C7: a reused edit box lets go of the focus and the text it had: the Log's Find text doesn't land in a Settings number
 Main.Open("log")
 M.Advance(0.2)
-local find = CrownFallMain.left.pools.edit[1]
+-- decision 175: Find stays put in the strip above the Log
+local find = CrownFallMain.pin.pools.edit[1]
 check(find and find:IsShown(), "C7: the Log has its Find box")
 find:SetFocus()
 find:Type("Kael")
@@ -55,15 +56,15 @@ check(find:HasFocus() and find:GetText() == "Kael", "C7: drawn again, the box be
 Main.Open("settings", "guild")
 M.Advance(0.2)
 local box = CrownFallMain.left.pools.edit[1]
-check(box == find, "C7: the same box is reused for the top N")
-check(not box:HasFocus(), "C7: it doesn't keep the Log's focus")
+check(box and box ~= find and not find:IsVisible(), "C7: the top N has its own box, and Find goes with the Log's strip")
+check(not box:HasFocus() and not find:HasFocus(), "C7: neither keeps the Log's focus")
 check(box:GetText() == tostring(G.settings.topN), "C7: it shows the top N, not the Log's Find text: " .. tostring(box:GetText()))
 if M.focus then M.focus:Type("Kael7") end   -- whatever has the keyboard gets the next keys
 M.Advance(0.2)
 check(Main.draft.topN == nil, "C7: keys pressed next don't go into the top N")
 Main.Open("log")
 M.Advance(0.2)
-check(CrownFallMain.left.pools.edit[1]:GetText() == "Kael", "C7: back on the Log, Find shows its own text again")
+check(CrownFallMain.pin.pools.edit[1]:GetText() == "Kael", "C7: back on the Log, Find shows its own text again")
 Main.log.find = ""
 Main.Render()
 

@@ -263,6 +263,13 @@ local function makePanel()
 	f.bell.dot:SetPoint("CENTER", f.bell, "TOPRIGHT", -3, -3)
 	f.bell:SetScript("OnClick", function(self) MM.BellMenu(self) end)
 	UI.Tip(f.bell, L["What's waiting in the window"], L["Attendance updates and the other group's Awards. Click for each."])
+	-- the bid panel in a window of its own, for the Loot Master (decision 172; Shweep, 9 Dec: "LM icon in mini panel to
+	-- open and close it"): two windows, lit while it's out
+	f.pop = UI.Button(f.bar, "", 24, 24, nil, "icon")
+	UI.SetIcon(f.pop, UI.ICON.copy, 12)
+	f.pop:SetPoint("RIGHT", f.bell, "LEFT", -3, 0)
+	f.pop:SetScript("OnClick", function() if ns.Main and ns.you then ns.Main.PopOut(not ns.you.popOut) end end)
+	f.pop:Hide()
 	f.body = UI.Body(f)
 	f.body.scroll:SetPoint("TOPLEFT", 1, -34)
 	f.body.scroll:SetPoint("BOTTOMRIGHT", -9, 4)
@@ -332,6 +339,15 @@ function MM.Render()
 	local locked = ns.InFight()
 	if locked and ns.you.combat ~= "lock" then return end
 	MM.Bell()
+	-- the Loot Master's way to pop the bid panel out, or put it back (decision 172)
+	local lm = Raid.Mine() ~= nil
+	panel.pop:SetShown(lm)
+	if lm then
+		local out = ns.you.popOut == true
+		UI.SetStyle(panel.pop, "icon", out and { fill = T.cardOn, edge = T.gem2 } or nil)
+		local words, tip = ns.Main.PopButtonWords()
+		UI.Tip(panel.pop, words, tip)
+	end
 	local b = panel.body
 	b:Begin()
 	local g, r, mine = ns.Guild(), Raid.Current(), Raid.Mine()
@@ -342,7 +358,7 @@ function MM.Render()
 	else
 		local call = Sync.call
 		local up = mine and E.UpNow(g, mine.id)
-		local item = (up and up.item) or (call and (call.itemRec or Raid.Item(call.item)))
+		local item = (up and up.item) or (call and ns.Sync.CallItem(call))
 		b:Label(L["Up for bids"], T.dim)
 		if item then
 			b:Row(24)

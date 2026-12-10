@@ -346,10 +346,29 @@ function C.Unpack(s)
 	return parts[1], parts
 end
 
--- A call for bids: item ID, List, call ID and deadline (seconds left); nothing else (decision 52)
-function C.Call(cid, rid, itemID, listName, secs) return C.Pack("C", cid, rid, itemID, listName, secs) end
+-- The item as it dropped, in the game's own words: "item:15210::::::-1083:..." from a link or on its own. Its random
+-- affix ("of the Owl") rides in the numbers after the ID, so a raider's window and tooltip show the same item the
+-- Loot Master sees (decision 173). Only digits, minus signs and colons, and not too long; anything else is nil.
+C.ITEM_STRING_MAX = 160
+function C.ItemString(s)
+	if type(s) ~= "string" then return nil end
+	s = s:match("|H(item:[^|]+)|h") or s
+	if #s > C.ITEM_STRING_MAX or not s:match("^item:%d+[:%-%d]*$") then return nil end
+	return s
+end
+
+-- A call for bids: item ID, List, call ID and deadline (seconds left) (decision 52), then whether it's Call again and
+-- the item string (decision 173). A copy from before 0.4.0 reads the first seven and leaves the item string alone.
+function C.Call(cid, rid, itemID, listName, secs, again, istr)
+	if again == nil and istr == nil then return C.Pack("C", cid, rid, itemID, listName, secs) end
+	return C.Pack("C", cid, rid, itemID, listName, secs, again and "1" or "", C.ItemString(istr) or "")
+end
 function C.ParseCall(p)
-	return { cid = p[2], raid = p[3], item = tonumber(p[4]), list = p[5], secs = tonumber(p[6]) or 60 }
+	local item = tonumber(p[4])
+	-- an item string for some other item than the call's is left out, and the call goes by the ID
+	local istr = C.ItemString(p[8])
+	if istr and tonumber(istr:match("^item:(%d+)")) ~= item then istr = nil end
+	return { cid = p[2], raid = p[3], item = item, list = p[5], secs = tonumber(p[6]) or 60, istr = istr }
 end
 -- An answer: the call ID, Need or Pass, the item it would replace, and why it passed by itself
 function C.Answer(cid, ans, rep, auto) return C.Pack("A", cid, ans, rep, auto) end

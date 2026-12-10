@@ -200,6 +200,8 @@ function FRAME.Hide(self)
 	local was = self:IsVisible()
 	self.shown = false
 	if was and self.scripts.OnHide then self.scripts.OnHide(self) end
+	-- as in the game, a box that goes out of sight lets go of the keyboard
+	if M.focus and not M.focus:IsVisible() then M.focus = nil end
 end
 function FRAME.SetShown(self, v) if v then self:Show() else self:Hide() end end
 function FRAME.IsShown(self) return self.shown end
@@ -370,7 +372,8 @@ function FRAME.SetChecked(self, v) self.checked = v and true or false end
 function FRAME.GetChecked(self) return self.checked end
 -- edit boxes
 function FRAME.SetAutoFocus() end
-function FRAME.SetFocus(self) M.focus = self end
+-- as in the game, a box out of sight can't take the keyboard (decision 177: the copy box asked before it showed)
+function FRAME.SetFocus(self) if self:IsVisible() then M.focus = self end end
 function FRAME.ClearFocus(self) if M.focus == self then M.focus = nil end end
 function FRAME.HasFocus(self) return M.focus == self end
 function FRAME.SetMaxLetters() end
@@ -378,7 +381,8 @@ function FRAME.SetMultiLine(self, v) self.multi = v end
 function FRAME.SetFontObject(self, o) self.font = o end
 function FRAME.SetTextInsets() end
 function FRAME.SetCursorPosition() end
-function FRAME.HighlightText(self) self.highlighted = true end
+-- what's selected counts only while the box has the keyboard, as in the game
+function FRAME.HighlightText(self) self.highlighted = M.focus == self end
 function FRAME.SetNumeric() end
 -- type into an edit box as a player would
 function FRAME.Type(self, text)
@@ -535,6 +539,8 @@ _G.UnitClass = function(unit)
 end
 _G.UnitExists = function(unit) return unit == "player" or M.group[unit] ~= nil end
 _G.UnitIsConnected = function() return true end
+-- dead or a ghost: M.dead for the player (decision 174: a wipe's run back isn't leaving the raid)
+_G.UnitIsDeadOrGhost = function(unit) return (unit == nil or unit == "player") and M.dead or false end
 _G.UnitIsInMyGuild = function(unit) local m = M.group[unit]; return m and m.guild or false end
 -- the player's combat is M.combat; a group member's, its own (M.group.party2.combat = true)
 _G.UnitAffectingCombat = function(unit)
@@ -611,6 +617,13 @@ for k, v in pairs({ INVTYPE_WEAPON = "One-Hand", INVTYPE_2HWEAPON = "Two-Hand", 
 	INVTYPE_SHOULDER = "Shoulder", INVTYPE_WAIST = "Waist", INVTYPE_WRIST = "Wrist", INVTYPE_NECK = "Neck", INVTYPE_TRINKET = "Trinket" }) do
 	if _G[k] == nil then _G[k] = v end
 end
+-- an item with a random affix ("of the Owl"): its link carries the affix's number, as the game's do (decision 173)
+M.suffixes = {}
+function M.SuffixLink(id, sfx, words)
+	M.suffixes[tostring(sfx)] = words
+	local it = M.items[id]
+	return "|cff1eff00|Hitem:" .. id .. "::::::" .. sfx .. ":1234567:60:::::|h[" .. it.name .. " " .. words .. "]|h|r"
+end
 function M.Item(id, name, q, class, sub, loc, classes)
 	M.items[id] = { id = id, name = name, q = q, class = class, sub = sub, loc = loc, classes = classes }
 	return "|cffa335ee|Hitem:" .. id .. "::::::::60:::::|h[" .. name .. "]|h|r"
@@ -627,6 +640,13 @@ _G.C_Item = {
 		local id = tonumber(x) or tonumber(tostring(x):match("item:(%d+)"))
 		local it = M.items[id or 0]
 		if not it then return nil end
+		-- a random affix rides in the item string's seventh number, as in the game (decision 173)
+		local sfx = tostring(x):match("item:%d+:[^:|]*:[^:|]*:[^:|]*:[^:|]*:[^:|]*:(%-?%d+)")
+		local words = sfx and M.suffixes[sfx]
+		if words then
+			local name = it.name .. " " .. words
+			return name, "|cff1eff00|Hitem:" .. id .. "::::::" .. sfx .. ":1234567:60:::::|h[" .. name .. "]|h|r", it.q
+		end
 		return it.name, "|cffa335ee|Hitem:" .. id .. "::::::::60:::::|h[" .. it.name .. "]|h|r", it.q
 	end,
 	GetItemIconByID = function() return 134400 end,
