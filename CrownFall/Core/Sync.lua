@@ -686,7 +686,7 @@ local function onHello(sender, p)
 end
 
 -- In step (decision 156): an officer's copy has been heard from and none has more than this one. The footer's "Up to
--- date as of" is the last time that held; a catch-up that has got there is over.
+-- date as of" is the last time that held, this session or an earlier one; a catch-up that has got there is over.
 function Sync.Recheck()
 	local G = ns.Guild()
 	if not G then return end
@@ -698,6 +698,8 @@ function Sync.Recheck()
 	end
 	if heard and not ahead then
 		Sync.inStepAt = ns.Now()
+		-- kept in the saved file, so the footer still says when after a reload (decision 169)
+		G.syncedAt = Sync.inStepAt
 		Sync.catching = nil
 	end
 end
@@ -718,6 +720,8 @@ function Sync.Standing()
 	end
 	for _, x in pairs(Sync.copies) do if Sync.CopyState(x) == "ahead" then return "behind" end end
 	if Sync.inStepAt then return "inStep", Sync.inStepAt end
+	-- the last time from an earlier session: "No officer's copy heard from yet" is for a copy that never was (decision 169)
+	if tonumber(G.syncedAt) then return "inStep", tonumber(G.syncedAt) end
 	return "unheard"
 end
 

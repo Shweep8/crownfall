@@ -324,7 +324,8 @@ end
 -- years' data the Players, Lists and Raids came to about 20 MB of the saved file (the scale profiling)
 E.DERIVED = { "players", "listSets", "lists", "raids", "lcItems", "lootRules", "open", "cache", "settings", "settingBy",
 	"byId", "index", "undone", "lastOn", "settled", "conflicts", "pending", "heldApplied", "prevSeen", "charIndex",
-	"autoEnded", "settingClash", "notApplied", "listSetOf", "asks", "era", "byClock", "broken", "lastT", "mine", "vouchBy" }
+	"autoEnded", "settingClash", "notApplied", "listSetOf", "asks", "era", "byClock", "broken", "lastT", "mine", "vouchBy",
+	"marks" }
 
 local function reset(G)
 	G.players, G.listSets, G.lists, G.raids, G.lcItems, G.lootRules = {}, {}, {}, {}, {}, {}
@@ -335,6 +336,8 @@ local function reset(G)
 	G.settingBy, G.byId, G.index, G.undone, G.lastOn = {}, {}, {}, {}, {}
 	G.settled, G.conflicts, G.pending, G.heldApplied, G.prevSeen, G.charIndex = {}, {}, {}, {}, {}, {}
 	G.autoEnded, G.settingClash, G.notApplied, G.listSetOf = {}, {}, {}, {}
+	-- the Worth a look marks (decision 168)
+	G.marks = {}
 	G.asks, G.era = {}, nil
 	G.byClock = nil
 	-- the first entry in the Log with this CrownFall's mark (decision 120)
@@ -869,9 +872,130 @@ local function setAside(G, e)
 	return nil
 end
 
+-- ---------------------------------------------------------------- Worth a look (decision 168)
+
+-- The Log marks entries that left the usual path. Each copy works them out as it applies the Log, from the state each
+-- entry found, so nothing is saved or sent. A mark keeps facts only (who, which List); the Log puts them in words, and
+-- E.Marks decides at reading time whether a move or an Undo touched the recorder's own Player.
+
+-- Who said Need in an entry's answers: { pid = , name = } for each, nil when the entry kept no answers. Older entries
+-- may keep only their bidders (pids in Position order), which say the same.
+local function saidNeed(G, answers, bidders)
+	local out, seen = {}, {}
+	local function add(pid, name)
+		local k = pid or name
+		if not k or seen[k] then return end
+		seen[k] = true
+		out[#out + 1] = { pid = pid, name = name }
+	end
+	if type(answers) == "table" then
+		for key, a in pairs(answers) do
+			local p = type(a) == "table" and (a.p or (type(key) == "string" and key)) or nil
+			if type(p) == "string" and a.a == "N" then
+				if G.players[p] then add(p) else add(E.PlayerOfChar(G, p), p) end
+			end
+		end
+		return out
+	end
+	if type(bidders) == "table" then
+		for _, pid in ipairs(bidders) do if type(pid) == "string" then add(pid) end end
+		return out
+	end
+	return nil
+end
+
+local function canWin(r, pid)
+	local s = r and pid and r.status[pid]
+	return s == "P" or s == "W"
+end
+
+local function addMark(G, e, m)
+	local list = G.marks[e.id]
+	if not list then list = {}; G.marks[e.id] = list end
+	list[#list + 1] = m
+end
+
+local MARK = {}
+-- A1 (passed over a higher bidder who could win) and A2 (given to someone who didn't say Need). An LC item is the loot
+-- council's pick, so A1 leaves it alone (decision 38).
+MARK["award"] = function(G, e)
+	local said = saidNeed(G, e.answers, e.bidders)
+	if not said then return end
+	local r, l = G.raids[e.raid], G.lists[e.list]
+	local winner = false
+	for _, n in ipairs(said) do if n.pid == e.to then winner = true end end
+	if not winner then addMark(G, e, { k = "not-bidder", who = { { pid = e.to } } }) end
+	if not l or E.IsLC(G, e.item) then return end
+	local pos = {}
+	for i, pid in ipairs(l.order) do pos[pid] = i end
+	local at = pos[e.to]
+	if not at then return end
+	local higher = {}
+	for _, n in ipairs(said) do
+		if n.pid and n.pid ~= e.to and pos[n.pid] and pos[n.pid] < at and canWin(r, n.pid) then higher[#higher + 1] = n end
+	end
+	if #higher == 0 then return end
+	table.sort(higher, function(x, y) return pos[x.pid] < pos[y.pid] end)
+	addMark(G, e, { k = "higher", list = e.list, who = higher })
+end
+-- A3: given without the List while someone who could win said Need
+MARK["award-no-suicide"] = function(G, e)
+	local said = saidNeed(G, e.answers)
+	if not said then return end
+	local r, who = G.raids[e.raid], {}
+	for _, n in ipairs(said) do if canWin(r, n.pid) then who[#who + 1] = n end end
+	if #who > 0 then addMark(G, e, { k = "no-list", who = who }) end
+end
+-- A4 and A5: a move up by hand (a move down is how missed weeks are handled, so it's left alone)
+MARK["move"] = function(G, e)
+	local from, to = tonumber(e.from), tonumber(e.to)
+	if from and to and to < from then addMark(G, e, { k = "up", pid = e.pid, rec = e.rec, note = e.note }) end
+end
+-- A4 and A6: an Award taken back, when it was the recorder's own, or late (after its Raid ended, or after a later
+-- Award on the same List, even one taken back since). One taken back straight away is a misclick fixed (decision 78).
+MARK["undo"] = function(G, e)
+	if G.notApplied[e.id] then return end
+	local target = e.undoes and G.byId[e.undoes]
+	if not target or target.k ~= "award" then return end
+	addMark(G, e, { k = "took-back", pid = target.to, rec = e.rec })
+	local r = target.raid and G.raids[target.raid]
+	if r and r.ended then addMark(G, e, { k = "late-ended" }); return end
+	local from, upto = G.index[target.id], G.index[e.id]
+	for i = (from or 0) + 1, (upto or 0) - 1 do
+		local l = G.log[i]
+		if l.k == "award" and l.list == target.list then addMark(G, e, { k = "late-award", list = target.list }); return end
+	end
+end
+-- A7: bids reset when the answers it cleared had a Need
+MARK["bids-reset"] = function(G, e)
+	local said = saidNeed(G, e.cleared)
+	if said and #said > 0 then addMark(G, e, { k = "reset", who = said }) end
+end
+
+-- The marks on an entry, in words' order, or nil: a move up or an Award taken back by its own winner's officer counts
+-- as their own place (any of their characters, as the Log stands now)
+function E.Marks(G, id)
+	local raw = G.marks and G.marks[id]
+	if not raw then return nil end
+	local out = {}
+	for _, m in ipairs(raw) do
+		local own = m.pid and E.PlayerOfChar(G, m.rec) == m.pid
+		if m.k == "up" then
+			out[#out + 1] = own and { k = "own-up", rec = m.rec } or { k = "up", note = m.note }
+		elseif m.k == "took-back" then
+			if own then out[#out + 1] = { k = "own-took-back", rec = m.rec } end
+		else
+			out[#out + 1] = m
+		end
+	end
+	return #out > 0 and out or nil
+end
+
 local function applyEntry(G, e)
 	G.cache = nil
 	autoEnd(G, e.t)
+	local mark = MARK[e.k]
+	if mark then pcall(mark, G, e) end
 	if not G.undone[e.id] then
 		local f = K[e.k]
 		local why = f and setAside(G, e)

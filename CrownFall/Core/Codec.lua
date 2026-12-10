@@ -922,6 +922,34 @@ function C.AnswersLine(G, answers)
 	return concat(parts, ". ") .. "."
 end
 
+-- The Worth a look reasons in words, one line each (decision 168). marks: from E.Marks. Up to 3 names, then "and N more".
+local function markNames(G, who)
+	local t = {}
+	for _, n in ipairs(who or {}) do
+		t[#t + 1] = n.pid and G.players[n.pid] and E.PlayerName(G, n.pid) or E.Display(n.name) or tostring(n.name or n.pid or "?")
+	end
+	if #t > 3 then return format(L["%s and %d more"], concat(t, ", ", 1, 3), #t - 3) end
+	return C.AndList(t)
+end
+
+function C.MarkWords(G, marks)
+	local out = {}
+	for _, m in ipairs(marks or {}) do
+		local s
+		if m.k == "higher" then s = format(L["Higher on the %s List, %s said Need."], listName(G, m.list), markNames(G, m.who))
+		elseif m.k == "not-bidder" then s = format(L["%s didn't say Need for this item."], markNames(G, m.who))
+		elseif m.k == "no-list" then s = format(L["%s said Need, but this went out without the List."], markNames(G, m.who))
+		elseif m.k == "own-up" then s = format(L["%s moved their own place up."], tostring(m.rec or "?"))
+		elseif m.k == "own-took-back" then s = format(L["%s took back an Award they won."], tostring(m.rec or "?"))
+		elseif m.k == "up" then s = format(L["Moved up by hand, with the reason \"%s\"."], tostring(m.note or ""))
+		elseif m.k == "late-ended" then s = L["Taken back after the Raid ended."]
+		elseif m.k == "late-award" then s = format(L["Taken back after a later Award on the %s List."], listName(G, m.list))
+		elseif m.k == "reset" then s = format(L["Reset after %s said Need."], markNames(G, m.who)) end
+		if s then out[#out + 1] = s end
+	end
+	return out
+end
+
 -- ---------------------------------------------------------------- text for Discord (decisions 43 and 44)
 
 function C.ListText(G, lid, hidden)

@@ -13,7 +13,7 @@ local Raid, Sync = ns.Raid, ns.Sync
 M.tab = "lists"
 M.pick = {}            -- the List picked for an item key (decision 34)
 M.filter = { can = false, guests = false }
-M.log = { find = "", just = false, mine = false, kind = "all", list = nil, hideUndone = false, every = false, limit = 100 }
+M.log = { find = "", just = false, mine = false, kind = "all", list = nil, hideUndone = false, every = false, marked = false, limit = 100 }
 M.MIN_W, M.MIN_H = 780, 480
 M.W, M.H = 940, 660
 
@@ -1070,7 +1070,9 @@ local STANDING = {
 	catching = { L["Catching up: %d of %d changes"], "blue", L["Changes are coming in from the other copies."] },
 	asking = { L["Asking the other copies"], "dim", L["Asked the other copies for anything yours is missing."] },
 	behind = { L["Behind the officers' copies"], "amber", L["An officer's copy has changes yours doesn't have yet. Yours asks for them by itself, or press the round arrow to ask now."] },
-	unheard = { L["No officer's copy heard from yet"], "dim", L["No officer's CrownFall has said hello since you logged in. That's expected if you're the only officer online."] },
+	unheard = { L["No officer's copy heard from yet"], "dim", L["No officer's CrownFall has said hello since you logged in. That's expected if you're the only officer online."],
+		-- a raider's own tooltip (decision 169)
+		raider = L["No officer's CrownFall has said hello since you logged in. Yours catches up once an officer with CrownFall is online."] },
 }
 function M.SyncFoot()
 	if not win or not win.syncText then return end
@@ -1080,13 +1082,13 @@ function M.SyncFoot()
 	win.syncBtn:SetShown(st ~= nil)
 	if not st then return end
 	local text
-	if kind == "inStep" then text = string.format(st[1], ns.Clock(a))
+	if kind == "inStep" then text = string.format(st[1], ns.When(a))
 	elseif kind == "catching" then text = b and string.format(st[1], a, b) or L["Catching up"]
 	else text = st[1] end
 	win.syncText:SetText(text)
 	local c = UI.COLORS[st[2]] or T.dim
 	win.syncText:SetTextColor(c[1], c[2], c[3])
-	UI.Tip(win.syncHit, text, st[3])
+	UI.Tip(win.syncHit, text, st.raider and not officer() and st.raider or st[3])
 	local wait = Sync.AskWait()
 	win.syncBtn:SetEnabled(not fight() and wait == 0)
 	UI.Tip(win.syncBtn, L["Ask now"], fight() and L["Not while in combat."]
@@ -2769,7 +2771,7 @@ end
 function M.LogFilterOn()
 	local f = M.log
 	return (f.just and 1 or 0) + (f.mine and 1 or 0) + (f.kind ~= "all" and 1 or 0) + (f.list and 1 or 0) + (f.hideUndone and 1 or 0)
-		+ (f.every and 1 or 0)
+		+ (f.every and 1 or 0) + (f.marked and 1 or 0)
 end
 
 -- What the Log works out from every entry (its nights, each entry's night, each entry's words), kept until the Log
@@ -2801,15 +2803,15 @@ M.LogFacts = logFacts
 -- Every Log filter back off, Find's words too: the menu's Clear filters and the chips' (decision 131)
 function M.ClearLogFilters()
 	local f = M.log
-	f.just, f.mine, f.kind, f.list, f.hideUndone, f.find, f.every = false, false, "all", nil, false, "", false
+	f.just, f.mine, f.kind, f.list, f.hideUndone, f.find, f.every, f.marked = false, false, "all", nil, false, "", false, false
 	M.Dirty()
 end
 local function logFiltered(f)
-	return f.just or f.mine or f.kind ~= "all" or f.list ~= nil or f.hideUndone or f.every or (f.find or "") ~= ""
+	return f.just or f.mine or f.kind ~= "all" or f.list ~= nil or f.hideUndone or f.every or f.marked or (f.find or "") ~= ""
 end
 -- Decision 131 (Shweep, 8 Dec: "filter dropdown could use a cleanup"): the on-or-off choices under Show at the top, then
 -- the pick-one groups with round dots, and Clear filters once anything is on
-local LOG_MENU_TALL = 500
+local LOG_MENU_TALL = 520
 function M.LogMenu(anchor)
 	UI.LiveMenu(anchor, function()
 		local g = G()
@@ -2821,6 +2823,9 @@ function M.LogMenu(anchor)
 			{ text = L["Every night"], checked = f.every, keep = true, fn = function(on) f.every = on; M.Dirty() end,
 				tip = L["Show what matches from every night, newest first, in place of one night at a time."] },
 			{ text = L["Hide undone entries"], checked = f.hideUndone, keep = true, fn = function(on) f.hideUndone = on; M.Dirty() end },
+			-- decision 168
+			{ text = L["Worth a look"], checked = f.marked, keep = true, fn = function(on) f.marked = on; M.Dirty() end,
+				tip = L["Show only entries that left the usual path."] },
 			{ title = true, text = L["Kind of entry"] },
 		}
 		for _, k in ipairs(KIND_NAMES) do
@@ -2837,7 +2842,8 @@ function M.LogMenu(anchor)
 		if logFiltered(f) then items[#items + 1] = { text = L["Clear filters"], fn = M.ClearLogFilters } end
 		return items
 	-- a tad taller than other menus, so it doesn't scroll with the usual Lists, Clear filters and one more List
-	-- included (decision 148; Shweep, 9 Dec: "can filter drop down be just a tad taller so it doesn't need to scroll")
+	-- included (decision 148; Shweep, 9 Dec: "can filter drop down be just a tad taller so it doesn't need to scroll");
+	-- 520 since Worth a look joined Show (decision 168)
 	end, 240, { maxH = LOG_MENU_TALL })
 end
 
@@ -2845,6 +2851,7 @@ end
 function M.LogMatch(g, e, ctx)
 	local f = M.log
 	if f.hideUndone and (g.undone[e.id] or e.k == "undo") then return false end
+	if f.marked and not E.Marks(g, e.id) then return false end
 	if f.kind ~= "all" and not KINDS[f.kind][kindOf(g, e)] then return false end
 	if f.list then
 		local k = kindOf(g, e)
@@ -2995,7 +3002,7 @@ function M.Log(b, g)
 	-- Find, or Every night in the Filter, looks through every night (decision 115)
 	local span = find ~= "" or f.every
 	-- a page at a time, from the newest; a new Find, Filter or night starts at the first page again
-	local sig = table.concat({ find, tostring(f.every), tostring(f.just), tostring(f.mine), f.kind, tostring(f.list), tostring(f.hideUndone), span and "" or f.night }, "|")
+	local sig = table.concat({ find, tostring(f.every), tostring(f.just), tostring(f.mine), f.kind, tostring(f.list), tostring(f.hideUndone), tostring(f.marked), span and "" or f.night }, "|")
 	if f.sig ~= sig then f.sig, f.limit = sig, M.LOG_PAGE end
 	b:Row(30)
 	b:Edit(f.find or "", function(t) f.find = t; M.Dirty() end, { w = math.min(330, b:Avail() - 130), keep = true, id = "log find", hint = L["Find a Player or item"] })
@@ -3021,6 +3028,7 @@ function M.Log(b, g)
 	if f.kind ~= "all" then for _, k in ipairs(KIND_NAMES) do if k[1] == f.kind then chips[#chips + 1] = { k[2], function() f.kind = "all" end } end end end
 	if f.list then chips[#chips + 1] = { f.list, function() f.list = nil end } end
 	if f.hideUndone then chips[#chips + 1] = { L["Undone hidden"], function() f.hideUndone = false end } end
+	if f.marked then chips[#chips + 1] = { L["Worth a look"], function() f.marked = false end } end
 	if f.every then chips[#chips + 1] = { L["Every night"], function() f.every = false end } end
 	-- what the filter needs
 	local me = E.PlayerOfChar(g, ns.Me())
@@ -3053,7 +3061,7 @@ function M.Log(b, g)
 	local tonight = C.NightKey(ns.Now(), off) == f.night
 	if f.just and not span then M.JustMeNight(b, g, off, f.night, #shown, tonight) end
 	-- while Find or a Filter choice other than Just me is on, how many of the night's entries show (decision 90)
-	local narrowing = ctx.find or f.mine or f.kind ~= "all" or f.list or f.hideUndone
+	local narrowing = ctx.find or f.mine or f.kind ~= "all" or f.list or f.hideUndone or f.marked
 	if span and #shown > 0 then
 		b:Dim(#shown == 1 and L["1 entry matches, from every night."] or string.format(L["%d entries match, from every night."], #shown))
 	elseif narrowing then
@@ -3094,6 +3102,12 @@ function M.Log(b, g)
 		logTime(b, e, span and 110 or 64, span)
 		b:Text(title .. (#meta > 0 and UI.Color("  " .. table.concat(meta, ", "), T.dim) or ""), { font = "bold" })
 		b:Text(string.format(L["by %s"], e.rec or "?"), { font = "small", color = T.dim, gap = 10 })
+		-- Worth a look (decision 168): the reasons on hover; dimmed with the rest of an undone entry
+		local marks = E.Marks(g, e.id)
+		if marks then
+			b:Tag(L["Worth a look"], undone and "grey" or "amber", { gap = 10, tipTitle = L["Worth a look"],
+				tip = table.concat(C.MarkWords(g, marks), "\n") .. "\n\n" .. L["It may be fine. CrownFall marks anything that left the usual path."] })
+		end
 		if canAct() and E.UNDOABLE[e.k] and not undone and E.CanUndo(g, e.id, ctxU) then
 			b:Button(L["Undo"], function() M.Undo(e.id) end, { h = 26, right = true, disabled = fight(), icon = UI.ICON.undo, iconSize = 12 })
 		end

@@ -227,6 +227,111 @@ function ns.SetAside(G, now)
 	return n
 end
 
+-- ---------------------------------------------------------------- the saved file check (decision 170)
+
+-- Once each session, in the background and newest first, each saved Log entry's fingerprint is worked out again. One
+-- that doesn't match was changed outside the game, by hand or by damage: it's set aside as a damaged one is (kept in
+-- the saved file), the Lists are worked out without it, and the other copies are asked for the real one. The saved
+-- fingerprint is the real one's, which this copy took before, so the real one counts when it comes back and nothing
+-- else can. An entry with no fingerprint is skipped. It waits out combat and an open call for bids. Many that don't
+-- match point to a CrownFall bug, not a hand edit: then nothing changes (the safety stop), and one alone never trips it.
+ns.SAVED_CHECK = { wait = 20, every = 0.25, per = 8, most = 20, ratio = 20 }
+local savedCheck = setmetatable({}, { __mode = "k" })
+
+local function checkWaits()
+	local call = ns.Sync and ns.Sync.call
+	return ns.InFight() or (call and call.open) or false
+end
+
+local function finishCheck(job)
+	job.over = true
+	local G, bad, S = job.G, job.bad, ns.SAVED_CHECK
+	local n = #bad
+	if n > S.most or (n >= 2 and n * S.ratio > job.checked) then
+		ns.Check("saved file check", false, string.format("stopped: %d of %d checked didn't match, nothing changed", n, job.checked))
+		ns.Print(string.format(L["CrownFall couldn't check %d of your saved entries. Nothing was changed. Please tell your officers, and include what /cf checks shows."], n))
+		return
+	end
+	-- only those still in the Log (a Start over may have dropped one since)
+	local drop, ids = {}, {}
+	for _, e in ipairs(bad) do
+		local i = G.index and G.index[e.id]
+		if i and G.log[i] == e then drop[e] = true; ids[#ids + 1] = e.id end
+	end
+	if #ids == 0 then
+		ns.Check("saved file check", true, job.checked .. " checked")
+		return
+	end
+	G.setAside = type(G.setAside) == "table" and G.setAside or {}
+	local j = 0
+	for i = 1, #G.log do
+		local e = G.log[i]
+		if drop[e] then
+			if #G.setAside < 200 then G.setAside[#G.setAside + 1] = { why = "changed", e = e } end
+			-- this copy took the real one before, and its saved fingerprint says which: only the real one matches it, so
+			-- it counts as soon as any copy sends it back
+			G.heard = type(G.heard) == "table" and G.heard or {}
+			G.heard[e.h:sub(1, 12)] = true
+		else
+			j = j + 1
+			G.log[j] = e
+		end
+	end
+	for i = #G.log, j + 1, -1 do G.log[i] = nil end
+	E.Rebuild(G, ns.Now())
+	ns.Check("saved file check", false, string.format("%d of %d checked didn't match, set aside", #ids, job.checked))
+	ns.Print(#ids == 1 and L["Your saved file was changed outside the game, so 1 entry was set aside. CrownFall is asking the other copies for the real one."]
+		or string.format(L["Your saved file was changed outside the game, so %d entries were set aside. CrownFall is asking the other copies for the real ones."], #ids))
+	-- twelve to a message (Sync.Fetch), a couple of seconds apart
+	for k = 0, math.ceil(#ids / 12) - 1 do
+		ns.After(k * 2, function() if ns.Sync and ns.Guild() == G then ns.Sync.Fetch(ids) end end)
+	end
+	ns.Signal("Entry", nil, false)
+end
+
+-- Start the check for this guild's data, once a session. Returns the job (for the tests).
+function ns.SavedCheck(G)
+	G = G or ns.Guild()
+	if not G or savedCheck[G] then return G and savedCheck[G] end
+	local todo = {}
+	for i = #G.log, 1, -1 do
+		local e = G.log[i]
+		if type(e) == "table" and type(e.h) == "string" then todo[#todo + 1] = e end
+	end
+	local job = { G = G, todo = todo, at = 1, checked = 0, bad = {} }
+	savedCheck[G] = job
+	local S = ns.SAVED_CHECK
+	local function step()
+		if job.over then return end
+		if ns.Guild() ~= G then job.over = true; return end
+		if checkWaits() then ns.After(1, step); return end
+		for _ = 1, S.per do
+			local e = todo[job.at]
+			if not e then return finishCheck(job) end
+			job.at, job.checked = job.at + 1, job.checked + 1
+			if C.Fingerprint(e) ~= e.h then
+				job.bad[#job.bad + 1] = e
+				if #job.bad > S.most then return finishCheck(job) end
+			end
+		end
+		ns.After(S.every, step)
+	end
+	ns.After(0, step)
+	return job
+end
+
+-- For the tests: as if a new session began, so the check runs again
+function ns.SavedCheckForget() savedCheck = setmetatable({}, { __mode = "k" }) end
+
+-- After login, once the guild is known (the roster can take a while)
+local checkTries = 0
+local function beginCheck()
+	if ns.Guild() then ns.SavedCheck(); return end
+	checkTries = checkTries + 1
+	if checkTries < 10 then ns.After(30, beginCheck) end
+end
+ns.Listen("Login", function() ns.After(ns.SAVED_CHECK.wait, beginCheck) end)
+
 function ns.WeekAnchor()
 	if C_DateAndTime and C_DateAndTime.GetWeeklyResetStartTime then
 		local ok, t = pcall(C_DateAndTime.GetWeeklyResetStartTime)
@@ -466,6 +571,13 @@ function ns.Day(t)
 	local k = ns.ClockKind()
 	local c = civilFor(t, k)
 	return string.format("%s %d %s", L[C.DAYS[c.wday + 1]], c.day, L[C.MONTHS[c.month]])
+end
+-- "9:42 pm" today, else "Tue 1 Dec 9:42 pm" (decision 169)
+function ns.When(t, now)
+	local k = ns.ClockKind()
+	local c, n = civilFor(t, k), civilFor(now or ns.Now(), k)
+	if c.year == n.year and c.month == n.month and c.day == n.day then return ns.Clock(t) end
+	return ns.Day(t) .. " " .. ns.Clock(t)
 end
 -- For a tooltip: the date and the other clock
 function ns.ClockOther(t)

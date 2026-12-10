@@ -1,5 +1,24 @@
 # CrownFall changelog
 
+## 0.3.2 (9 Dec 2026)
+
+The Log points out anything that left the usual path, the footer keeps saying when your copy was last up to date, and
+CrownFall checks your saved file for changes made outside the game.
+
+New:
+
+- **Worth a look.** The Log marks entries that left the usual path, like an Award that passed over a higher bidder, a
+  Player moved up by hand or an Award taken back after the Raid ended. Hover the mark to see why. Filter, Worth a
+  look, shows only those. A mark doesn't mean anything went wrong.
+- **Your saved file is checked.** After you log in, CrownFall checks in the background that its saved entries are as
+  they were made. One changed outside the game is set aside and fetched again from the other copies.
+
+Changed:
+
+- **Up to date as of** keeps its time after you log out, with the day once it isn't today. "No officer's copy heard
+  from yet" is only for a copy that has never heard from one.
+- **No officer's copy heard from yet** tells a raider theirs catches up once an officer with CrownFall is online.
+
 ## 0.3.1 (9 Dec 2026)
 
 A call for bids is easier to follow in a raid of 40, and a Need you press for a raider without CrownFall looks like
