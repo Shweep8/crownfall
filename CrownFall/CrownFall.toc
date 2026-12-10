@@ -1,8 +1,8 @@
 ## Interface: 16001
 ## Title: CrownFall
 ## Notes: Suicide Kings loot lists for your guild: Lists, calls for bids, Awards and one shared Log.
-## Version: 0.4.0-beta1
-## X-Date: 2026-12-09
+## Version: 0.4.0
+## X-Date: 2026-12-10
 ## Author: Shweep
 ## IconTexture: Interface\AddOns\CrownFall\Media\icon.tga
 ## Category: Raids

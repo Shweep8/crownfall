@@ -919,6 +919,22 @@ function Sync.HasCF(G, pid)
 	return E.Key(ns.Me()) and pl.chars[E.Key(ns.Me())] and true or false
 end
 
+-- Would every Player asked pass by themselves (can't use it, or not their armor type with that turned off)? Then
+-- everyone's asked anyway, so the item doesn't slip by (decision 189; Shweep, 9 Dec: "if no one can use an item - the
+-- bid panel ignored it completely - this needs to be fixed"). A Player in the group goes by the character they're on.
+function Sync.NobodyCanUse(G, r, item, asked)
+	if not (G and r and item and asked and #asked > 0) then return false end
+	local group = ns.Raid.Group()
+	local ask = E.Fixed(G, r, "askArmor") ~= false
+	for _, pid in ipairs(asked) do
+		local pl, class = G.players[pid], nil
+		for key in pairs(pl and pl.chars or {}) do if group[key] and group[key].class then class = group[key].class end end
+		local use = E.CanUse(class or E.PlayerClass(G, pid), item)
+		if use == "yes" or (use == "armor" and ask) then return false end
+	end
+	return true
+end
+
 -- The Loot Master calls for bids on the item up now
 function Sync.StartCall(again)
 	local G, r = ns.Guild(), ns.Raid.Mine()
@@ -941,15 +957,26 @@ function Sync.StartCall(again)
 	call.unreachable = (Sync.lockdown or not ns.CanSend()) or nil
 	call.e.open = true
 	call.asked = Sync.Asked(G, r)
+	call.all = Sync.NobodyCanUse(G, r, up.item, call.asked) or nil
+	-- raiders' copies say they have CrownFall within a few seconds; until then nobody counts as without it (decision 189)
+	call.startedAt = GetTime()
 	-- a call that waits (a fight, or the game refused it) goes out with the time left then, or not at all once closed
-	local function msg() return C.Call(call.id, r.id, call.item, call.list, math.max(1, math.floor(Sync.Left() + 0.5)), again or false, call.istr) end
+	local function msg() return C.Call(call.id, r.id, call.item, call.list, math.max(1, math.floor(Sync.Left() + 0.5)), again or false, call.istr, call.all) end
 	sendGroup(msg(), nil, { call = call.id, build = msg })
 	call.whispered = outsiders(G, r)
 	for _, who in ipairs(call.whispered) do Sync.Send(msg(), "WHISPER", who, "ALERT", { call = call.id, build = msg }) end
 	ns.Signal("Call")
 	Sync.Tick()
+	-- once the wait for raiders' copies is over, those not heard from show as No CrownFall, and the call may close
+	ns.After(Sync.ACK_WAIT + 0.05, function()
+		if Sync.call == call and call.open then
+			ns.Signal("Call")
+			Sync.MaybeCloseEarly()
+		end
+	end)
 	-- my own answer, like any raider (decision 52: the Loot Master is asked too)
-	Sync.OnCall(ns.Me(), { "C", call.id, r.id, tostring(call.item), call.list, tostring(secs), again and "1" or "", call.istr or "" })
+	Sync.OnCall(ns.Me(), { "C", call.id, r.id, tostring(call.item), call.list, tostring(secs), again and "1" or "", call.istr or "",
+		call.all and "1" or "" })
 	return call
 end
 
@@ -971,6 +998,7 @@ function Sync.OnCall(sender, p)
 		Sync.call = call
 	end
 	call.istr = call.istr or c.istr
+	call.all = c.all or nil
 	call.open, call.secs, call.paused, call.resetBy, call.timeUp = true, c.secs, nil, nil, nil
 	call.afterFight, call.held = nil, nil
 	call.deadline = GetTime() + c.secs
@@ -987,10 +1015,11 @@ function Sync.OnCall(sender, p)
 	call.myStatus = st
 	if r and st ~= "P" then ns.Signal("Call"); return end
 	if again and call.raw[me] then ns.Signal("Call"); return end
-	-- Can't use: pass automatically; Not their armor type: asked unless the guild turned that off (decision 52)
+	-- Can't use: pass automatically; Not their armor type: asked unless the guild turned that off (decision 52). When
+	-- nobody in the group can use it, everyone's asked anyway, and the window says they can't use it (decision 189)
 	local use = item and ns.Raid.MyUse(item) or "yes"
 	local ask = not G or E.Fixed(G, r, "askArmor") ~= false
-	if use == "cant" or (use == "armor" and not ask) then
+	if not call.all and (use == "cant" or (use == "armor" and not ask)) then
 		Sync.Answer("P", use == "cant" and "cant" or "armor")
 		return
 	end
@@ -1120,18 +1149,34 @@ function Sync.OnAck(sender, p)
 	end
 end
 
+local function hasAnswered(G, call, pid)
+	if call.e and call.e.answers[pid] then return true end
+	local pl = G.players[pid]
+	for key in pairs(pl and pl.chars or {}) do if call.raw[key] then return true end end
+	return false
+end
+
+-- How long a new call waits for raiders' copies to say they have CrownFall before it counts the rest as without it.
+-- Without the wait, a call closed the moment it opened when the Loot Master's own copy passed by itself and no other
+-- copy had been heard from yet (decision 189).
+Sync.ACK_WAIT = 5
+
 -- Closes early once everyone with CrownFall has answered
 function Sync.MaybeCloseEarly()
 	local call, G = Sync.call, ns.Guild()
 	if not (call and call.e and call.open and G) then return end
+	local early = Sync.AckWaiting(call)
 	for _, pid in ipairs(call.asked or {}) do
-		if Sync.HasCF(G, pid) and not call.e.answers[pid] then
-			local answered = false
-			for key in pairs(G.players[pid] and G.players[pid].chars or {}) do if call.raw[key] then answered = true end end
-			if not answered then return end
-		end
+		if (early or Sync.HasCF(G, pid)) and not hasAnswered(G, call, pid) then return end
 	end
 	Sync.Close("everyone")
+end
+
+-- Is a new call still waiting for raiders' copies to say they have CrownFall? Until then the call box lists them as
+-- Waiting on, not No CrownFall (decision 189).
+function Sync.AckWaiting(call)
+	call = call or Sync.call
+	return (call and call.startedAt and GetTime() - call.startedAt < Sync.ACK_WAIT) and true or false
 end
 
 function Sync.Close(how)
@@ -1212,12 +1257,6 @@ Sync.AFTER_FIGHT = 10
 -- CrownFall, who hasn't answered is in a fight, HOLD_MAX seconds a call at most in all, and tells the group who it
 -- waits for ("W"). When they're out it sends the time left, at least AFTER_FIGHT seconds, as after its own fight.
 Sync.HOLD_MAX = 30
-local function hasAnswered(G, call, pid)
-	if call.e and call.e.answers[pid] then return true end
-	local pl = G.players[pid]
-	for key in pairs(pl and pl.chars or {}) do if call.raw[key] then return true end end
-	return false
-end
 -- The asked Players in the group who haven't answered and are in a fight, by name, sorted
 function Sync.StillFighting(call)
 	local G = ns.Guild()

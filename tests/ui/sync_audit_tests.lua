@@ -348,7 +348,7 @@ do
 	local z
 	for _, m in ipairs(M.Messages("PARTY")) do if m:find("^Z|") then z = m end end
 	check(z and z:find("|" .. up.key, 1, true), "and the raiders hear the key too")
-	assert(ns.Record("AwardNoSuicide", rid, up.key, "Passed", nil, {}))
+	assert(ns.Record("AwardNoSuicide", rid, up.key, "Passed. Nobody needed it", nil, {}))
 	M.Advance(0.3)
 	check(Sync.lastReset == nil, "Award Without Suicide with no new call: the reset line goes")
 	-- a raider's copy: Bram (now a raider here) reset, and his Award Without Suicide arrives later
@@ -359,7 +359,7 @@ do
 	M.Advance(5)
 	ns.Record("ChangeSetting", "flagAt", 4)
 	check(Sync.lastReset ~= nil, "(an entry that isn't for it changes nothing)")
-	E.AwardNoSuicide(G, bc, rid, key2, "Passed", nil, {})
+	E.AwardNoSuicide(G, bc, rid, key2, "Passed. Nobody needed it", nil, {})
 	ns.Signal("Entry", nil, false)
 	check(Sync.lastReset == nil, "its Award Without Suicide arrives: the reset line goes")
 	-- in a fight, Core itself refuses to close a call or add imported entries

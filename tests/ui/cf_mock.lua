@@ -215,9 +215,15 @@ function FRAME.ClearAllPoints(self) self.points = {} end
 function FRAME.GetPoint(self, i) local p = self.points[i or 1]; if p then return unpack(p) end end
 function FRAME.GetNumPoints(self) return #self.points end
 function FRAME.SetAllPoints(self, rel) self.points = { { "TOPLEFT", rel or self.parent, "TOPLEFT", 0, 0 }, { "BOTTOMRIGHT", rel or self.parent, "BOTTOMRIGHT", 0, 0 } } end
-function FRAME.SetSize(self, w, h) self.w, self.h = w, h end
+-- M.scrollClamp (decision 183's sets turn it on): the game's own scroll limit, worked out from the page when the child
+-- is set, when the scroll frame's size changes and on UpdateScrollChildRect, and nowhere else; the scroll stops there
+local function gameRange(self)
+	local c = self.child
+	return math.max(0, (c and c.h or 0) - (self.h or 0))
+end
+function FRAME.SetSize(self, w, h) self.w, self.h = w, h; if self.kind == "ScrollFrame" then self.grange = gameRange(self) end end
 function FRAME.SetWidth(self, w) self.w = w end
-function FRAME.SetHeight(self, h) self.h = h end
+function FRAME.SetHeight(self, h) self.h = h; if self.kind == "ScrollFrame" then self.grange = gameRange(self) end end
 function FRAME.GetWidth(self) return self.w end
 function FRAME.GetHeight(self) return self.h end
 function FRAME.GetSize(self) return self.w, self.h end
@@ -390,11 +396,15 @@ function FRAME.Type(self, text)
 	if self.scripts.OnTextChanged then self.scripts.OnTextChanged(self, true) end
 end
 -- scroll frames
-function FRAME.SetScrollChild(self, c) self.child = c end
+function FRAME.SetScrollChild(self, c) self.child = c; self.grange = gameRange(self) end
 function FRAME.GetScrollChild(self) return self.child end
-function FRAME.SetVerticalScroll(self, v) self.scroll = v end
+function FRAME.SetVerticalScroll(self, v)
+	if M.scrollClamp and self.grange then v = math.max(0, math.min(v, self.grange)) end
+	self.scroll = v
+end
 function FRAME.GetVerticalScroll(self) return self.scroll or 0 end
-function FRAME.UpdateScrollChildRect() end
+function FRAME.UpdateScrollChildRect(self) self.grange = gameRange(self) end
+function FRAME.GetVerticalScrollRange(self) return self.grange or 0 end
 function FRAME.SetMinMaxValues() end
 function FRAME.SetValue() end
 -- tooltips

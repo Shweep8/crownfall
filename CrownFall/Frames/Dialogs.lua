@@ -426,12 +426,19 @@ end
 
 -- ---------------------------------------------------------------- scrolling: a thin bar of our own
 
+-- Decision 183 (Shweep, 9 Dec: "scroll of bids window doesn't let you scroll fully unless you make the bids popout
+-- taller"): the game keeps a scroll limit of its own and stops the scroll there. It worked it out from the page as it
+-- was until it's told the page changed (UpdateScrollChildRect, as Blizzard's own lists do after SetHeight), so a page
+-- that grew stopped at its old length until the window's size changed. And the limit here is kept every time, 0
+-- when the page fits: an old one let a list that no longer scrolls keep the wheel.
 local function barUpdate(s)
 	local c = s:GetScrollChild()
+	if c and s.UpdateScrollChildRect then s:UpdateScrollChildRect() end
 	local h, ch = s:GetHeight() or 0, c and c:GetHeight() or 0
 	local range = math.max(0, ch - h)
 	local cur = math.min(s:GetVerticalScroll() or 0, range)
 	if cur ~= (s:GetVerticalScroll() or 0) then s:SetVerticalScroll(cur) end
+	s.range = (range > 1 and h > 0) and range or 0
 	local bar = s.bar
 	if not bar then return end
 	if range <= 1 or h <= 0 then bar:Hide(); return end
@@ -441,7 +448,6 @@ local function barUpdate(s)
 	bar.thumb:ClearAllPoints()
 	bar.thumb:SetPoint("TOPLEFT", bar, "TOPLEFT", 0, -(h - th) * cur / range)
 	bar.thumb:SetPoint("TOPRIGHT", bar, "TOPRIGHT", 0, -(h - th) * cur / range)
-	s.range = range
 end
 -- the bar, then whoever watches this scroll (onScroll: the shadow under Settings' sub tabs)
 function UI.ScrollUpdate(s)
@@ -714,7 +720,7 @@ end
 
 function Body:Row(minH)
 	self:EndRow()
-	self.inRow, self.rowH, self.items = true, minH or 0, {}
+	self.inRow, self.rowH, self.rowMin, self.items = true, minH or 0, minH or 0, {}
 	self.x = self:Left()
 	self.rx = self:Left() + self:Avail()
 end
@@ -833,6 +839,13 @@ function Body:Button(label, onClick, opts)
 	if opts.disabled then b:Disable() else b:Enable() end
 	UI.Paint(b)
 	UI.Tip(b, opts.tipTitle or (opts.tip and label ~= "" and label) or (opts.tip and opts.tipTitle) or nil, opts.disabled and opts.why or opts.tip)
+	-- opts.wrap (decision 188): a button the row has no room left for starts the next row, so it never runs past the
+	-- page's edge (Award Without Suicide did in the pop-out bid panel)
+	if opts.wrap and self.inRow and not opts.right and #self.items > 0 and b:GetWidth() > self:RowRoom() + 0.5 then
+		local minH = self.rowMin
+		self:EndRow()
+		self:Row(minH)
+	end
 	self:place(b, b:GetWidth(), opts.h or 24, opts)
 	return b
 end
@@ -1279,6 +1292,7 @@ function D.Show(o)
 					end
 					f.choice = ch[2]
 					if ch.onPick then ch.onPick(f) end
+					if f.refreshNeeds then f.refreshNeeds() end
 				end)
 				UI.Tip(c, ch.tip and ch[1] or nil, ch.tip)
 				c:Show()
@@ -1370,7 +1384,26 @@ function D.Show(o)
 				fl = UI.Edit(f, 200, 28)
 				fl.label = UI.Text(f, "small")
 				f.fields[i] = fl
+				-- spec.complete (decision 190; Shweep, 9 Dec: "this 'given to' should auto-fill from those present in the
+				-- raid as you type"): the rest of the first name that starts with what's typed is filled in, selected,
+				-- so typing on replaces it and Backspace takes it away. Then whoever waits on the box hears of it.
+				fl:HookScript("OnTextChanged", function(self, user)
+					if user and self.complete then
+						local t = self:GetText() or ""
+						if t ~= "" and #t > (self.typed or 0) then
+							local full = self.complete(t)
+							if type(full) == "string" and #full > #t and full:sub(1, #t):lower() == t:lower() then
+								self:SetText(full)
+								self:HighlightText(#t, #full)
+							end
+						end
+						self.typed = #t
+					end
+					UI.EditHint(self)
+					if self.onChange then self.onChange() end
+				end)
 			end
+			fl.complete, fl.typed, fl.onChange = spec.complete, #(spec[2] or ""), nil
 			fl.label:ClearAllPoints()
 			fl.label:SetPoint("TOPLEFT", 16, y)
 			fl.label:SetWidth(w - 32)
@@ -1381,6 +1414,7 @@ function D.Show(o)
 			fl:SetPoint("TOPLEFT", 16, y)
 			fl:SetWidth(w - 32)
 			fl:SetText(spec[2] or "")
+			UI.EditHint(fl, spec.hint or "")
 			fl:Show()
 			if i == 1 then focus, pick = fl, false end
 			y = y - 36
@@ -1419,11 +1453,13 @@ function D.Show(o)
 			b:SetScript("OnClick", function()
 				local values = {}
 				for i in ipairs(o.fields or {}) do values[i] = f.fields[i]:GetText() end
+				if spec.needs and not spec.needs(values, f.choice) then return end
 				local text = (o.edit and f.edit:GetText()) or (o.box and f.box.edit:GetText()) or values[1]
 				local keep = spec[2] and spec[2](text, f.choice, values, f.picked)
 				if not keep then f:Hide() end
 			end)
 			if spec.disabled then b:Disable() else b:Enable() end
+			UI.Tip(b, nil, nil)
 			if spec.focus then f.focusButton = b end
 			b:Show()
 		else
@@ -1440,6 +1476,26 @@ function D.Show(o)
 		b:ClearAllPoints()
 		b:SetPoint("TOPLEFT", bx, y)
 		bx = bx + b:GetWidth() + 8
+	end
+	-- spec.needs(values, choice) (decisions 186 and 187): the button stays greyed, its tooltip saying why, until what
+	-- it needs is there; each pick and each letter typed looks again
+	f.refreshNeeds = nil
+	local waits = false
+	for _, spec in ipairs(o.buttons or {}) do if spec.needs then waits = true end end
+	if waits then
+		f.refreshNeeds = function()
+			local values = {}
+			for i in ipairs(o.fields or {}) do values[i] = f.fields[i]:GetText() end
+			for i, spec in ipairs(o.buttons) do
+				local b = f.buttons[i]
+				if spec.needs and b then
+					local ok, why = spec.needs(values, f.choice)
+					if ok then b:Enable(); UI.Tip(b, nil, nil) else b:Disable(); UI.Tip(b, nil, why) end
+				end
+			end
+		end
+		for i in ipairs(o.fields or {}) do f.fields[i].onChange = f.refreshNeeds end
+		f.refreshNeeds()
 	end
 	f.onCancel = o.onCancel
 	f:SetHeight(-y + 44)
@@ -1692,6 +1748,8 @@ local function makeNP()
 	f.where:SetTextColor(T.ink[1], T.ink[2], T.ink[3])
 	f.armor = UI.Text(f, "smallBold")
 	f.armor:SetPoint("TOPLEFT", f.icon, "BOTTOMLEFT", 0, -8)
+	f.armor:SetWidth(NP_IN)
+	f.armor:SetJustifyH("LEFT")
 	-- a fight paused the call near its end (decision 157): a callout with a lavender bar, as in the main window
 	f.fight = CreateFrame("Frame", nil, f)
 	f.fight:SetWidth(NP_IN)
@@ -1802,8 +1860,12 @@ function D.NeedOrPassRefresh()
 	-- a long item name or List line wraps: the armor line and the buttons go below it, not under it (self-audit C12)
 	local textH = (np.item:GetStringHeight() or 16) + 3 + (np.kind:GetStringHeight() or 12) + 3 + (np.where:GetStringHeight() or 14)
 	local y = NP_BAR_H + 12 + math.max(40, textH) + 8
-	if call.myUse == "armor" then
-		np.armor:SetText(UI.Color(L["Not your armor type."], UI.COLORS.red))
+	-- can't use it: only when nobody in the group can, so everyone's asked anyway (decision 189)
+	local useLine = call.myUse == "armor" and L["Not your armor type."] or call.myUse == "cant" and L["You can't use this."] or nil
+	if useLine then
+		if call.all then useLine = UI.Color(useLine, UI.COLORS.red) .. " " .. UI.Color(L["Nobody here can use it, so everyone's asked."], T.no)
+		else useLine = UI.Color(useLine, UI.COLORS.red) end
+		np.armor:SetText(useLine)
 		np.armor:ClearAllPoints()
 		np.armor:SetPoint("TOPLEFT", np, "TOPLEFT", 14, -y)
 		np.armor:Show()

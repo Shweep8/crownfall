@@ -1,18 +1,24 @@
 # CrownFall changelog
 
-## 0.4.0-beta1 (9 Dec 2026)
+## 0.4.0 (10 Dec 2026)
 
-The Loot Master can pop the bid panel out into a window of its own, the Need or Pass window looks better and goes away
-once you answer, and Attendance shows who has no CrownFall or an older one.
+The Loot Master can pop the bid panel out, sees the last 3 Suicides with an Undo beside each, and says why when an
+Award skips the top bidder. The Log shows who said Need and where they stood, and an item nobody can use still gets a
+call for bids.
 
 *Heads up:*
 
 - *The Need or Pass window goes away as soon as you press Need or Pass. Show Need or Pass, in the main window or the
   mini panel, brings it back if you want to change your answer.*
+- *Giving an item to someone other than the top bidder now asks why. Award waits until you say, and raiders can read
+  the reason in the Log. Loot council items don't ask.*
+- *Award Without Suicide needs a few words after Passed or Sharded, like "Nobody needed it".*
+- *The Winner line box after an Award is now Last 3 Suicides. Copy a winner line from the small icon beside it.*
+- *When nobody in the group can use an item, raiders are asked only when they have 0.4.0. Copies on 0.3.2 or older
+  still pass for them.*
 - *A raider sees the item's full name, like "of the Bear", only when the Loot Master has 0.4.0.*
 - *A copy on 0.3.2 or older says its version only when it logs in, reloads or joins the group. After you reload, its
   Player may show No CrownFall on Attendance until they do one of those.*
-- *Still a beta for testing. Keep the old sheet going alongside it.*
 
 New:
 
@@ -20,6 +26,20 @@ New:
   or the new icon in the mini panel. Drag its title bar to move it and its corner to make it taller or shorter. It
   remembers where you left it and how tall it was. Its X, Put bids back or the icon puts it back in the main window.
   While it's out, the Lists take the whole main window. It stays out for your next Raid until you put it back.
+- **Last 3 Suicides.** In place of the Winner line, the Loot Master sees the Raid's last 3 Awards, newest first and
+  numbered, each with who got it and on which List. Each has its own Undo and a copy icon for its winner line. An Undo
+  that can't go yet is greyed, and hovering it says why. The X hides the box until the next Award.
+- **Who said Need, in the Log.** Under an Award, a link like "3 said Need" opens who said Need in Position order. Each
+  shows the Position they had just before the Award, whether they were Present, on the Waitlist or Absent, and who
+  won. Then come who passed, who passed automatically, who has no CrownFall and who didn't answer. An Award marked
+  Worth a look opens by itself. Award Without Suicide and Reset bids show who said Need too, and the export's answers
+  include each Need's Position.
+- **A reason for passing over the top bidder.** Awarding to someone else asks why, and the Award waits for an answer.
+  The reason shows in the Log and in the Award's Worth a look mark.
+- **The Waitlist gets its own section.** During a Raid, the Lists show the Waitlist under everyone else, under a
+  Waitlist heading. Each keeps their real Position.
+- **Given to fills in names.** In Award Without Suicide, Given to fills in the name of someone in the raid as you
+  type.
 - **Who has CrownFall.** Officers see it on Attendance. A Present Player in the group shows No CrownFall when their
   game hasn't answered. One whose CrownFall is behind the newest one heard shows which they have, like "CrownFall
   0.3.2, older than 0.4.0". A line at the top counts each. CrownFall asks the group about 12 seconds after you log
@@ -31,6 +51,9 @@ Changed:
   Pass side by side across the window, and the time as a bar with the seconds under it. The seconds turn red for the
   last ten.
 - **Need or Pass goes away** once you press Need or Pass.
+- **Award Without Suicide asks what happened.** Passed or Sharded alone isn't enough: say a few words, like "Nobody
+  needed it". The hint in the box changes with your pick, and Award Without Suicide waits until there are words.
+- **The loot threshold warning** has an X that hides it until your next Raid.
 - **The Log's search and Filter** stay at the top while the Log scrolls.
 - **Copy for Discord, Shuffle and + New List** stay at the bottom of the Lists while they scroll.
 - **Copy boxes** put the cursor in with the text already selected, so Ctrl+C copies straight away. Done is on the
@@ -44,6 +67,16 @@ Changed:
 
 Fixed:
 
+- **An item nobody can use.** When nobody in the group could use an item, every copy passed by itself and the call
+  closed the moment it opened, so the Loot Master never got to see it. Now CrownFall asks everyone anyway. Need or Pass
+  says "You can't use this." in red and why everyone's asked, and the call box says so too.
+- **A call closing as it opened.** When the Loot Master's own copy passed by itself before any other copy had
+  answered, the call closed straight away. A call now waits about 5 seconds for the raid's copies before it can close
+  early, and shows them under Waiting on until then.
+- **The bid panel scrolls all the way down,** however tall it is. Before, you sometimes had to make the pop-out taller
+  to reach the bottom.
+- **Award Without Suicide fits** in the pop-out bid panel. When there isn't room beside the other buttons, it goes on
+  its own line instead of running past the edge.
 - **Item names with a suffix.** Need or Pass, the mini panel and their tooltips show the item's full name, like
   "of the Bear", not only the plain item.
 - **The End Raid reminder** now comes when the Loot Master leaves the instance of a Raid they started inside it, took

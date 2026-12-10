@@ -191,9 +191,9 @@ check(said("Every sign-off is in, so Bram Oakhart's string joined the Log, with 
 
 -- ---------------------------------------------------------------- Award Without Suicide with no note picked (C10)
 Main.NoSuicide(G, { id = "r-none" }, { key = "k-none", item = { id = 19019, name = "Thunderfury" } })
-M.printed = {}
-M.Click(CrownFallDialog, "^Award Without Suicide$")
-check(said("Pick a note first: Passed, Sharded or Other."), "C10: Pick a note first")
+-- decision 186: the button waits for a pick and the words, its tooltip saying which (it used to print the first)
+local nosBtn = M.Find(CrownFallDialog, "^Award Without Suicide$", "Button")[1]
+check(nosBtn and nosBtn.enabled == false and nosBtn.tipText == "Pick Passed, Sharded or Other first.", "C10: Pick a note first, on the greyed button")
 D.Hide()
 
 -- ---------------------------------------------------------------- raid night: looted out of order (C7), two groups (W6)

@@ -16,7 +16,8 @@ for i, name in ipairs(R.raiders) do
 	if i <= 13 then R.Say(ns, name, "P"); passed[#passed + 1] = name
 	elseif i <= 36 then R.Say(ns, name); waiting[#waiting + 1] = name end
 end
-M.Advance(0.2)
+-- the call waits a few seconds for raiders' copies before counting the last 3 as without CrownFall (decision 189)
+M.Advance(ns.Sync.ACK_WAIT)
 Main.Render()
 M.Advance(0.1)
 

@@ -359,8 +359,11 @@ end
 
 -- A call for bids: item ID, List, call ID and deadline (seconds left) (decision 52), then whether it's Call again and
 -- the item string (decision 173). A copy from before 0.4.0 reads the first seven and leaves the item string alone.
-function C.Call(cid, rid, itemID, listName, secs, again, istr)
-	if again == nil and istr == nil then return C.Pack("C", cid, rid, itemID, listName, secs) end
+-- Last, "1" when nobody in the group can use the item, so everyone's asked anyway (decision 189). An older copy
+-- doesn't read it and passes by itself, as before.
+function C.Call(cid, rid, itemID, listName, secs, again, istr, all)
+	if again == nil and istr == nil and not all then return C.Pack("C", cid, rid, itemID, listName, secs) end
+	if all then return C.Pack("C", cid, rid, itemID, listName, secs, again and "1" or "", C.ItemString(istr) or "", "1") end
 	return C.Pack("C", cid, rid, itemID, listName, secs, again and "1" or "", C.ItemString(istr) or "")
 end
 function C.ParseCall(p)
@@ -368,7 +371,7 @@ function C.ParseCall(p)
 	-- an item string for some other item than the call's is left out, and the call goes by the ID
 	local istr = C.ItemString(p[8])
 	if istr and tonumber(istr:match("^item:(%d+)")) ~= item then istr = nil end
-	return { cid = p[2], raid = p[3], item = item, list = p[5], secs = tonumber(p[6]) or 60, istr = istr }
+	return { cid = p[2], raid = p[3], item = item, list = p[5], secs = tonumber(p[6]) or 60, istr = istr, all = p[9] == "1" }
 end
 -- An answer: the call ID, Need or Pass, the item it would replace, and why it passed by itself
 function C.Answer(cid, ans, rep, auto) return C.Pack("A", cid, ans, rep, auto) end
@@ -531,8 +534,11 @@ local function describe(G, e)
 	if k == "award" then
 		local c = e.ch and e.ch[e.list]
 		local to = c and E.IndexOf(c.a or {}, e.to)
-		-- decision 164: past, like every other line, and where they stood before it
-		return format(L["%s won %s from %s on the %s List."], pname(G, e.to), it or "?", ordinal(e.from), listName(G, e.list))
+		-- decision 164: past, like every other line, and where they stood before it; then why it passed over the top
+		-- bidder, when it did (decision 187)
+		local s = format(L["%s won %s from %s on the %s List."], pname(G, e.to), it or "?", ordinal(e.from), listName(G, e.list))
+		if type(e.note) == "string" and e.note ~= "" then s = s .. " " .. format(L["Reason: %s"], e.note) end
+		return s
 	elseif k == "award-no-suicide" then
 		-- decision 164: the note last, so it doesn't run into the next sentence
 		local s = format(L["%s: nobody moved."], it or "?")
@@ -915,14 +921,18 @@ function C.Describe(G, e)
 	return s
 end
 
--- The call's answers in one line, as the Log keeps it (decision 73)
-function C.AnswersLine(G, answers)
+-- The call's answers in one line, as the Log keeps it (decision 73). needs: from E.Needs, so each Need says where they
+-- stood on the List just before the Award (decision 182)
+function C.AnswersLine(G, answers, needs)
 	if type(answers) ~= "table" or #answers == 0 then return nil end
 	local need, passed, auto, none, nocf = {}, {}, {}, {}, {}
+	local pos = {}
+	for _, row in ipairs(type(needs) == "table" and needs.rows or {}) do if row.pid and row.pos then pos[row.pid] = row.pos end end
 	for _, a in ipairs(answers) do
 		local n = pname(G, a.p)
 		if a.a == "N" then
 			local extra = {}
+			if pos[a.p] then extra[#extra + 1] = ordinal(pos[a.p]) end
 			if a.r then extra[#extra + 1] = format(L["would replace %s"], tostring(a.rname or a.r)) end
 			if a.chat then extra[#extra + 1] = L["in raid chat"] end
 			need[#need + 1] = #extra > 0 and (n .. " (" .. concat(extra, ", ") .. ")") or n
@@ -955,7 +965,9 @@ function C.MarkWords(G, marks)
 	local out = {}
 	for _, m in ipairs(marks or {}) do
 		local s
-		if m.k == "higher" then s = format(L["Higher on the %s List, %s said Need."], listName(G, m.list), markNames(G, m.who))
+		if m.k == "higher" then
+			s = format(L["Higher on the %s List, %s said Need."], listName(G, m.list), markNames(G, m.who))
+			if type(m.note) == "string" and m.note ~= "" then s = s .. " " .. format(L["Reason: %s"], m.note) end
 		elseif m.k == "not-bidder" then s = format(L["%s didn't say Need for this item."], markNames(G, m.who))
 		elseif m.k == "no-list" then s = format(L["%s said Need, but this went out without the List."], markNames(G, m.who))
 		elseif m.k == "own-up" then s = format(L["%s moved their own place up."], tostring(m.rec or "?"))
@@ -1140,7 +1152,7 @@ function C.Readable(G, opts)
 				for _, pid in ipairs(e.bidders or {}) do bidders[#bidders + 1] = pname(G, pid) end
 				out[#out + 1] = row({ C.ISODate(e.t, off), C.Time24(e.t, off), night, r and r.lm or "", C.KindOf(e),
 					C.Describe(G, e), itemName(e.item) or "", entryList(G, e), movedWords(G, e, spots), concat(bidders, ", "),
-					e.to and pname(G, e.to) or "", e.note or "", C.AnswersLine(G, e.answers or e.cleared) or "", e.rec or "",
+					e.to and pname(G, e.to) or "", e.note or "", C.AnswersLine(G, e.answers or e.cleared, G.needs and G.needs[e.id]) or "", e.rec or "",
 					G.undone[e.id] and L["yes"] or "" })
 			end
 		end

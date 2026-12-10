@@ -135,7 +135,8 @@ function S.Call(ns)
 	say(A[2], "P||")
 	say(A[4])
 	for i = 6, S.size - 1 do say(A[i], i % 3 == 0 and "P||" or nil) end
-	M.Advance(0.2)
+	-- past the few seconds a call waits for copies, so those without CrownFall show as such (decision 189)
+	M.Advance(ns.Sync.ACK_WAIT)
 	Main.Render()
 	return call
 end
@@ -694,6 +695,50 @@ SCENES.winners12 = function()
 	M.Advance(0.2)
 	CrownFallMain:SetSize(940, 900)
 	ns.Main.Render()
+	return CrownFallMain
+end
+
+-- decision 182: an Award's answers opened in the Log, with each Need's Position just before it
+SCENES.logneeds = function()
+	local ns = S.Night()
+	S.Call(ns)
+	M.Click(CrownFallNeedOrPass, "^Pass$")
+	M.Advance(70)
+	ns.Main.Render()
+	local b = M.Find(CrownFallMain, "^Award to ", "Button")[1]
+	if b then b:Click(); M.Advance(0.5) end
+	ns.Main.Open("log")
+	M.Advance(0.2)
+	local link = M.Find(CrownFallMain, "said Need$", "Button")[1]
+	if link then link:Click(); M.Advance(0.2) end
+	tall(ns)
+	return CrownFallMain
+end
+-- decision 191: the Waitlist in a section of its own under everyone else, in a raid of 10
+SCENES.waitlist = function()
+	S.size = 10
+	local ns = S.Night({ loot = false })
+	ns.you.ourRaid = true
+	ns.Main.Open("lists")
+	M.Advance(0.2)
+	return CrownFallMain
+end
+-- decision 189: nobody in the group can use the item, so everyone's asked anyway
+SCENES.nobodynp = function()
+	local ns = S.Night({ loot = false })
+	ns.Raid.AddByHand(M.Item(99012, "Earthshaker Charm", 4, 4, 0, "INVTYPE_TRINKET", "Shaman"))
+	M.Advance(0.5)
+	ns.Main.Open("lists")
+	M.Advance(0.2)
+	M.Click(CrownFallMain, "^Call for bids$")
+	M.Advance(0.3)
+	ns.Main.Render()
+	tall(ns)
+	return CrownFallNeedOrPass
+end
+SCENES.nobodycall = function()
+	SCENES.nobodynp()
+	if CrownFallNeedOrPass then CrownFallNeedOrPass:Hide() end
 	return CrownFallMain
 end
 
