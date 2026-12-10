@@ -153,6 +153,11 @@ function R.Night(n)
 	local said = false
 	for _, c in ipairs(M.chat) do if c.text:find(high.name, 1, true) then said = true end end
 	check(said, n .. ": the winner line names " .. high.name)
+	-- decision 168: a usual night leaves nothing Worth a look
+	check(next(G.marks) == nil, n .. ": nothing in the night's Log is marked Worth a look")
+	ns.Main.Open("log")
+	M.Advance(0.2)
+	check(not has("Worth a look"), n .. ": the Log page shows no mark")
 end
 
 return R

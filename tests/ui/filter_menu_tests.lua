@@ -114,6 +114,7 @@ M.Advance(0.1)
 fits("with Clear filters and a fourth List")
 UI.HideMenu()
 Main.log.just = false
-check(CrownFallMenu:GetHeight() <= 500, "still a menu, not the whole screen")
+-- 520 since Worth a look joined Show (decision 168)
+check(CrownFallMenu:GetHeight() <= 520, "still a menu, not the whole screen")
 for _, e in ipairs(M.errors) do print("error: " .. e) end
 check(#M.errors == 0, "no errors caught at the end")

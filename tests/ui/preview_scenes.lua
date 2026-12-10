@@ -186,6 +186,25 @@ SCENES.log = function()
 	tall(ns)
 	return CrownFallMain
 end
+-- Worth a look (decision 168): the night's Award, then a Player moved up by hand
+SCENES.logmarks = function()
+	local ns = S.Night()
+	S.Call(ns)
+	M.Click(CrownFallNeedOrPass, "^Pass$")
+	M.Advance(70)
+	ns.Main.Render()
+	local b = M.Find(CrownFallMain, "^Award to ", "Button")[1]
+	if b then b:Click(); M.Advance(0.5) end
+	local G, E = ns.Guild(), ns.Engine
+	local r = ns.Raid.Mine()
+	local l = E.SetLists(G, r.set)[1]
+	ns.Record("Move", l.id, l.order[#l.order - 1], -6, "Swapped with a missed week")
+	M.Advance(0.5)
+	ns.Main.Open("log")
+	M.Advance(0.2)
+	tall(ns)
+	return CrownFallMain
+end
 SCENES.award = function()
 	local ns = S.Night()
 	S.Call(ns)
