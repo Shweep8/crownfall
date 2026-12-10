@@ -51,10 +51,11 @@ end
 -- The raid a scene shows (Shweep, 9 Dec: "raids are 10, 20 and 40 - we need to handle each of those + any
 -- waitlists"): 40 in Onyxia's Lair, or 10 or 20 when the scene's name ends in 10 or 20 (S.Run sets S.size). The first
 -- of A runs it and the group is A's first S.size. Two of B, who aren't in the raid group, are on the Waitlist, as an
--- officer marks them on Attendance. The 10 and 20 bosses are stand-ins: Forever's own aren't known here.
+-- officer marks them on Attendance. The 20's boss is Hyjal Summit's own, from Wowhead's tier token guide (10 Dec); the
+-- 10's is a stand-in: Barrow Deeps' bosses aren't confirmed here.
 local RAIDS = {
 	[10] = { name = "Barrow Deeps", id = 9010, boss = "Barrow Warden" },
-	[20] = { name = "Hyjal Summit", id = 9020, boss = "Watcher of the Summit" },
+	[20] = { name = "Hyjal Summit", id = 9020, boss = "Kathris the Haunted" },
 	[40] = { name = "Onyxia's Lair", id = 249, boss = "Onyxia" },
 }
 S.size = 40

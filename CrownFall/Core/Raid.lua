@@ -408,7 +408,7 @@ local function classTokens()
 	return classByName
 end
 
--- The Classes line on tokens and class items (decision 38)
+-- The Classes line on tokens and class items (decision 38): the classes as a set of tokens, and the line's own words
 local function classesLine(id)
 	if not (C_TooltipInfo and C_TooltipInfo.GetItemByID) then return nil end
 	local ok, data = pcall(C_TooltipInfo.GetItemByID, id)
@@ -423,7 +423,7 @@ local function classesLine(id)
 				local token = classTokens()[name:match("^%s*(.-)%s*$")]
 				if token then r[token] = true end
 			end
-			if next(r) then return r end
+			if next(r) then return r, list:match("^%s*(.-)%s*$") end
 		end
 	end
 	return nil
@@ -453,14 +453,30 @@ function Raid.Item(idOrLink)
 		if name then it.name, it.link, it.q = name, (bare and ilink) or link or ilink, q
 		elseif C_Item and C_Item.RequestLoadItemDataByID then pcall(C_Item.RequestLoadItemDataByID, id) end
 	end
-	it.classes = classesLine(id)
+	it.classes, it.classesText = classesLine(id)
 	if it.name then itemCache[link or id] = it end
 	return it
 end
 
--- What kind of item it is, in the game's words: "One-Handed Swords", "Cloth shoulder", "Trinket"
+-- What kind of item it is, in the game's words: "One-Handed Swords", "Cloth shoulder", "Trinket". A tier token says
+-- which classes it's for, as its Classes line has them: "Tier token: Warrior, Shaman, Warlock" (0.4.2)
 function Raid.ItemKind(it)
 	if not (it and it.id and C_Item and C_Item.GetItemInfoInstant) then return nil end
+	if E.ItemKind(it) == "token" then
+		local text = it.classesText or select(2, classesLine(it.id))
+		if not text then
+			-- an item from the Log keeps only the set: name its classes in the usual order
+			local names = {}
+			for _, token in ipairs(E.CLASSES) do
+				if it.classes[token] then
+					names[#names + 1] = (LOCALIZED_CLASS_NAMES_MALE and LOCALIZED_CLASS_NAMES_MALE[token])
+						or token:sub(1, 1) .. token:sub(2):lower()
+				end
+			end
+			text = table.concat(names, ", ")
+		end
+		return string.format(L["Tier token: %s"], text)
+	end
 	local _, typ, sub, loc = C_Item.GetItemInfoInstant(it.id)
 	local slot = type(loc) == "string" and loc ~= "" and _G[loc] or nil
 	if type(slot) ~= "string" or slot == "" then slot = nil end

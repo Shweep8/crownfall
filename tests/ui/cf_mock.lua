@@ -638,6 +638,13 @@ function M.Item(id, name, q, class, sub, loc, classes)
 	M.items[id] = { id = id, name = name, q = q, class = class, sub = sub, loc = loc, classes = classes }
 	return "|cffa335ee|Hitem:" .. id .. "::::::::60:::::|h[" .. name .. "]|h|r"
 end
+-- An item this client hasn't loaded yet (0.4.2): the game knows its type and slot at once, but its name and tooltip
+-- (the Classes line on a token) come only once the server sends them; M.Load(id) sends them
+function M.Unloaded(id) M.items[id].pending = true end
+function M.Load(id)
+	M.items[id].pending = nil
+	M.Fire("GET_ITEM_INFO_RECEIVED", id, true)
+end
 _G.C_Item = {
 	GetItemInfoInstant = function(id)
 		local it = M.items[tonumber(id)]
@@ -649,7 +656,7 @@ _G.C_Item = {
 	GetItemInfo = function(x)
 		local id = tonumber(x) or tonumber(tostring(x):match("item:(%d+)"))
 		local it = M.items[id or 0]
-		if not it then return nil end
+		if not it or it.pending then return nil end
 		-- a random affix rides in the item string's seventh number, as in the game (decision 173)
 		local sfx = tostring(x):match("item:%d+:[^:|]*:[^:|]*:[^:|]*:[^:|]*:[^:|]*:(%-?%d+)")
 		local words = sfx and M.suffixes[sfx]
@@ -665,6 +672,7 @@ _G.C_Item = {
 _G.C_TooltipInfo = {
 	GetItemByID = function(id)
 		local it = M.items[id]
+		if it and it.pending then return { lines = { { leftText = "Retrieving item information" } } } end
 		if it and it.classes then return { lines = { { leftText = "Classes: " .. it.classes } } } end
 		return { lines = {} }
 	end,

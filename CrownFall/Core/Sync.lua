@@ -996,6 +996,29 @@ function Sync.OnCall(sender, p)
 	call.myStatus = st
 	if r and st ~= "P" then ns.Signal("Call"); return end
 	if again and call.raw[me] then ns.Signal("Call"); return end
+	call.again = again
+	-- the game may not have the item's details yet, such as a new tier token: they say which classes can use it, so
+	-- wait for them, at most ITEM_WAIT seconds, before asking or passing (0.4.2)
+	if not (item and item.name) then
+		call.itemWait = true
+		ns.Signal("Call")
+		ns.After(Sync.ITEM_WAIT, function() if Sync.call == call and call.itemWait then Sync.Decide(call) end end)
+		Sync.Tick()
+		return
+	end
+	Sync.Decide(call)
+end
+Sync.ITEM_WAIT = 2
+
+-- Whether I pass by myself or I'm asked, once the item's details are in or the wait for them is over
+function Sync.Decide(call)
+	call.itemWait = nil
+	if Sync.call ~= call or not call.open then return end
+	local G = ns.Guild()
+	local r = G and G.raids[call.raid]
+	local item = Sync.CallItem(call)
+	-- still without them: look again when they come (Sync.ItemsIn)
+	call.blind = not (item and item.name) or nil
 	-- Can't use: pass automatically; Not their armor type: asked unless the guild turned that off (decision 52). When
 	-- nobody in the group can use it, everyone passes by themselves and the Loot Master decides (decision 189)
 	local use = item and ns.Raid.MyUse(item) or "yes"
@@ -1008,11 +1031,30 @@ function Sync.OnCall(sender, p)
 	ns.Signal("Call")
 	-- Call again asks once more, even someone who closed the window without answering
 	local f = _G.CrownFallNeedOrPass
-	if again and f and f.closedByMe == call.id then f.closedByMe = nil end
-	if again then call.alerted = nil end
+	if call.again and f and f.closedByMe == call.id then f.closedByMe = nil end
+	if call.again then call.alerted = nil end
 	Sync.PopUp(call)
 	Sync.Tick()
 end
+
+-- The game sent item details: a call waiting for its item decides now. One decided without them passes by itself if
+-- it turns out I can't use it and I haven't answered yet (0.4.2)
+function Sync.ItemsIn()
+	local call = Sync.call
+	if not (call and call.open) then return end
+	if call.itemWait then
+		local it = Sync.CallItem(call)
+		if it and it.name then Sync.Decide(call) end
+	elseif call.blind then
+		local it = Sync.CallItem(call)
+		if not (it and it.name) then return end
+		call.blind = nil
+		if not call.raw[E.Key(ns.Me())] and ns.Raid.MyUse(it) == "cant" and Sync.Answer("P", "cant") and ns.Dialogs then
+			ns.Dialogs.NeedOrPass(false)
+		end
+	end
+end
+ns.Listen("Items", Sync.ItemsIn)
 
 -- The item a call is for, as it dropped (decision 173), looked up again until the game has it loaded
 function Sync.CallItem(call)
@@ -1046,7 +1088,7 @@ end
 -- I closed it, not for the Waitlist, and not once the time is up (the self-audit's B9). Show Need or Pass still opens it.
 function Sync.ShouldAsk(call)
 	call = call or Sync.call
-	if not (call and call.open) or call.timeUp then return false end
+	if not (call and call.open) or call.timeUp or call.itemWait then return false end
 	if call.myStatus and call.myStatus ~= "P" then return false end
 	if call.raw[E.Key(ns.Me())] then return false end
 	local f = _G.CrownFallNeedOrPass
