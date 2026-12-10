@@ -2346,7 +2346,9 @@ function M.CallBox(b, g, r, up, call, locked)
 	b:Row(22)
 	if call.open then
 		b:Text(L["Call for bids open"], { font = "bold" })
-		M.secsText = b:Text(string.format(L["%d seconds left"], math.ceil(Sync.Left())), { font = "bold", color = T.gold, gap = 10 })
+		-- the countdown keeps these words as it ticks, with the rest of the row to sit in, so it stays on one line
+		M.secsFmt = L["%d seconds left"]
+		M.secsText = b:Text(string.format(M.secsFmt, math.ceil(Sync.Left())), { font = "bold", color = T.gold, gap = 10, width = math.max(20, b:RowRoom()) })
 	else
 		M.secsText = nil
 		b:Text(L["Call for bids closed"], { font = "bold" })
@@ -2670,7 +2672,8 @@ function M.RaiderPanel(b, g, r)
 			if tag == "waitlist" then b:Dim(L["Waitlisted Players can't Need or Pass."]) end
 		end
 		if call.open and not call.timeUp then
-			M.secsText = b:Text(string.format(L["%d seconds left."], math.ceil(Sync.Left())), { color = T.gold, font = "bold" })
+			M.secsFmt = L["%d seconds left."]
+			M.secsText = b:Text(string.format(M.secsFmt, math.ceil(Sync.Left())), { color = T.gold, font = "bold" })
 			-- held for raiders still in a fight (decision 158), or a fight paused it near its end (decision 157)
 			local afterFight = Sync.HoldLine() or Sync.AfterFightLine()
 			if afterFight then
@@ -2765,10 +2768,10 @@ function M.RaiderPanel(b, g, r)
 end
 
 ns.Listen("CallTick", function()
+	-- in the words the countdown was drawn with: the call box's or the raider's (until 0.4.1 the call box's changed to
+	-- longer words a second after it opened and spilled onto three lines)
 	if M.secsText and M.secsText:IsShown() and Sync.call and Sync.call.open then
-		local mine = Raid.Mine()
-		local left = math.ceil(Sync.Left())
-		M.secsText:SetText(mine and string.format(L["Answers coming in. %d seconds left."], left) or string.format(L["%d seconds left."], left))
+		M.secsText:SetText(string.format(M.secsFmt or L["%d seconds left."], math.ceil(Sync.Left())))
 	end
 end)
 

@@ -1,5 +1,15 @@
 # CrownFall changelog
 
+## 0.4.1 (10 Dec 2026)
+
+The countdown in the Loot Master's call box stays on one line.
+
+Fixed:
+
+- **The countdown in the call box.** A second after a call opened, the Loot Master's countdown switched to longer
+  words that spilled onto three lines over the line below, in the main window and in the popped-out bid panel. It now
+  says "55 seconds left" on one line all the way down.
+
 ## 0.4.0 (10 Dec 2026)
 
 The Loot Master can pop the bid panel out, sees the last 3 Suicides with an Undo beside each, and says why when an
