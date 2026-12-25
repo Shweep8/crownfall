@@ -86,14 +86,12 @@ hello("Eve Stone", B)
 check(G.held[so.id] ~= nil and sets(G) == "Onyxia5", "an erase from a raider's copy waits, whatever its hello says")
 check(foot():find("^Up to date as of"), "and the footer says nothing of it (" .. foot() .. ")")
 G.held[so.id], G.from[so.id] = nil, nil
-Sync.eraAsked = nil
 
 -- Kael's copy answers Ada's hello; Kael signed nothing
 hello("Kael Dusk", B)
 check(foot() == "Behind the officers' copies", "Kael's copy started over, Ada's didn't: hers is behind (" .. foot() .. ")")
 check(Sync.CopyState(Sync.copies[E.Key("Kael Dusk")]) == "ahead", "and Kael's has more than hers")
 M.Advance(61)
-Sync.eraAsked = nil
 hello("Kael Dusk", B)
 check(within(2, "^R|[^|]*|" .. so.id:gsub("%p", "%%%0")) ~= nil, "it asks for the erase")
 send("Eve Stone", { copyOf(so) }, "fetched")

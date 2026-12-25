@@ -325,7 +325,7 @@ end
 E.DERIVED = { "players", "listSets", "lists", "raids", "lcItems", "lootRules", "open", "cache", "settings", "settingBy",
 	"byId", "index", "undone", "lastOn", "settled", "conflicts", "pending", "heldApplied", "prevSeen", "charIndex",
 	"autoEnded", "settingClash", "notApplied", "listSetOf", "asks", "era", "byClock", "broken", "lastT", "mine", "vouchBy",
-	"marks" }
+	"marks", "needs" }
 
 local function reset(G)
 	G.players, G.listSets, G.lists, G.raids, G.lcItems, G.lootRules = {}, {}, {}, {}, {}, {}

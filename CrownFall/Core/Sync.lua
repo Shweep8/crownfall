@@ -233,7 +233,7 @@ local function newest(G)
 end
 
 -- Ask for what I'm missing: everything since a day before my newest entry (or this session's first), minus what I have.
--- since = 0 asks for everything.
+-- since = 0 asks for everything. Returns true when the ask went out.
 function Sync.Request(since)
 	local G = ns.Guild()
 	if not G or not guildOK() then return end
@@ -249,6 +249,7 @@ function Sync.Request(since)
 	Sync.catching = { at = GetTime(), from = #G.log, last = GetTime() }
 	Sync.Send(C.Pack("Q", rid, since, fp8s(G, since)), "GUILD", nil, "BULK")
 	ns.Signal("Sync")
+	return true
 end
 
 -- Answering a request or a fetch: one copy answers, the rest stay quiet. Officers' copies wait less than raiders'.
@@ -283,16 +284,23 @@ local function answerLater(rid, list)
 	if leading() then wait = Sync.LM_WAIT + math.random() * 2
 	elseif ns.AmOfficer() then wait = 0.3 + math.random() * 1.2
 	else wait = 1.5 + math.random() * 2.5 end
-	ns.After(wait, function()
+	-- in a fight neither the claim nor the answer can go out, so every copy in the raid would send the same answer after
+	-- it: this one waits, and stands down if another copy answers meanwhile (decision 194)
+	local claim
+	local function later() answering[rid] = "waiting"; ns.After(1 + math.random() * 4, claim) end
+	claim = function()
 		if answering[rid] ~= "waiting" then return end
+		if not ns.CanSend() then return later() end
 		answering[rid] = "claimed"
 		Sync.Send(C.Pack("S", rid), "GUILD", nil, "ALERT")
 		ns.After(Sync.CLAIM_WAIT, function()
 			if answering[rid] ~= "claimed" then return end
+			if not ns.CanSend() then return later() end
 			answering[rid] = nil
 			sendEntries(rid, list)
 		end)
-	end)
+	end
+	ns.After(wait, claim)
 end
 
 local function onClaim(sender, p)
@@ -436,12 +444,17 @@ local function settle(G)
 end
 settleNow = function(G, now)
 	local applied, changed = 0, true
+	-- the newest first once, as each is its officer's word for the ones before it, then the oldest first, as each needs
+	-- the one before it: a long chain settles in a few rounds, where any order took a round for each (decision 194)
+	local newestFirst = true
 	while changed do
 		changed = false
 		for _, name in ipairs({ "held", "unverified", "waiting" }) do
-			local ids = {}
-			for id in pairs(G[name]) do ids[#ids + 1] = id end
-			for _, id in ipairs(ids) do
+			local list = {}
+			for _, e in pairs(G[name]) do list[#list + 1] = e end
+			table.sort(list, E.Before)
+			for i = 1, #list do
+				local id = list[newestFirst and #list + 1 - i or i].id
 				local e = G[name][id]
 				if e then
 					local verdict, why = E.Judge(G, e, G.from[id], ns.IsOfficer, now, ns.RecorderIsOfficer, ns.RankOf, ns.Me())
@@ -451,6 +464,7 @@ settleNow = function(G, now)
 				end
 			end
 		end
+		newestFirst = false
 	end
 	for name in pairs(Sync.KEEP) do cap(G, name) end
 	return applied
@@ -673,8 +687,7 @@ local function onHello(sender, p)
 		G.eraVouch = G.eraVouch or {}
 		G.eraVouch[era] = G.eraVouch[era] or {}
 		G.eraVouch[era][E.Key(sender)] = true
-		Sync.eraAsked = Sync.eraAsked or {}
-		if not G.byId[era] and not G.held[era] and not Sync.eraAsked[era] then Sync.eraAsked[era] = true; Sync.Fetch({ era }) end
+		if not G.byId[era] and not G.held[era] then Sync.Fetch({ era }) end
 		if settle(G) > 0 then ns.Signal("Entry", nil, false) end
 	end
 	-- their own sign-offs this copy waits for: asked of their copy (decision 114)
@@ -693,13 +706,15 @@ local function onHello(sender, p)
 		for h in heads:gmatch("[^,]+") do if not have[h] then unknown = true; break end end
 	end
 	if lastT > myT or (lastT == myT and n > #G.log) or unknown then
-		-- an officer's copy has more entries though nothing newer, after this copy already asked from its usual time:
-		-- the gap is older, so ask for everything (at most once in ten minutes)
+		-- an officer's copy has more entries, or others, though nothing newer, after this copy already asked from its
+		-- usual time: the gap is older, so ask for everything (at most once in ten minutes, from when the ask went out)
 		local since
-		if officer and lastT <= myT and n > #G.log and Sync.askedSince and Sync.askedSince > 0 and not (Sync.wideAt and GetTime() - Sync.wideAt < 600) then
-			Sync.wideAt, since = GetTime(), 0
+		if officer and lastT <= myT and (n > #G.log or unknown) and Sync.askedSince and Sync.askedSince > 0 and not (Sync.wideAt and GetTime() - Sync.wideAt < 600) then
+			since = 0
 		end
-		ns.After(0.3 + math.random() * 0.7, function() Sync.Request(since) end)
+		ns.After(0.3 + math.random() * 0.7, function()
+			if Sync.Request(since) and since then Sync.wideAt = GetTime() end
+		end)
 	elseif lastT < myT or n < #G.log then
 		-- they're behind: say hello so they ask. An officer's copy answers within two seconds; a raider's waits longer
 		-- and stays quiet once an officer's copy has said it has all this one has (decision 156)
@@ -781,6 +796,34 @@ function Sync.Standing()
 	-- the last time from an earlier session: "No officer's copy heard from yet" is for a copy that never was (decision 169)
 	if tonumber(G.syncedAt) then return "inStep", tonumber(G.syncedAt) end
 	return "unheard"
+end
+
+-- An answer can get lost: the copy that said it would send went into a fight or offline (decision 194). So while
+-- another copy has more than came in here, or began with a later Start over, this one asks again by itself: sooner at
+-- first, then less and less often. What waits here for an officer's word has come in, so it isn't asked for again.
+Sync.CHASE = { 45, 90, 180, 300, 600 }
+Sync.CHASE_EVERY = 15
+local chase = { n = 0, at = 0 }
+function Sync.Chase()
+	local G = ns.Guild()
+	if not G or not guildOK() or not ns.CanSend() then return end
+	local mine, have = G.era and G.era.id or "", #G.log
+	for name in pairs(Sync.KEEP) do for _ in pairs(G[name] or {}) do have = have + 1 end end
+	local start, behind
+	for _, h in pairs(Sync.heard) do
+		if h.era == mine then
+			if h.n > have then behind = true end
+		elseif h.era ~= "" and not G.held[h.era] and not E.BeforeStart(G, h.era) then
+			start = h.era
+		end
+	end
+	if not (start or behind) then chase.mark = nil; return end
+	local now, mark = GetTime(), have .. "|" .. mine
+	-- something came in since: the wait begins again
+	if chase.mark ~= mark then chase.n, chase.mark, chase.at = 0, mark, now; return end
+	if now - chase.at < Sync.CHASE[math.min(chase.n + 1, #Sync.CHASE)] or Sync.AskWait() > 0 then return end
+	chase.n, chase.at = chase.n + 1, now
+	if start then Sync.Fetch({ start }) else Sync.Request() end
 end
 
 -- A newer CrownFall than mine is out there: say so once
@@ -1643,7 +1686,10 @@ ns.Listen("Login", function()
 	if ns.rosterRead then greetSoon() end
 	ns.After(8, greet)
 	ns.After(12, function() Sync.SayVersion(true) end)
-	if C_Timer and C_Timer.NewTicker then C_Timer.NewTicker(Sync.FLUSH_EVERY, function() pcall(Sync.Flush) end) end
+	if C_Timer and C_Timer.NewTicker then
+		C_Timer.NewTicker(Sync.FLUSH_EVERY, function() pcall(Sync.Flush) end)
+		C_Timer.NewTicker(Sync.CHASE_EVERY, function() pcall(Sync.Chase) end)
+	end
 end)
 
 -- Leaving an instance: compare copies (decision 48)

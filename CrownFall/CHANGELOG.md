@@ -2,7 +2,8 @@
 
 ## 0.4.3 (25 Dec 2026)
 
-Anyone who was offline when your guild erased its Lists no longer gets stuck on the old ones.
+Anyone who was offline when your guild erased its Lists no longer gets stuck on the old ones, and copies that missed
+something catch up more reliably.
 
 Fixed:
 
@@ -13,6 +14,14 @@ Fixed:
   change does, from the officer who made them or from enough officers who have them. An officer can also press Take
   them on the Log to bring them in at once. Trim the Log works the same way. The copies that already have the erase
   do the telling, so have your officers update first.
+- **Copies that stayed behind.** If the copy sending you what you missed went into a fight or offline, yours could
+  stay behind until something else changed. Now it asks again by itself until it has everything.
+- **Fewer messages after a boss fight.** If someone logged in while the raid was fighting, every copy in the raid
+  could send them the same changes once the fight ended. Now one does.
+- **Old changes that never arrived.** A copy that lacked one change from days ago could take ten minutes to get it, or
+  in rare cases never did. Now it asks for it within a minute or so.
+- **Smoother catch-up.** A long line of changes waiting for an officer could hold the game up for a few seconds once
+  that officer came online. Now they go in at once. The saved file is smaller too.
 
 ## 0.4.2 (10 Dec 2026)
 
