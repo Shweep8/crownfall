@@ -15,7 +15,7 @@ New:
 
 - **An erase or trim you can decide on.** If an erase of all Lists and history, or a trim of the Log, reaches an
   officer's copy and nobody online can confirm it, it shows at the top of the Log page with who signed it off. Take it
-  or leave it out. It asks once more before anything goes, and nothing happens until you choose.
+  or leave it out. It asks once more before anything goes. If you do nothing, it waits for an officer who has it.
 - **A warning before an import erases your Lists.** If the string you're importing starts from an erase or a trimmed
   Log, the import says so before anything else, with who signed it off.
 - **A line in chat when old Lists go.** If your guild erased everything while you were offline, your chat says so when
