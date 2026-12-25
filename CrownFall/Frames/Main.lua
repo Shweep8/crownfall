@@ -1127,6 +1127,9 @@ local STANDING = {
 	catching = { L["Catching up: %d of %d changes"], "blue", L["Changes are coming in from the other copies."] },
 	asking = { L["Asking the other copies"], "dim", L["Asked the other copies for anything yours is missing."] },
 	behind = { L["Behind the officers' copies"], "amber", L["An officer's copy has changes yours doesn't have yet. Yours asks for them by itself, or press the round arrow to ask now."] },
+	-- an erase (or a trim) of the guild's that this copy missed, and who it still has to hear from (decision 193)
+	waiting = { L["Waiting for officers"], "amber", L["Your guild erased its Lists and history. Your copy may show the old ones until it hears from %s."],
+		keep = L["Your guild trimmed its Log. Your copy does the same once it hears from %s."] },
 	unheard = { L["No officer's copy heard from yet"], "dim", L["No officer's CrownFall has said hello since you logged in. That's expected if you're the only officer online."],
 		-- a raider's own tooltip (decision 169)
 		raider = L["No officer's CrownFall has said hello since you logged in. Yours catches up once an officer with CrownFall is online."] },
@@ -1145,7 +1148,12 @@ function M.SyncFoot()
 	win.syncText:SetText(text)
 	local c = UI.COLORS[st[2]] or T.dim
 	win.syncText:SetTextColor(c[1], c[2], c[3])
-	UI.Tip(win.syncHit, text, st.raider and not officer() and st.raider or st[3])
+	local tip = st.raider and not officer() and st.raider or st[3]
+	if kind == "waiting" then
+		tip = string.format(b == "keep" and st.keep or st[3], table.concat(a, ", "))
+		if #a > 1 then tip = tip .. " " .. L["They don't all need to be online at once."] end
+	end
+	UI.Tip(win.syncHit, text, tip)
 	local wait = Sync.AskWait()
 	win.syncBtn:SetEnabled(not fight() and wait == 0)
 	UI.Tip(win.syncBtn, L["Ask now"], fight() and L["Not while in combat."]
@@ -4191,7 +4199,7 @@ local function freshWords(n)
 	return L["Trimming the Log makes the saved file smaller. Every List Set, List, Position, Player and alt stays. So do the guild's settings, the Loot lists and the last year's attendance, so missed weeks and away Guests read as before."]
 		.. "\n\n" .. L["The rest of the Log goes from every copy: past Awards, calls and nights. Copy a backup first and keep it somewhere safe. It holds the whole Log."]
 		.. "\n\n" .. takes
-		.. "\n\n" .. L["Every officer needs CrownFall 0.1.0-beta8 or later. A copy that was offline trims its Log the next time it syncs with an officer. Anything that hadn't reached the copy doing the trim is left out, so trim when every officer's copy agrees."]
+		.. "\n\n" .. L["Every officer needs CrownFall 0.1.0-beta8 or later. A copy that was offline trims its Log once it hears from every officer who signed off. Anything that hadn't reached the copy doing the trim is left out, so trim when every officer's copy agrees."]
 end
 function M.FreshAsk()
 	local g = G()
@@ -4230,7 +4238,7 @@ local function startOverWords(n)
 		or string.format(L["It takes %d officers' sign-offs within %d days, the guild master's included. Each one types the guild's name. Copy a backup first, and keep it somewhere safe."], n, E.ASK_DAYS)
 	return L["Erasing clears CrownFall for the whole guild. Every List Set, List, Position, Player, Raid, Attendance and Log entry goes, on every copy. The guild's settings, Loot items and Loot exceptions stay."]
 		.. "\n\n" .. takes
-		.. "\n\n" .. L["How it reaches everyone: CrownFall erases each copy that's online once the last officer signs off. A copy that was offline, or has old data, is erased the next time it syncs with an officer, and turns the old entries away after that. Someone who has never used CrownFall has nothing to erase."]
+		.. "\n\n" .. L["How it reaches everyone: CrownFall erases each copy that's online once the last officer signs off. A copy that was offline, or has old data, is erased once it hears from every officer who signed off, and turns the old entries away after that. Someone who has never used CrownFall has nothing to erase."]
 end
 function M.StartOverAsk()
 	local g = G()

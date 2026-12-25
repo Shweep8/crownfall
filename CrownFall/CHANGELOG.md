@@ -1,5 +1,24 @@
 # CrownFall changelog
 
+## 0.4.3 (25 Dec 2026)
+
+A raider who was offline when your guild erased its Lists no longer gets stuck on the old ones.
+
+Fixed:
+
+- **Old Lists that stayed after an erase.** If a raider was offline when the guild master used Erase all Lists and
+  history, their copy could keep showing the old Lists for good, next to new ones with the same name. It even said it
+  was up to date. Now the officers' copies tell theirs about the erase as soon as they're online together. The old
+  Lists go once it has heard from every officer who signed off, and the new ones come in by themselves. Trim the Log
+  works the same way. The officers' copies do the telling, so have your officers update first.
+
+Changed:
+
+- **The line at the bottom right.** While a copy still waits on an erase or a trim, it says "Waiting for officers".
+  Hover over it to see which officers it still has to hear from. They don't all need to be online at once.
+- **What the erase and trim windows say.** They used to say a copy that was offline catches up the next time it syncs
+  with an officer. Now they say it has to hear from every officer who signed off.
+
 ## 0.4.2 (10 Dec 2026)
 
 Tier tokens say which classes they're for, and a raider whose class can't use one passes by themselves, even when

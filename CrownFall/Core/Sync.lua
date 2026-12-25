@@ -177,7 +177,7 @@ function Sync.AgainIn(n)
 end
 
 -- One ask from each person in ANSWER_EVERY seconds: true when this one is passed over
-local takenFrom = { Q = {}, ["?"] = {}, V = {} }
+local takenFrom = { Q = {}, ["?"] = {}, V = {}, era = {} }
 local function passOver(kind, sender)
 	local k, now = E.Key(sender), GetTime()
 	local last = k and takenFrom[kind][k]
@@ -191,6 +191,8 @@ Sync.takenFrom = takenFrom
 function Sync.CopyState(c)
 	local G = ns.Guild()
 	if not (G and c) then return nil end
+	-- copies that began with different Start overs don't compare counts: the one from before the other is behind
+	if c.era and c.era ~= (G.era and G.era.id or "") then return E.BeforeStart(G, c.era) and "behind" or "ahead" end
 	local last = G.log[#G.log]
 	local myT, myN = last and last.t or 0, #G.log
 	if c.lastT < myT or (c.lastT == myT and c.n < myN) then return "behind" end
@@ -611,6 +613,13 @@ ns.Listen("Roster", function()
 	ns.Signal("Sync")
 end)
 
+-- Did I sign off on the Start over this copy began with (the guild master's ask counts)?
+local function signedStart(G)
+	local start, me = E.StartOf(G), E.Key(ns.Me())
+	for _, s in ipairs(start and E.StartSigners(start) or {}) do if E.Key(s.rec) == me then return true end end
+	return false
+end
+
 local function onHello(sender, p)
 	local G = ns.Guild()
 	if not G then return end
@@ -626,12 +635,17 @@ local function onHello(sender, p)
 		if new and settle(G) > 0 then ns.Signal("Entry", nil, false) end
 	end
 	if heads ~= "" and officer then
-		Sync.copies[E.Key(sender)] = { name = E.Display(sender), n = n, lastT = lastT, top = heads:match("^[^,]+"), at = ns.Now() }
+		Sync.copies[E.Key(sender)] = { name = E.Display(sender), n = n, lastT = lastT, top = heads:match("^[^,]+"), at = ns.Now(), era = p[7] or "" }
 		ns.Signal("Sync")
 	end
 	-- someone asked every officer's copy to answer (the footer's refresh button, Settings' Check again): one ask from
 	-- each person in ANSWER_EVERY seconds (decision 156)
-	if p[6] == "?" and ns.AmOfficer() and not passOver("?", sender) and not Sync.answerSoon then
+	local answer = p[6] == "?" and ns.AmOfficer() and not passOver("?", sender)
+	-- a copy from before the Start over this one began with: it missed it, and nothing else would tell it (decision
+	-- 193). The officers' copies, and whoever signed off, say hello, which names the Start over and is their word for
+	-- it there. The older copy never answers back, so two copies can't keep each other talking.
+	if E.BeforeStart(G, p[7]) and (ns.AmOfficer() or signedStart(G)) and not passOver("era", sender) then answer = true end
+	if answer and not Sync.answerSoon then
 		Sync.answerSoon = true
 		ns.After(0.5 + math.random() * 2, function() Sync.answerSoon = false; Sync.Hello() end)
 	end
@@ -645,6 +659,7 @@ local function onHello(sender, p)
 		Sync.eraAsked = Sync.eraAsked or {}
 		if not G.byId[era] and not G.held[era] and not Sync.eraAsked[era] then Sync.eraAsked[era] = true; Sync.Fetch({ era }) end
 		if settle(G) > 0 then ns.Signal("Entry", nil, false) end
+		if G.held[era] then ns.Signal("Sync") end
 	end
 	-- their own sign-offs this copy waits for: asked of their copy (decision 114)
 	local want = Sync.SignOffsWanted(G)[E.Key(sender)]
@@ -704,8 +719,51 @@ function Sync.Recheck()
 	end
 end
 
+-- A Start over that came here and waits for its officers (decision 193): it, and who it still waits to hear from. Only
+-- once an officer's own copy has said it started over with it, so a made-up one never shows. nil when none waits.
+function Sync.StartWaiting()
+	local G = ns.Guild()
+	local newest
+	for id, e in pairs(G and G.held or {}) do
+		if e.k == "start-over" and (not newest or E.Before(newest, e)) then
+			for who in pairs(G.eraVouch and G.eraVouch[id] or {}) do
+				if ns.IsOfficer(who) == true then newest = e; break end
+			end
+		end
+	end
+	local names = newest and E.StartWaits(G, newest, G.from and G.from[newest.id]) or {}
+	if #names == 0 then return nil end
+	return newest, names
+end
+
+-- This copy has just started over with the others, after missing it (decision 193): it asks for what they recorded
+-- since, once it may ask. As the guild starts over live nobody has more yet, so nothing goes out.
+local function askSinceStart()
+	if Sync.sinceSoon then return end
+	Sync.sinceSoon = true
+	ns.After(Sync.AskWait() + 0.5 + math.random() * 0.5, function()
+		Sync.sinceSoon = false
+		local G = ns.Guild()
+		local start = G and E.StartOf(G)
+		if not start then return end
+		local more = false
+		for _, c in pairs(Sync.copies) do if Sync.CopyState(c) == "ahead" then more = true; break end end
+		if more and Sync.AskWait() > 0 then return askSinceStart() end
+		if more then Sync.Request(start.t) else Sync.Recheck(); ns.Signal("Sync") end
+	end)
+end
+local startWas
+local function noteStart()
+	local G = ns.Guild()
+	local id = G and G.era and G.era.id or nil
+	if id ~= startWas then startWas = id; return true end
+	return false
+end
+ns.Listen("Entry", function() if noteStart() and startWas then askSinceStart() end end)
+
 -- What the footer says (decision 156): kind, and a time or counts. "catching" (entries coming in: got, of or nil),
--- "asking" (asked, nothing back yet), "behind", "inStep" (with the time) or "unheard".
+-- "asking" (asked, nothing back yet), "waiting" (a Start over waits for its officers: names, and its mode; decision
+-- 193), "behind", "inStep" (with the time) or "unheard".
 Sync.QUIET = 8 -- a catch-up nothing has come in for this long is over
 function Sync.Standing()
 	local G = ns.Guild()
@@ -718,6 +776,8 @@ function Sync.Standing()
 		for _, x in pairs(Sync.copies) do if x.n > #G.log and (not of or x.n > of) then of = x.n end end
 		return "catching", #G.log, of
 	end
+	local start, names = Sync.StartWaiting()
+	if start then return "waiting", names, start.mode end
 	for _, x in pairs(Sync.copies) do if Sync.CopyState(x) == "ahead" then return "behind" end end
 	if Sync.inStepAt then return "inStep", Sync.inStepAt end
 	-- the last time from an earlier session: "No officer's copy heard from yet" is for a copy that never was (decision 169)
@@ -1558,6 +1618,7 @@ end
 local function setFloor()
 	local G = ns.Guild()
 	Sync.floorT = G and newest(G) or nil
+	noteStart()
 end
 ns.Listen("GuildChanged", setFloor)
 

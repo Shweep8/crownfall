@@ -2934,6 +2934,12 @@ local function beforeStart(id, start)
 	if not rec then return false end
 	return before({ rec = rec, t = tonumber(t), s = tonumber(n) }, start)
 end
+-- Is a copy whose hello names this Start over (or "", none) from before the one this copy began with (decision 193)?
+function E.BeforeStart(G, id)
+	local start = E.StartOf(G)
+	if not start or id == start.id then return false end
+	return id == nil or id == "" or beforeStart(id, start)
+end
 -- Entries this one needs first (its previous entry on each List it touches)
 function E.MissingPrev(G, e)
 	local miss = {}
@@ -2972,6 +2978,29 @@ local function startSigners(e)
 end
 E.StartSigners = startSigners
 
+-- Has this copy heard an officer's part in a Start over: their own entry is in this Log as the Start over carries it
+-- (the second value), or their copy said in its hello that it started over with this one
+local function startHeard(G, e, s)
+	local have = not s.own and G.byId and G.byId[s.x.id]
+	local real = have and have.h == s.x.h or false
+	local vouch = G.eraVouch and G.eraVouch[e.id]
+	return real or (vouch and vouch[E.Key(s.rec)]) or false, real
+end
+
+-- The officers a Start over held here still waits to hear from, by name, each once (decision 193). from: who sent it
+function E.StartWaits(G, e, from)
+	local out, seen = {}, {}
+	local own = E.Key(from) == E.Key(e.rec) and E.Key(e.rec)
+	for _, s in ipairs(startSigners(e)) do
+		local k = E.Key(s.rec)
+		if k and not seen[k] and k ~= own and not startHeard(G, e, s) then
+			seen[k] = true
+			out[#out + 1] = E.Display(s.rec)
+		end
+	end
+	return out
+end
+
 local function judgeSignOff(G, e, sender, isOfficer, rankOf, me)
 	if e.k == "start-over" then
 		if not E.ValidStartOver(e) then return "refuse", "start-over-bad" end
@@ -2983,7 +3012,6 @@ local function judgeSignOff(G, e, sender, isOfficer, rankOf, me)
 		end
 		-- every officer it names: their own entry is in this Log (it came from them), or their copy said in its hello
 		-- that it started over with this one; my own name, with the ask here and no sign-off of mine, is a forgery
-		local vouch = G.eraVouch and G.eraVouch[e.id] or {}
 		local wait = false
 		-- the ask: one this Log holds was judged when it came; any other is the guild master's today (decision 119)
 		local ask = e.asks[1]
@@ -2995,12 +3023,11 @@ local function judgeSignOff(G, e, sender, isOfficer, rankOf, me)
 		end
 		for _, s in ipairs(startSigners(e)) do
 			local k = E.Key(s.rec)
-			local have = not s.own and G.byId[s.x.id]
-			local real = have and have.h == s.x.h
+			local heard, real = startHeard(G, e, s)
 			if me and k == E.Key(me) then
 				-- what it says I did, I'd have in my own Log; a copy with nothing in it yet has nothing to lose
 				if not real and #G.log > 0 then return "refuse", "not-signed" end
-			elseif not ((E.Key(sender) == k and E.Key(e.rec) == k) or real or vouch[k]) then
+			elseif not ((E.Key(sender) == k and E.Key(e.rec) == k) or heard) then
 				-- (the officer whose own copy sends it vouches for each of their entries it carries: at one sign-off,
 				-- the guild master's ask, which never reaches another copy on its own)
 				wait = true

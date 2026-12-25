@@ -454,6 +454,8 @@ _G.IsShiftKeyDown = function() return M.shift and true or false end
 _G.DEFAULT_CHAT_FRAME = { AddMessage = function(_, msg) M.printed[#M.printed + 1] = msg end }
 _G.SlashCmdList = {}
 _G.tinsert, _G.tremove, _G.wipe = table.insert, table.remove, function(t) for k in pairs(t) do t[k] = nil end return t end
+-- the game has it under both names; ChatThrottleLib takes this one, to empty a queue it uses again
+table.wipe = _G.wipe
 _G.strsplit = function(sep, s)
 	local out = {}
 	for part in (s .. sep):gmatch("(.-)" .. sep:gsub("%p", "%%%0")) do out[#out + 1] = part end
