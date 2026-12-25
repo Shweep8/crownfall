@@ -89,8 +89,9 @@ check(G.byId[c2.id] and G.byId[c1.id], "his hello names the newest; the one befo
 M.sent = {}
 Sync.Hello()
 local said = sentNow("H")[1] or ""
-check(G.mine["Ada Brightwater"] ~= nil and said:sub(-13) == "|" .. G.mine["Ada Brightwater"],
-	"Ada's hello names the newest entry she made: " .. said:sub(-13))
+local _, hp = C.Unpack(said)
+check(G.mine["Ada Brightwater"] ~= nil and hp[8] == G.mine["Ada Brightwater"], "Ada's hello names the newest entry she made: " .. tostring(hp[8]))
+check(hp[9] == "", "and no Start over: her Log never had one")
 
 -- ---------------------------------------------------------------- one other officer's word is enough
 M.Advance(60)

@@ -29,7 +29,10 @@ local function copyOf(e)
 	for k, v in pairs(e) do c[k] = v end
 	return c
 end
-local function officers(name) return name == ADA or name == BRAM or name == CORA or name == DREN end
+local function officers(name)
+	for _, n in ipairs({ ADA, BRAM, CORA, DREN }) do if E.Key(n) == E.Key(name) then return true end end
+	return false
+end
 
 check(E.SIGNOFFS == 3, "three officers in all, the asker included")
 
@@ -202,14 +205,19 @@ do -- a Start over reaching a copy that was offline
 	local rankOf = function(n) return n == ADA and 0 or 1 end
 	local v, why = E.Judge(H, copyOf(so), CORA, officers, T0 + 50, nil, rankOf, DREN)
 	check(v == "hold" and why == "sign-offs", "it waits until the signers' own copies vouch for it")
-	H.eraVouch = { [so.id] = { [E.Key(ADA)] = true, [E.Key(BRAM)] = true } }
+	-- their word is for this very one, by its fingerprint (decision 196)
+	local f = so.h:sub(1, 12)
+	H.eraVouch = { [so.id] = { [E.Key(ADA)] = false, [E.Key(BRAM)] = "0123456789ab" } }
+	v = E.Judge(H, copyOf(so), CORA, officers, T0 + 50, nil, rankOf, DREN)
+	check(v == "hold", "hellos that name its id alone, or another fingerprint, are no word for it")
+	H.eraVouch = { [so.id] = { [E.Key(ADA)] = f, [E.Key(BRAM)] = f } }
 	v = E.Judge(H, copyOf(so), CORA, officers, T0 + 50, nil, rankOf, DREN)
 	check(v == "apply", "Ada's and Bram's hellos carry the start; Cora sent it herself")
 	H.eraVouch = nil
 	E.Add(H, copyOf(ask), T0 + 50)
 	E.Add(H, copyOf(sign), T0 + 50)
-	v = E.Judge(H, copyOf(so), DREN, officers, T0 + 50, nil, rankOf, DREN)
-	check(v == "hold", "relayed by someone else, Cora's own part still needs her copy")
+	v = E.Judge(H, copyOf(so), "Mallory", function(n) return n ~= "Mallory" and officers(n) end, T0 + 50, nil, rankOf, DREN)
+	check(v == "hold", "relayed by a raider, Cora's own part still needs an officer's word")
 	v = E.Judge(H, copyOf(so), CORA, officers, T0 + 50, nil, rankOf, DREN)
 	check(v == "apply", "with the ask and sign-off in the Log, from Cora's copy, it's taken")
 	-- naming me when I never signed
@@ -219,7 +227,7 @@ do -- a Start over reaching a copy that was offline
 	v, why = E.Judge(I, copyOf(so), CORA, officers, T0 + 50, nil, rankOf, BRAM)
 	check(v == "refuse" and why == "not-signed", "a copy it says signed off, that never did, refuses it")
 	local J = guild()
-	J.eraVouch = { [so.id] = { [E.Key(ADA)] = true } }
+	J.eraVouch = { [so.id] = { [E.Key(ADA)] = f } }
 	v = E.Judge(J, copyOf(so), CORA, officers, T0 + 50, nil, rankOf, BRAM)
 	check(v == "apply", "a copy with an empty Log (a fresh install) can't know, and takes it")
 end

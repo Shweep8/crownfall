@@ -55,7 +55,8 @@ move(1); move(2)
 hello("Bram Oakhart", B)
 local q = times(1500, "^Q|")
 check(#q >= 5 and #q <= 7, "no answer comes: it asks again by itself, a few times in 25 minutes (" .. table.concat(q, ", ") .. ")")
-check(q[1] and q[1] <= 2 and q[2] and q[2] <= 90, "at once, then within a minute and a half")
+-- (a few seconds apart from the other copies that heard the same hello, decision 198)
+check(q[1] and q[1] <= 7 and q[2] and q[2] <= 90, "within seven seconds, then within a minute and a half")
 local longer = true
 for i = 4, #q do if q[i] - q[i - 1] < q[i - 1] - q[i - 2] then longer = false end end
 check(longer, "then less and less often")
@@ -145,14 +146,12 @@ local function since(secs)
 	return r
 end
 hello("Bram Oakhart", B)
-local a = since(3)
+local a = since(7)
 hello("Cora Vell", B)
 local b = since(5)
 check(a[1] and a[1] > 0 and #b == 0, "it asks from the last day first; a second hello right after asks for nothing")
-M.Advance(35)
-hello("Cora Vell", B)
-b = since(5)
-check(b[1] == 0, "the next one asks for everything: the ask that never went out didn't use it up")
+b = since(35)
+check(#b == 1 and b[1] == 0, "once it may ask again it asks for everything, with no other hello (" .. table.concat(b, ", ") .. ")")
 send("Cora Vell", copiesOf(B, 1), "all")
 check(G.byId[old.id] ~= nil, "and the old one comes in")
 
@@ -171,11 +170,8 @@ Sync.floorT = G.log[#G.log].t
 check(#G.log == #B.log and G.byId[theirs.id] == nil and B.byId[ours.id] == nil, "as many entries on both, and the same newest one, yet each lacks one")
 Sync.requested, Sync.checked, Sync.wideAt = nil, nil, nil
 hello("Cora Vell", B)
-since(5)
-M.Advance(35)
-hello("Cora Vell", B)
-b = since(5)
-check(b[1] == 0, "Ada's copy notices, and asks for everything")
+b = since(45)
+check(#b == 2 and b[2] == 0, "Ada's copy notices, asks from the last day, then for everything (" .. table.concat(b, ", ") .. ")")
 
 -- ---------------------------------------------------------------- a long chain
 local from1 = #B.log + 1

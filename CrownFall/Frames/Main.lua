@@ -791,7 +791,7 @@ function M.Tasks(counts)
 		if (c.attendance or 0) > 0 then out[#out + 1] = { text = string.format(L["Attendance updates (%d)"], c.attendance), fn = function() M.Open("attendance") end } end
 		if (c.log or 0) > 0 then out[#out + 1] = { text = string.format(L["The other group's Awards (%d)"], c.log), fn = function() M.Open("log") end } end
 		if (c.settings or 0) > 0 then out[#out + 1] = { text = string.format(L["Settings another officer changed (%d)"], c.settings), fn = function() M.Open("settings", "guild") end } end
-		local wait = #Sync.Unverified()
+		local wait = #Sync.Unverified() + #Sync.StartsToCheck()
 		if wait > 0 then out[#out + 1] = { text = string.format(L["Entries to check (%d)"], wait), fn = function() M.Open("log") end } end
 		local forks = #Sync.Forks()
 		if forks > 0 then out[#out + 1] = { text = string.format(L["Lists that differ between copies (%d)"], forks), fn = function() M.Open("settings", "guild") end } end
@@ -3337,19 +3337,50 @@ function M.ShowEntry(id)
 end
 
 -- Decision 48: entries waiting for an officer, and changes that crossed
+M.CHECK_SHOWN = 8
 function M.SyncNotices(b, g)
 	if not officer() then return end
+	-- an erase or a trim that reached this copy, and no officers' copies have settled: on its own, with who signed it and
+	-- whom this copy doesn't know as an officer (decision 197)
+	for _, x in ipairs(Sync.StartsToCheck()) do
+		local e, trim, names = x.e, x.e.mode == "keep", {}
+		for _, s in ipairs(E.StartSigners(e)) do names[#names + 1] = s.rec end
+		b:Text(trim and L["A trim of the Log waits for an officer to decide"] or L["An erase of all Lists and history waits for an officer to decide"], { color = CO.amber })
+		b:Text(string.format(L["From %s, signed off by %s. %s's copy sent it."], ns.Day(e.t) .. " " .. ns.Clock(e.t), C.AndList(names), x.from or "?"))
+		if #x.unknown > 0 then
+			b:Text(string.format(L["Your copy has never known %s as an officer. If nobody else has either, it's made up, so leave it out."], C.AndList(x.unknown)), { color = CO.amber })
+		end
+		b:Dim(trim and L["If your guild really trimmed the Log, this settles by itself once officers who have it are online. Taking it trims your copy now."]
+			or L["If your guild really erased everything, this settles by itself once officers who have it are online. Taking it erases your copy now, so ask your guild master first if you aren't sure."])
+		b:Row()
+		b:Button(trim and L["Take the trim"] or L["Take the erase"], function()
+			D.Confirm(trim and L["Trim your copy?"] or L["Erase your copy?"],
+				trim and string.format(L["Your copy starts from the trim of %s, with the Lists as they were then."], ns.Day(e.t))
+					or string.format(L["Every List, every Position and the Log from before %s go from your copy, and you can't undo it. If you aren't sure, copy a backup first in Settings, under Export."], ns.Day(e.t)),
+				trim and L["Trim my copy"] or L["Erase my copy"], function() Sync.Confirm(true, { [e.id] = true }); M.Dirty() end, L["Not now"])
+		end, { disabled = fight(), why = L["Not while in combat."] })
+		b:Button(L["Leave it out"], function() Sync.Confirm(false, { [e.id] = true }); M.Dirty() end, { disabled = fight(), why = L["Not while in combat."] })
+		b:EndRow()
+		b:Rule()
+	end
 	local wait = Sync.Unverified()
 	if #wait > 0 then
 		b:Text(#wait == 1 and L["1 entry waits for an officer to confirm it"] or string.format(L["%d entries wait for an officer to confirm them"], #wait), { color = CO.amber })
 		b:Dim(L["They came from another copy. Each joins the Log once an officer who has it is online. Check who recorded what, then take them or leave them out."])
+		-- the buttons are for the ones on screen, never for one nobody has read (decision 197)
+		local shown = {}
 		for i, x in ipairs(wait) do
-			if i > 8 then b:Dim(string.format(L["and %d more"], #wait - 8)); break end
+			if i > M.CHECK_SHOWN then break end
+			shown[x.e.id] = true
 			b:Text(string.format(L["%s, recorded by %s: %s"], ns.Day(x.e.t) .. " " .. ns.Clock(x.e.t), x.e.rec or "?", C.Describe(g, x.e)))
 		end
+		if #wait > M.CHECK_SHOWN then
+			b:Dim(string.format(#wait - M.CHECK_SHOWN == 1 and L["%d more shows here once you've decided on these."] or L["%d more show here once you've decided on these."], #wait - M.CHECK_SHOWN))
+		end
 		b:Row()
-		b:Button(L["Take them"], function() Sync.Confirm(true); M.Dirty() end, { disabled = fight(), why = L["Not while in combat."] })
-		b:Button(L["Leave them out"], function() Sync.Confirm(false); M.Dirty() end, { disabled = fight() })
+		b:Button(L["Take them"], function() Sync.Confirm(true, shown); M.Dirty() end, { disabled = fight(), why = L["Not while in combat."] })
+		b:Button(L["Leave them out"], function() Sync.Confirm(false, shown); M.Dirty() end, { disabled = fight(), why = L["Not while in combat."],
+			tip = L["They stay out of your Log, unless an officer's copy has them."] })
 		b:EndRow()
 		b:Rule()
 	end
@@ -3809,11 +3840,14 @@ local COPY = {
 	same = { L["Same as yours"], "green" },
 	behind = { L["Behind yours"], "amber", L["It catches up by itself once that officer is online and out of combat."],
 		L["They catch up by themselves once those officers are online and out of combat."] },
+	-- decision 197: a copy before 0.5.0 that missed an erase or a trim doesn't always catch up, so the note doesn't say so
+	missed = { L["Missed an erase or trim"], "amber", L["An older CrownFall can't always catch up after one. Ask that officer to update CrownFall."],
+		L["An older CrownFall can't always catch up after one. Ask those officers to update CrownFall."] },
 	ahead = { L["Has more than yours"], "blue", L["Yours is catching up by itself. The round arrow at the bottom asks now."] },
 	differs = { L["Different newest change"], "amber", L["Each has a change the other hasn't seen yet. They swap them by themselves. If two changes clash, the Log says so."] },
 }
 -- the ones to keep an eye on first
-local COPY_ORDER = { "behind", "differs", "ahead", "same" }
+local COPY_ORDER = { "missed", "behind", "differs", "ahead", "same" }
 function M.Copies(b)
 	-- Check again sits on the heading's line, not on a line of its own under the box (decision 133)
 	b:Gap(4)
@@ -3859,6 +3893,7 @@ function M.Copies(b)
 			table.sort(u.alts, function(x, y) return x.name < y.name end)
 		end
 		local k = Sync.CopyState(u.lead) or "same"
+		if k == "behind" and E.BeforeStart(G, u.lead.era) and Sync.CompareVersions(Sync.peers[u.chars[1].key] or "0.0.0", "0.5.0") == -1 then k = "missed" end
 		groups[k] = groups[k] or {}
 		table.insert(groups[k], u)
 	end
@@ -4690,7 +4725,7 @@ end
 function M.ImportSummary(data, after)
 	local G = ns.Guild()
 	if not G or fight() then return end
-	local words, new = C.ImportSummary(G, data.log)
+	local words, new, careful = C.ImportSummary(G, data.log)
 	local _, hash = E.ImportPrint(data.log)
 	local open = E.OpenAsk(G, "import", hash, ns.Now())
 	local head = {}
@@ -4705,7 +4740,7 @@ function M.ImportSummary(data, after)
 			return
 		end
 		text = text .. "\n\n" .. string.format(L["%s asked to import this very string. %d of %d officers have signed off. Sign off if it looks right to you."], open.rec, n, E.AskNeed(open))
-		D.Confirm(L["Sign off on this import?"], text, L["Sign off"], function()
+		D.Confirm(careful and L["Sign off on this import and replace your Lists?"] or L["Sign off on this import?"], text, L["Sign off"], function()
 			local e, why = ns.Record("SignAsk", open.id, hash)
 			if not e then ns.Print(M.Why(why)); return end
 			ns.KeepImport(hash, data.log)
@@ -4730,7 +4765,8 @@ function M.ImportSummary(data, after)
 		text = text .. "\n\n" .. L["If it looks right, ask to import it."] .. " " .. more .. " "
 			.. string.format(L["Nothing changes until then. The ask stays open for %d days."], E.ASK_DAYS)
 	end
-	D.Confirm(need <= 1 and L["Import this string?"] or L["Ask to import this string?"], text, need <= 1 and L["Import"] or L["Ask to import"], function()
+	D.Confirm(careful and (need <= 1 and L["Import this string and replace your Lists?"] or L["Ask to import this string and replace your Lists?"])
+		or need <= 1 and L["Import this string?"] or L["Ask to import this string?"], text, need <= 1 and L["Import"] or L["Ask to import"], function()
 		local e, why = ns.Record("AskImport", data.log, data.by)
 		if not e then ns.Print(M.Why(why)); return end
 		ns.KeepImport(hash, data.log)

@@ -199,7 +199,16 @@ do
 	check(untilClaim(), "Ada claims q4")
 	from("Aaron-Pike", C.Pack("S", "q4"))
 	M.Advance(1)
-	check(#sentNow("E") == 0, "Aaron, before Ada in order, claimed too: Ada stands down")
+	check(#sentNow("E") >= 1, "Aaron isn't an officer: Ada, who is, answers all the same (decision 196)")
+	M.Advance(26)
+	M.sent = {}
+	from("Eve-Stone", C.Pack("Q", "q5", G.log[#G.log].t - 10, ""))
+	check(untilClaim(), "Ada claims q5")
+	M.roster[#M.roster + 1] = { name = "Aaron Pike", class = "MAGE", rank = 1 }
+	M.Fire("GUILD_ROSTER_UPDATE")
+	from("Aaron-Pike", C.Pack("S", "q5"))
+	M.Advance(1)
+	check(#sentNow("E") == 0, "Aaron is an officer now, and before Ada in order: Ada stands down")
 	-- a fetch by id is answered the same way
 	M.sent = {}
 	local want = G.log[#G.log - 1]

@@ -745,6 +745,48 @@ SCENES.nobodycall = function()
 	tall(ns)
 	return CrownFallMain
 end
+-- decision 197: the Log page when something waits for an officer: entries, and a guild's erase on its own
+local function toCheck(how)
+	-- for the erase, Mirelle is the guild master and Thalos an officer: nobody's copy is asked about its own erase
+	local mine, theirs = A[1][4], A[2][4]
+	if how == "erase" then A[1][4], A[2][4], M.rank = 1, 0, 1 end
+	local ns = S.Night({ loot = false })
+	A[1][4], A[2][4] = mine, theirs
+	local E, C, Sync, G = ns.Engine, ns.Codec, ns.Sync, S.G
+	local officers = { A[2][1] .. " " .. A[2][2], B[1][1] .. " " .. B[1][2] }
+	if how == "erase" then ns.Raid.End(S.raid.id); M.Advance(1) end
+	local X = E.NewGuild()
+	X.anchor = G.anchor
+	for i, e in ipairs(G.log) do X.log[i] = C.UnpackEntries(C.PackEntries({ e }))[1] end
+	E.Rebuild(X, M.now)
+	local function ctx(who, rank) return { me = who, now = ns.Now(), rank = rank, anchor = G.anchor } end
+	local list = {}
+	if how == "erase" then
+		assert(E.ChangeSetting(X, ctx(officers[1], 0), "signoffs", 2))
+		local ask = assert(E.AskStartOver(X, ctx(officers[1], 0), ns.guildName))
+		list[1] = assert(E.SignAsk(X, ctx(officers[2], 1), ask.id))
+	else
+		local lid = X.listSets[S.sid].lists[1]
+		for i = 1, 11 do
+			M.Advance(2)
+			list[i] = assert(E.Move(X, ctx(officers[1 + i % 2], 1), lid, X.lists[lid].order[5 + i], -2, "a swap both agreed to"))
+		end
+	end
+	-- a raider's copy brings them, with nobody else on
+	Sync:OnComm("CrownFall", "E|-|" .. C.PackEntries(list), "GUILD", A[30][1] .. " " .. A[30][2])
+	for _ = 1, 24 do M.Advance(5) end
+	ns.Main.Open("log")
+	M.Advance(0.2)
+	return ns
+end
+SCENES.tocheck = function() toCheck(); return CrownFallMain end
+SCENES.erasecheck = function() toCheck("erase"); return CrownFallMain end
+SCENES.eraseconfirm = function()
+	toCheck("erase")
+	M.Click(CrownFallMain, "^Take the erase$")
+	M.Advance(0.3)
+	return CrownFallMain
+end
 
 S.SCENES = SCENES
 -- the scenes that also come as a raid of 10 and of 20: "call10", "attendance20"

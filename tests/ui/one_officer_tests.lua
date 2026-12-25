@@ -23,6 +23,8 @@ local function names(...)
 end
 check(E.Need(G) == 3 and ns.AmOfficer() and ns.IsOfficer("Kael Dusk") == false and ns.RankOf("Nora Quill") == nil, "the guild is as above")
 
+from("Cora Vell", C.Pack("H", ns.VERSION, 0, 0, "", "", "", "", "")) -- Cora's copy is on
+
 local B = E.NewGuild() -- what the officers' copies hold
 B.anchor = G.anchor
 E.Rebuild(B, M.now)
@@ -97,4 +99,23 @@ from("Cora Vell", C.Pack("O", ask2.h:sub(1, 12)))
 check(G.asks[ask2.id] ~= nil, "and one's word is enough")
 
 for _, e in ipairs(M.errors) do print("error: " .. e) end
+-- ---------------------------------------------------------------- with no officer's copy on
+-- the ask waits until one is there to answer: three asks into an empty guild were three for nothing (decision 198)
+M.Advance(120)
+Sync.peers, Sync.heard, Sync.copies = {}, {}, {}
+Sync.askedAt = nil
+local late = move("Bram Oakhart", 0)
+M.sent = {}
+pass("Eve Stone", late)
+for _ = 1, 60 do M.Advance(10) end
+local n = 0
+for _, m in ipairs(M.Messages("GUILD")) do if m:find("^Y|") then n = n + 1 end end
+check(G.unverified[late.id] ~= nil and n == 0, "only raiders on: it waits, and nobody is asked for ten minutes (" .. n .. ")")
+M.sent = {}
+from("Cora Vell", C.Pack("H", ns.VERSION, 0, 0, "", "", "", "", ""))
+for _ = 1, 40 do M.Advance(0.5) end
+asked = false
+for _, m in ipairs(M.Messages("GUILD")) do if m:find("^Y|") and m:find(late.h:sub(1, 12), 1, true) then asked = true end end
+check(asked, "Cora comes on: her copy is asked within seconds")
+
 check(#M.errors == 0, "no errors caught at the end")

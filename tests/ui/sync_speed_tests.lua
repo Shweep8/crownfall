@@ -1,6 +1,6 @@
 -- Sync speed and the governor (decision 156, Shweep, 9 Dec): a fresh copy says hello once the roster is read and asks
 -- for everything at once; an officer's copy answers a copy that's behind within two seconds and a raider's stays quiet
--- once an officer's has; a copy that's behind asks within a second; a copy asks the others at most once in 30 seconds
+-- once an officer's has; a copy that's behind asks within two seconds; a copy asks the others at most once in 30 seconds
 -- and each copy takes one ask from a person in 25; the Loot Master's copy leaves catch-ups to the others; what waited
 -- goes out as soon as a fight ends; a refused message waits 5 seconds; and the footer says how this copy stands.
 -- Ada is an officer (later a raider); Bram is an officer; Cora, Dain, Kael and Eve are raiders. Other copies' messages
@@ -143,7 +143,7 @@ M.Advance(1)
 check(sentAny("^Q|"), "and pressing it asks")
 M.Advance(31)
 
--- ---------------------------------------------------------------- the footer, and a copy that's behind asks within a second
+-- ---------------------------------------------------------------- the footer, and a copy that's behind asks within two seconds
 -- Bram's copy: Ada's and three changes more
 local BG = E.NewGuild()
 BG.anchor = G.anchor
@@ -164,8 +164,8 @@ check(foot():find("^Up to date as of %d"), "Bram's copy has all Ada's has: \"Up 
 bramHello()
 ns.Main.SyncFoot()
 check(foot() == "Behind the officers' copies", "Bram's copy has more: \"Behind the officers' copies\" (" .. foot() .. ")")
-took = within(1.1, "^Q|")
-check(took and took <= 1.1, "and Ada's copy asks within a second (" .. tostring(took) .. ")")
+took = within(1.9, "^Q|")
+check(took and took <= 1.9, "and Ada's copy asks within two seconds (" .. tostring(took) .. ")")
 ns.Main.SyncFoot()
 check(foot() == "Asking the other copies", "then \"Asking the other copies\" (" .. foot() .. ")")
 local rid = Sync.myRequest
@@ -181,18 +181,29 @@ M.Advance(31)
 -- ---------------------------------------------------------------- what waited goes out as soon as a fight ends
 M.combat = true
 M.sent = {}
-Sync.Hello()
+Sync.Send("R|x|y", "GUILD")
 M.Advance(2)
-check(not sentAny("^H|"), "in a fight, the hello waits")
+check(not sentAny("^R|x"), "in a fight, a message waits")
 M.combat = false
 M.Fire("PLAYER_REGEN_ENABLED")
-check(within(0.3, "^H|"), "the fight ends: it goes within a fraction of a second")
+check(within(0.3, "^R|x"), "the fight ends: it goes within a fraction of a second")
 M.combat = true
 M.sent = {}
-Sync.Hello()
+Sync.Send("R|x|y", "GUILD")
 M.Advance(2)
 M.combat = false
-check(within(1.2, "^H|"), "the fight ends with no word from the game: the check every second sends it")
+check(within(1.2, "^R|x"), "the fight ends with no word from the game: the check every second sends it")
+-- a hello says how things are when it goes out, once, a few seconds apart from the other copies' (decision 198)
+M.combat = true
+M.sent = {}
+for _ = 1, 8 do Sync.Hello(); M.Advance(1) end
+check(not sentAny("^H|"), "in a fight, a hello waits")
+M.combat = false
+M.Fire("PLAYER_REGEN_ENABLED")
+check(within(5.5, "^H|"), "it goes within a few seconds of the fight's end")
+M.sent = {}
+M.Advance(10)
+check(not sentAny("^H|"), "and only one, however many were due")
 
 -- ---------------------------------------------------------------- a refused message waits 5 seconds
 M.sent = {}

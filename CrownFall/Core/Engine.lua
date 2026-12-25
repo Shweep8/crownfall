@@ -325,7 +325,7 @@ end
 E.DERIVED = { "players", "listSets", "lists", "raids", "lcItems", "lootRules", "open", "cache", "settings", "settingBy",
 	"byId", "index", "undone", "lastOn", "settled", "conflicts", "pending", "heldApplied", "prevSeen", "charIndex",
 	"autoEnded", "settingClash", "notApplied", "listSetOf", "asks", "era", "byClock", "broken", "lastT", "mine", "vouchBy",
-	"marks", "needs" }
+	"marks", "needs", "eraVouch" }
 
 local function reset(G)
 	G.players, G.listSets, G.lists, G.raids, G.lcItems, G.lootRules = {}, {}, {}, {}, {}, {}
@@ -470,10 +470,11 @@ applySetting = function(G, e, force)
 			-- decision 79: a Reset never touches who counts as an officer, and once they're picked only the guild master
 			-- changes them. Checked here, as each copy applies the entry in the Log's order, so an officer's change made
 			-- on a copy that hadn't heard of the first pick is set aside on every copy alike (self-audit A7). Entries
-			-- from before beta4 don't say the rank: they apply as they always did.
+			-- from before beta4 don't say the rank: they apply as they always did, but only among entries that old. One
+			-- that doesn't say it after that is set aside (decision 196).
 			if e.reset then
 				skip = true
-			elseif G.settingBy.officerRanks and e.rank ~= nil and e.rank ~= 0 then
+			elseif G.settingBy.officerRanks and e.rank ~= 0 and (e.rank ~= nil or G.v2 or (tonumber(e.v) or 0) >= 2) then
 				skip = true
 				G.notApplied[e.id] = { why = "gm-only" }
 			end
@@ -2978,21 +2979,72 @@ local function startSigners(e)
 end
 E.StartSigners = startSigners
 
--- Have enough other copies said in their hellos that they started over with this one (decision 193)? One officer's is
--- enough, whether or not they signed off, or those of E.RAIDERS_WORD raiders of the guild, for when the only officer on
--- is the one who missed it: a copy that did mustn't wait on people who are away or have left the guild, with a raid
--- night run on the old Lists meanwhile. A raider's alts count once. It goes for every copy, the guild master's on a
--- second computer included.
-E.RAIDERS_WORD = 5
-local function othersStarted(G, e, isOfficer, rankOf)
-	if not rankOf then return false end
-	local seen, n = {}, 0
-	for k in pairs(G.eraVouch and G.eraVouch[e.id] or {}) do
-		if isOfficer(k) == true then return true end
-		local who = G.charIndex and G.charIndex[k] or k
-		if rankOf(k) ~= nil and not seen[who] then seen[who] = true; n = n + 1 end
+-- Does this copy know them as an officer, now or in the past? They're one today, they recorded something in this Log,
+-- or they signed the Start over it began with.
+function E.KnownOfficer(G, name, isOfficer)
+	if isOfficer(name) == true then return true end
+	local k = E.Key(name)
+	if not k then return false end
+	for rec in pairs(G.mine or {}) do if E.Key(rec) == k then return true end end
+	local start = E.StartOf(G)
+	for _, s in ipairs(start and startSigners(start) or {}) do if E.Key(s.rec) == k then return true end end
+	return false
+end
+
+-- The people a Start over names whom this copy doesn't know as officers (decision 197): a list of names, or empty
+function E.UnknownSigners(G, e, isOfficer)
+	local r, seen = {}, {}
+	for _, s in ipairs(startSigners(e)) do
+		local k = E.Key(s.rec) or ""
+		if not seen[k] then
+			seen[k] = true
+			if not E.KnownOfficer(G, s.rec, isOfficer) then r[#r + 1] = s.rec end
+		end
 	end
-	return n >= E.RAIDERS_WORD
+	return r
+end
+
+-- Have enough other copies said they started over with this one (decision 193)? One officer's is enough, whether or not
+-- they signed off, or those of E.RAIDERS_WORD raiders of the guild, for when the only officer on is the one who missed
+-- it: a copy that did mustn't wait on people who are away or have left the guild, with a raid night run on the old Lists
+-- meanwhile. A raider's alts count once. It goes for every copy, the guild master's on a second computer included.
+-- Their word is for this very entry, by its fingerprint, never for its id alone (decision 196). And when it names
+-- people this copy never knew as officers, one officer's copy isn't enough (decision 197): then it takes two
+-- officers' copies, or five Players' with an officer among them, or the guild master's own on 0.5.0 or later.
+E.RAIDERS_WORD = 5
+local function othersStarted(G, e, sender, isOfficer, rankOf, noteMain)
+	if not rankOf then return false end
+	local f = e.h and e.h:sub(1, 12)
+	if not f then return false end
+	-- who said it: [key] = "o" for an officer's copy, "g" for the guild master's own naming it in full, "r" for a raider's
+	local by = {}
+	for k in pairs(G.vouchBy and G.vouchBy[f] or {}) do if isOfficer(k) == true then by[k] = "o" end end
+	local from = sender ~= nil and E.Key(sender)
+	if from and from ~= E.Key(e.rec) and isOfficer(sender) == true then by[from] = "o" end
+	for k, said in pairs(G.eraVouch and G.eraVouch[e.id] or {}) do
+		if said == f then
+			if isOfficer(k) == true then by[k] = rankOf(k) == 0 and "g" or "o"
+			elseif rankOf(k) ~= nil then by[k] = by[k] or "r" end
+		end
+	end
+	local seen, all, officers, master = {}, 0, 0, false
+	-- officers first, so a Player with an officer and a raider in the guild counts as the officer
+	for _, want in ipairs({ "g", "o", "r" }) do
+		for k, kind in pairs(by) do
+			if kind == want then
+				local main = noteMain and noteMain(k) or k
+				local who = G.charIndex and (G.charIndex[k] or G.charIndex[main]) or main
+				if not seen[who] then
+					seen[who] = true
+					all = all + 1
+					if kind ~= "r" then officers = officers + 1 end
+					if kind == "g" then master = true end
+				end
+			end
+		end
+	end
+	if #E.UnknownSigners(G, e, isOfficer) == 0 then return officers >= 1 or all >= E.RAIDERS_WORD end
+	return master or officers >= 2 or (officers >= 1 and all >= E.RAIDERS_WORD)
 end
 
 -- Does another officer's copy say it holds this entry: by passing it on, in its hello, or when asked? One officer's
@@ -3007,7 +3059,7 @@ local function officersWord(G, e, sender, isOfficer)
 	return false
 end
 
-local function judgeSignOff(G, e, sender, isOfficer, rankOf, me)
+local function judgeSignOff(G, e, sender, isOfficer, rankOf, me, noteMain)
 	if e.k == "start-over" then
 		if not E.ValidStartOver(e) then return "refuse", "start-over-bad" end
 		-- the entries it carries are as their officers made them: each one's fingerprint is worked out again, so a
@@ -3016,15 +3068,20 @@ local function judgeSignOff(G, e, sender, isOfficer, rankOf, me)
 			local f = type(x) == "table" and ns.Codec and ns.Codec.Fingerprint(x)
 			if f and x.h ~= f then return "refuse", "fingerprint" end
 		end
-		if othersStarted(G, e, isOfficer, rankOf) then return "apply" end
-		-- every officer it names: their own entry is in this Log (it came from them), or their copy said in its hello
-		-- that it started over with this one; my own name, with the ask here and no sign-off of mine, is a forgery
-		local vouch = G.eraVouch and G.eraVouch[e.id] or {}
+		local f = e.h and e.h:sub(1, 12)
+		-- this copy's own officer took it from Entries to check
+		if f and G.heard and G.heard[f] then return "apply" end
+		if othersStarted(G, e, sender, isOfficer, rankOf, noteMain) then return "apply" end
+		-- else every officer it names: their own entry is in this Log (it came from them), or they're an officer today and
+		-- their copy said it started over with this very one; my own name, with the ask here and no sign-off of mine, is a
+		-- forgery
+		local vouch = f and G.vouchBy and G.vouchBy[f] or {}
 		local wait = false
-		-- the ask: one this Log holds was judged when it came; any other is the guild master's today (decision 119)
+		-- the ask: one this Log holds was judged when it came; any other is the guild master's today (decision 119), on a
+		-- copy with nothing in its Log too (decision 196)
 		local ask = e.asks[1]
 		local held = G.byId[ask.id]
-		if not (held and held.h == ask.h) and #G.log > 0 and rankOf then
+		if not (held and held.h == ask.h) and rankOf then
 			local r = rankOf(ask.rec)
 			if r == nil then return "check", "rank-unknown" end
 			if r ~= 0 then return "wait", "gm" end
@@ -3036,7 +3093,7 @@ local function judgeSignOff(G, e, sender, isOfficer, rankOf, me)
 			if me and k == E.Key(me) then
 				-- what it says I did, I'd have in my own Log; a copy with nothing in it yet has nothing to lose
 				if not real and #G.log > 0 then return "refuse", "not-signed" end
-			elseif not ((E.Key(sender) == k and E.Key(e.rec) == k) or real or vouch[k]) then
+			elseif not (real or (isOfficer(s.rec) == true and ((sender ~= nil and E.Key(sender) == k and E.Key(e.rec) == k) or vouch[k]))) then
 				-- (the officer whose own copy sends it vouches for each of their entries it carries: at one sign-off,
 				-- the guild master's ask, which never reaches another copy on its own)
 				wait = true
@@ -3045,8 +3102,10 @@ local function judgeSignOff(G, e, sender, isOfficer, rankOf, me)
 		if wait then return "hold", "sign-offs" end
 		return "apply"
 	end
-	if sender == nil or E.Key(sender) ~= E.Key(e.rec) then
-		if not officersWord(G, e, sender, isOfficer) then return "check", "signoff-carried" end
+	-- (another officer's word first: its own officer may have sent it from a rank that isn't an officer's any more)
+	local word = officersWord(G, e, sender, isOfficer)
+	if word or sender == nil or E.Key(sender) ~= E.Key(e.rec) then
+		if not word then return "check", "signoff-carried" end
 		if #E.MissingPrev(G, e) > 0 then return "hold" end
 		return "apply"
 	end
@@ -3065,7 +3124,8 @@ end
 -- Fingerprints worked out for entries as they arrived, by the entry's table; forgotten with the table
 local fpMemo = setmetatable({}, { __mode = "k" })
 
-function E.Judge(G, e, sender, isOfficer, now, recOfficer, rankOf, me)
+-- noteMain(key): whose alt the guild notes say a character is, for counting one Player once (decision 196)
+function E.Judge(G, e, sender, isOfficer, now, recOfficer, rankOf, me, noteMain)
 	local valid, why = E.ValidEntry(e, now)
 	if not valid then return "refuse", why end
 	if G.byId and G.byId[e.id] then return "duplicate" end
@@ -3079,7 +3139,7 @@ function E.Judge(G, e, sender, isOfficer, now, recOfficer, rankOf, me)
 	end
 	if e.h and fp and e.h ~= fp then return "refuse", "fingerprint" end
 	e.h = fp or e.h
-	if E.SIGN_KINDS[e.k] then return judgeSignOff(G, e, sender, isOfficer, rankOf, me) end
+	if E.SIGN_KINDS[e.k] then return judgeSignOff(G, e, sender, isOfficer, rankOf, me, noteMain) end
 	-- an entry counts once its own officer's game has said it's theirs (it sent it here, or vouched for it; decision
 	-- 123), or once one other officer's has said it holds it (decision 195). A fingerprint shows only that nothing
 	-- changed it since it was made; anyone's copy can make one.

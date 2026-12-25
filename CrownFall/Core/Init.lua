@@ -186,6 +186,7 @@ function ns.Guild()
 	G.log = G.log or {}
 	G.held, G.unverified, G.heard = G.held or {}, G.unverified or {}, G.heard or {}
 	G.waiting, G.from = G.waiting or {}, G.from or {}
+	G.eraVouch = nil -- whose copies said they started over: this session's word only (decision 196)
 	ns.SetAside(G, ns.Now())
 	G.anchor = ns.WeekAnchor() or G.anchor
 	E.Rebuild(G, ns.Now())
@@ -469,6 +470,8 @@ function ns.AddEntries(list, quiet)
 	local n = 0
 	E.Batch(G, ns.Now(), function()
 		for _, e in ipairs(list) do
+			-- its fingerprint is worked out here, whatever the string says (decision 196)
+			if type(e) == "table" then e.h = C.Fingerprint(e) or e.h end
 			if E.Add(G, e, ns.Now()) then
 				n = n + 1
 				E.Vouch(G, e)
@@ -626,10 +629,27 @@ ns.On("ADDON_LOADED", function(_, name)
 	ns.Signal("Loaded")
 end)
 
+-- The game sends the guild's roster only when asked. It says when there's news (someone's rank changed, someone joined):
+-- then it's asked again, at most once a minute and not in a fight, so who counts as an officer is today's (decision 196)
+ns.ROSTER_EVERY = 60
+local rosterAsked, rosterSoon
+local rosterOf -- the guild this session's roster is of
+local function askRoster()
+	rosterAsked, rosterSoon = GetTime(), false
+	if C_GuildInfo and C_GuildInfo.GuildRoster then C_GuildInfo.GuildRoster() elseif GuildRoster then GuildRoster() end
+end
+local function rosterNews()
+	if rosterSoon then return end
+	rosterSoon = true
+	local function go() if ns.InFight() then ns.After(10, go) else askRoster() end end
+	ns.After(math.max(1, ns.ROSTER_EVERY - (GetTime() - (rosterAsked or -1e9))), go)
+end
+
 ns.On("PLAYER_LOGIN", function()
 	ns.Me()
 	ns.RealmOffset()
-	if C_GuildInfo and C_GuildInfo.GuildRoster then C_GuildInfo.GuildRoster() elseif GuildRoster then GuildRoster() end
+	askRoster()
+	rosterOf = ns.GuildKey()
 	-- the load check: each file marks itself loaded; a missing one means the game needs a full restart
 	local missing = {}
 	for _, f in ipairs(ns.FILES) do if not ns.loaded[f] then missing[#missing + 1] = f end end
@@ -639,10 +659,24 @@ ns.On("PLAYER_LOGIN", function()
 	ns.Signal("Login")
 end)
 
-ns.On("GUILD_ROSTER_UPDATE", function() ns.ReadRoster() end)
-ns.On("PLAYER_GUILD_UPDATE", function()
+ns.On("GUILD_ROSTER_UPDATE", function(_, news)
+	ns.ReadRoster()
+	if ns.Plain(news) then rosterNews() end
+end)
+ns.On("PLAYER_GUILD_UPDATE", function(_, unit)
+	-- it comes for anyone in sight whose guild changes: only mine matters here
+	unit = ns.Plain(unit)
+	if unit and unit ~= "player" then return end
 	current, currentKey = nil, nil
-	ns.GuildKey()
+	local key = ns.GuildKey()
+	if key then
+		-- another guild's officers aren't this one's (decision 198)
+		if rosterOf and rosterOf ~= key then
+			ns.roster, ns.rosterRead = {}, false
+			askRoster()
+		end
+		rosterOf = key
+	end
 	ns.Signal("GuildChanged")
 end)
 

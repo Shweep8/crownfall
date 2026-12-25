@@ -25,10 +25,12 @@ local function from(sender, text) Sync:OnComm("CrownFall", text, "GUILD", sender
 local function send(sender, list, rid) from(sender, C.Pack("E", rid or "-") .. "|" .. C.PackEntries(list)) end
 local function newestT(X) local last = X.log[#X.log]; return last and last.t or 0 end
 -- what X's copy says in its hello, from sender (heads are an officer's); what Ada's sent before is forgotten
-local function hello(sender, X, era)
+-- sf: the fingerprint of the Start over it began with (0.5.0, decision 196); "" for a copy before that
+local function hello(sender, X, era, sf)
 	M.sent = {}
+	local start = E.StartOf(X)
 	from(sender, C.Pack("H", ns.VERSION, #X.log, newestT(X), ns.IsOfficer(sender) and table.concat(E.Heads(X, 8), ",") or "", "",
-		era or X.era and X.era.id or "", X.mine and X.mine[sender] or ""))
+		era or X.era and X.era.id or "", X.mine and X.mine[sender] or "", sf or start and start.h:sub(1, 12) or ""))
 end
 -- the first message matching pat that has gone to the guild, or goes within secs, or nil; then all are forgotten
 local function within(secs, pat)
@@ -156,7 +158,7 @@ local function judge(me, ranks, vouch, log, alt)
 	E.Rebuild(X, M.now)
 	if alt then X.charIndex[E.Key(alt[1])] = assert(X.charIndex[E.Key(alt[2])]) end
 	X.eraVouch = { [so.id] = {} }
-	for _, w in ipairs(vouch) do X.eraVouch[so.id][E.Key(w)] = true end
+	for _, w in ipairs(vouch) do X.eraVouch[so.id][E.Key(w)] = so.h:sub(1, 12) end
 	local function rankOf(n) return ranks[(E.Display(n) or ""):match("^%S+"):lower()] end
 	local function isOfficer(n) local r = rankOf(n); return r ~= nil and r <= 1 end
 	return (E.Judge(X, copyOf(so), "Eve Stone", isOfficer, M.now, isOfficer, rankOf, me))
@@ -167,7 +169,22 @@ check(judge("Ada Brightwater", R, { "Eve Stone" }) == "hold", "a raider's word: 
 check(judge("Ada Brightwater", R, { "Kael Dusk" }) == "apply", "any officer's: a raider's copy takes it")
 check(judge("Kael Dusk", R, { "Cora Vell" }) == "apply", "and so does an officer's that missed it")
 check(judge("Dain Holt", R, { "Kael Dusk" }) == "apply", "and that of an officer who signed off on another computer")
-check(judge("Ada Brightwater", { ada = 2, kael = 0, eve = 2 }, { "Kael Dusk" }) == "apply", "the guild master and the officers who signed have left since: one officer is still enough")
+-- decision 197: who signed has left since. This copy knew Bram (he recorded in its Log), never Cora or Dain: one officer's
+-- copy isn't enough, so it takes two, or five Players' with an officer's among them, or the guild master's
+local left = { ada = 2, bram = nil, kael = 1, lena = 1, eve = 2, finn = 2, gwen = 2, hugh = 2, iris = 2 }
+check(judge("Ada Brightwater", left, { "Kael Dusk" }) ~= "apply", "people this copy never knew as officers signed it: one officer's word waits")
+check(judge("Ada Brightwater", left, { "Kael Dusk", "Lena Frost" }) == "apply", "two officers' is enough")
+check(judge("Ada Brightwater", left, { "Kael Dusk", "Eve Stone", "Finn Marlow", "Gwen Ashby" }) ~= "apply", "an officer's and three raiders': it waits")
+check(judge("Ada Brightwater", left, { "Kael Dusk", "Eve Stone", "Finn Marlow", "Gwen Ashby", "Hugh Penrose" }) == "apply", "an officer's and four raiders' is enough")
+check(judge("Ada Brightwater", left, { "Eve Stone", "Finn Marlow", "Gwen Ashby", "Hugh Penrose", "Iris Colby" }) ~= "apply", "five raiders' with no officer: it waits")
+check(judge("Ada Brightwater", { ada = 2, kael = 0, eve = 2 }, { "Kael Dusk" }) == "apply", "the guild master's own is enough")
+-- they recorded something here once: known, though they've left the guild
+local known = E.NewGuild()
+known.anchor = G.anchor
+known.log = E.Copy(before)
+E.Rebuild(known, M.now)
+for _, who in ipairs({ "Cora Vell", "Dain Holt" }) do assert(E.ChangeSetting(known, { me = who, now = before[#before].t + (who == "Cora Vell" and 5 or 9), rank = 1, anchor = G.anchor }, "answerTime", who == "Cora Vell" and 45 or 30)) end
+check(judge("Ada Brightwater", left, { "Kael Dusk" }, known.log) == "apply", "everyone who signed recorded something here once: one officer is enough, though they've all left")
 check(judge("Bram Oakhart", R, { "Kael Dusk" }) == "apply", "the guild master's on a second computer takes it too")
 local four = { "Eve Stone", "Finn Marlow", "Gwen Ashby", "Hugh Penrose" }
 local function and1(n) local r = E.Copy(four); r[5] = n; return r end

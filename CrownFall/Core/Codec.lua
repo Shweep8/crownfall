@@ -77,11 +77,12 @@ function C.ToJSON(v)
 	return concat(out)
 end
 
+C.MAX_DEPTH = 40
 function C.FromJSON(s)
 	if type(s) ~= "string" then return nil, "not text" end
 	local pos = 1
 	local function ws() pos = s:find("[^ \t\r\n]", pos) or (#s + 1) end
-	local value
+	local value, nested, plain
 	local function str()
 		local out = {}
 		pos = pos + 1
@@ -108,9 +109,19 @@ function C.FromJSON(s)
 		end
 		return concat(out)
 	end
+	-- nothing CrownFall makes is nested anywhere near this deep, so nothing that is gets read (decision 196)
+	local depth = 0
 	value = function()
 		ws()
 		local c = s:sub(pos, pos)
+		if c ~= "{" and c ~= "[" then return plain(c) end
+		depth = depth + 1
+		if depth > C.MAX_DEPTH then error("nested too deep") end
+		local t = nested(c)
+		depth = depth - 1
+		return t
+	end
+	nested = function(c)
 		if c == "{" then
 			local t = {}
 			pos = pos + 1; ws()
@@ -129,7 +140,7 @@ function C.FromJSON(s)
 				if d == "}" then return t end
 				if d ~= "," then error("expected , or }") end
 			end
-		elseif c == "[" then
+		else
 			local t = {}
 			pos = pos + 1; ws()
 			if s:sub(pos, pos) == "]" then pos = pos + 1; return t end
@@ -141,7 +152,10 @@ function C.FromJSON(s)
 				if d == "]" then return t end
 				if d ~= "," then error("expected , or ]") end
 			end
-		elseif c == '"' then return str()
+		end
+	end
+	plain = function(c)
+		if c == '"' then return str()
 		elseif s:sub(pos, pos + 3) == "true" then pos = pos + 4; return true
 		elseif s:sub(pos, pos + 4) == "false" then pos = pos + 5; return false
 		elseif s:sub(pos, pos + 3) == "null" then pos = pos + 4; return nil
@@ -149,7 +163,9 @@ function C.FromJSON(s)
 			local num = s:match("^-?%d+%.?%d*[eE]?[-+]?%d*", pos)
 			if not num or num == "" then error("unexpected character") end
 			pos = pos + #num
-			return tonumber(num)
+			-- a fraction as finely as CrownFall writes one, so what's worked out from it is what its fingerprint says
+			local n = tonumber(num)
+			return n and n % 1 ~= 0 and tonumber(format("%.14g", n)) or n
 		end
 	end
 	local ok, v = pcall(value)
@@ -312,6 +328,7 @@ function C.PackEntries(entries)
 	return "D" .. lib:EncodeForWoWAddonChannel(lib:CompressDeflate(json))
 end
 
+C.MAX_JSON, C.MAX_RATIO = 65536, 25
 function C.UnpackEntries(s)
 	if type(s) ~= "string" then return nil end
 	local kind, body = s:sub(1, 1), s:sub(2)
@@ -324,6 +341,8 @@ function C.UnpackEntries(s)
 		json = raw and lib:DecompressDeflate(raw)
 	end
 	if not json then return nil end
+	-- CrownFall never packs anything near this tightly: read no further (decision 196)
+	if #json > C.MAX_JSON and #json > C.MAX_RATIO * #body then return nil end
 	local t = C.FromJSON(json)
 	return type(t) == "table" and t or nil
 end
@@ -830,7 +849,7 @@ end
 -- What a pasted string would add, for the officer about to ask or sign off (decision 114: "paste + summary and confirm")
 function C.ImportSummary(G, log, offset)
 	local new, by, kinds, sets, lo, hi, old = 0, {}, {}, {}, nil, nil, 0
-	local start = E.StartOf(G)
+	local start, over = E.StartOf(G), nil
 	for _, e in ipairs(type(log) == "table" and log or {}) do
 		if type(e) == "table" and not (G.byId and G.byId[e.id]) then
 			if start and E.Before(e, start) then old = old + 1
@@ -839,12 +858,24 @@ function C.ImportSummary(G, log, offset)
 				by[tostring(e.rec)] = (by[tostring(e.rec)] or 0) + 1
 				local k = KIND[e.k] or tostring(e.k)
 				kinds[k] = (kinds[k] or 0) + 1
+				if e.k == "start-over" and type(e.t) == "number" and (not over or e.t > over.t) then over = e end
 				if e.k == "create-set" and type(e.set) == "table" then sets[#sets + 1] = tostring(e.set.name) end
 				if type(e.t) == "number" then lo = math.min(lo or e.t, e.t); hi = math.max(hi or e.t, e.t) end
 			end
 		end
 	end
 	local lines = { format(L["%s in it, and %d new to your Log."], C.Entries(#(log or {})), new) }
+	-- decision 197: an erase or a trim in it takes everything of this guild's from before it, so that's said first, on
+	-- its own, and never folded into "2 more"
+	local careful = false
+	for _, e in ipairs(over and G.log or {}) do if e.t < over.t then careful = true; break end end
+	if careful then
+		local names = {}
+		for _, x in ipairs(E.StartSigners(over)) do names[#names + 1] = tostring(x.rec) end
+		table.insert(lines, 1, format(over.mode == "keep" and L["Careful: this string starts from a trimmed Log, from %s, signed off by %s. Importing it puts the string's Lists in place of yours, and everything in your Log from before then goes from every copy."]
+			or L["Careful: this string starts from an erase of all Lists and history, from %s, signed off by %s. Importing it puts the string's Lists in place of yours, and everything in your Log from before then goes from every copy."],
+			C.NightName(over.t, offset), C.AndList(names)) .. "\n")
+	end
 	if lo then lines[#lines + 1] = format(L["From %s to %s."], C.NightName(lo, offset), C.NightName(hi, offset)) end
 	local function top(t, max)
 		local list = {}
@@ -862,7 +893,7 @@ function C.ImportSummary(G, log, offset)
 	if #sets > 0 then sort(sets); lines[#lines + 1] = format(L["New List Sets: %s."], concat(sets, ", ")) end
 	if old == 1 then lines[#lines + 1] = L["1 is from before your guild erased all Lists and history, or trimmed the Log, and is left out."]
 	elseif old > 1 then lines[#lines + 1] = format(L["%d are from before your guild erased all Lists and history, or trimmed the Log, and are left out."], old) end
-	return concat(lines, "\n"), new
+	return concat(lines, "\n"), new, careful
 end
 
 -- Why an entry in the Log was set aside, as every copy works it out from the Log (self-audit A3, A7, A8)
@@ -912,7 +943,9 @@ local function notAppliedWords(G, a, e)
 end
 
 function C.Describe(G, e)
-	local s = describe(G, e)
+	-- an entry with a field it can't read: the page it's on still opens (decision 197)
+	local ok, s = pcall(describe, G, e)
+	if not ok or type(s) ~= "string" then s = format(L["%s. The rest of it can't be read."], KIND[e.k] or tostring(e.k)) end
 	local a = G.notApplied and e.id and G.notApplied[e.id]
 	if a then s = s .. " " .. notAppliedWords(G, a, e) end
 	return s

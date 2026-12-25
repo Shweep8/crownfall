@@ -303,12 +303,21 @@ do
 	check(not u, "A7: refused when the rank can't be read")
 	-- entries from before beta4 don't say the rank: they apply as they always did
 	local old = { k = "setting", key = "officerRanks", val = { 0, 1, 5 }, t = hctx.now + 40, rec = "Old Copy", s = 1, id = "Old Copy@a7.1" }
+	local ranks = table.concat(H.settings.officerRanks, ",")
 	E.Add(H, old, hctx.now + 40)
-	check(table.concat(H.settings.officerRanks, ",") == "0,1,5", "A7: an old entry applies as before")
+	check(table.concat(H.settings.officerRanks, ",") == ranks and H.notApplied[old.id] and H.notApplied[old.id].why == "gm-only",
+		"A7: one that doesn't say who changed them, in a Log of today's entries, is set aside (decision 196)")
+	-- a Log from back then: none of its entries say it
+	local O = E.NewGuild()
+	O.anchor = H.anchor
+	for i, val in ipairs({ { 0, 1 }, { 0, 1, 5 } }) do
+		E.Add(O, { k = "setting", key = "officerRanks", val = val, t = hctx.now + i, rec = "Old Copy", s = i, id = "Old Copy@a7." .. i }, hctx.now + 40)
+	end
+	check(table.concat(O.settings.officerRanks, ",") == "0,1,5", "A7: in a Log from before beta4 an old entry applies as before")
 	-- a Reset never touches them, even if its entry names them
 	local rs = { k = "setting", reset = true, vals = { officerRanks = { 0 }, flagAt = 3 }, was = {}, t = hctx.now + 50, rec = "Zed", s = 1, id = "Zed@a7.2" }
 	E.Add(H, rs, hctx.now + 50)
-	check(table.concat(H.settings.officerRanks, ",") == "0,1,5", "A7: Reset leaves the officer ranks alone")
+	check(table.concat(H.settings.officerRanks, ",") == ranks, "A7: Reset leaves the officer ranks alone")
 end
 
 -- A8: an Undo merged with an entry its officer hadn't seen (the self-audit's t8)
