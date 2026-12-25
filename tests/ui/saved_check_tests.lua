@@ -55,8 +55,8 @@ local function fetched(id)
 	return nil
 end
 -- Bram's copy answers with the real ones
-local function answer(rid, list)
-	Sync:OnComm("CrownFall", "E|" .. rid .. "|" .. C.PackEntries(list), "GUILD", "Bram-Oakhart")
+local function answer(rid, list, who)
+	Sync:OnComm("CrownFall", "E|" .. rid .. "|" .. C.PackEntries(list), "GUILD", who or "Bram-Oakhart")
 	M.Advance(1)
 end
 local function tamper(e)
@@ -93,8 +93,8 @@ check(rid ~= nil, "the other copies are asked for it by id")
 local other = E.Copy(real)
 other.note = "Another version"
 other.h = C.Fingerprint(other)
-answer(rid, { other })
-check(G.byId[target.id] == nil, "another version of it, with a fingerprint of its own, doesn't count")
+answer(rid, { other }, "Cora-Vell")
+check(G.byId[target.id] == nil, "another version of it from a raider's copy, with a fingerprint of its own, doesn't count")
 answer(rid, { real })
 check(G.byId[target.id] and G.byId[target.id].note == real.note and #G.log == n0, "an officer's copy sends the real one, and it's back")
 check(order() == sure, "the Lists are as they were")

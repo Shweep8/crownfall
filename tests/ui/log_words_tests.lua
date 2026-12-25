@@ -35,7 +35,7 @@ check(has(tips(), "Times follow your game clock, set to realm time and 24-hour. 
 -- an entry waiting for an officer to confirm it
 local unverified = Sync.Unverified
 Sync.Unverified = function() return { { e = G.log[1] } } end
-check(has(texts(), "They came from another copy. Each joins the Log once its own officer's game says it's theirs, or once as many officers' games as Sign-offs needed say they have it. That can take a while if the Loot Master's game crashed. Check who recorded what, then take them or leave them out."), "G1: entries waiting to be confirmed")
+check(has(texts(), "They came from another copy. Each joins the Log once an officer who has it is online. Check who recorded what, then take them or leave them out."), "G1: entries waiting to be confirmed")
 Sync.Unverified = unverified
 Main.log.every, Main.log.find = true, "solo night"
 local t = texts()

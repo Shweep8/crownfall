@@ -1,8 +1,8 @@
--- Decision 123 (Shweep's "5. A"): an entry another copy passes on counts once its own officer's game has said it's
--- theirs, or once as many officers as Sign-offs needed have. One officer's word for someone else's entry is no longer
--- enough. Ada is the guild master; Bram, Mira, Nox and Pell are officers; Cora is a Raider; Kael was an officer and is a
--- Raider now. Sign-offs needed is 3 until Ada changes it. Other copies are built in the same mock and their messages
--- handed to Ada's CrownFall as the game would. Mock results, not the real game.
+-- Decisions 123 and 195 (Shweep, 25 Dec: "Any officer with a copy confirming what happened is enough"): an entry another
+-- copy passes on counts once its own officer's game has said it's theirs, or once one other officer's says it holds it.
+-- A raider's word alone isn't enough. Ada is the guild master; Bram, Mira, Nox and Pell are officers; Cora is a Raider;
+-- Kael was an officer and is a Raider now. Sign-offs needed is 3 until Ada changes it. Other copies are built in the same
+-- mock and their messages handed to Ada's CrownFall as the game would. Mock results, not the real game.
 local client = require("cf_client")
 local M = require("cf_mock")
 M.SetRoster({ { "Ada", "Brightwater", "PALADIN", 0 }, { "Bram", "Oakhart", "WARRIOR", 1 }, { "Mira", "Fen", "MAGE", 1 },
@@ -48,15 +48,15 @@ local function nudge(X, who, lid, note)
 end
 M.Advance(60)
 
--- ---------------------------------------------------------------- one officer's word isn't enough
--- Nox's copy makes up a change in Bram's name and sends it itself, then says it's among its newest and answers for it
+-- ---------------------------------------------------------------- a raider's word isn't enough
+-- Cora's copy makes up a change in Bram's name and sends it itself, then says it's among its newest and answers for it
 local NX = copyOf()
 local fake = nudge(NX, "Bram Oakhart", weapon, "made up in Bram's name")
-entries("Nox-Shade", { E.Copy(fake) })
-check(not G.byId[fake.id] and G.unverified[fake.id] ~= nil, "an officer's copy sending another officer's entry: to check, not in the Log")
-hello("Nox-Shade", NX, f12(fake), f12(fake))
-from("Nox-Shade", C.Pack("O", f12(fake)))
-check(not G.byId[fake.id], "the same officer's hello and answer add nothing: still one officer's word")
+entries("Cora-Vell", { E.Copy(fake) })
+check(not G.byId[fake.id] and G.unverified[fake.id] ~= nil, "a raider's copy sending an officer's entry: to check, not in the Log")
+hello("Cora-Vell", NX, f12(fake), f12(fake))
+from("Cora-Vell", C.Pack("O", f12(fake)))
+check(not G.byId[fake.id], "the same raider's hello and answer add nothing")
 local listed = false
 for _, x in ipairs(Sync.Unverified()) do if x.e.id == fake.id then listed = true end end
 check(listed, "it's in Entries to check, for Ada to take or leave out")
@@ -92,29 +92,30 @@ local said = sentNow("H")[1] or ""
 check(G.mine["Ada Brightwater"] ~= nil and said:sub(-13) == "|" .. G.mine["Ada Brightwater"],
 	"Ada's hello names the newest entry she made: " .. said:sub(-13))
 
--- ---------------------------------------------------------------- as many officers as Sign-offs needed
--- Bram's entry passed on by Mira's copy: Mira's word, one of three
+-- ---------------------------------------------------------------- one other officer's word is enough
 M.Advance(60)
 BG = copyOf()
 local d1 = nudge(BG, "Bram Oakhart", weapon, "while Bram is away")
 entries("Mira-Fen", { E.Copy(d1) })
-check(G.unverified[d1.id] ~= nil and not G.byId[d1.id], "Bram's entry passed on by Mira: one officer's word, to check")
-from("Nox-Shade", C.Pack("O", f12(d1)))
-check(not G.byId[d1.id], "Nox's copy says it has it too: two of three")
-from("Pell-Hart", C.Pack("O", f12(d1)))
-check(G.byId[d1.id] ~= nil and not G.unverified[d1.id], "Pell's makes three: in the Log")
+check(G.byId[d1.id] ~= nil, "Bram's entry passed on by Mira's copy: in the Log, though Sign-offs needed is 3")
+M.Advance(60)
+BG = copyOf()
+local d2 = nudge(BG, "Bram Oakhart", weapon, "Bram is still away")
+entries("Cora-Vell", { E.Copy(d2) })
+check(G.unverified[d2.id] ~= nil, "another, passed on by Cora: to check")
+from("Nox-Shade", C.Pack("O", f12(d2)))
+check(G.byId[d2.id] ~= nil and not G.unverified[d2.id], "Nox's copy says it has it: in the Log")
 
--- Kael's old change from when he was an officer: his own word can't count now, three officers' can
+-- Kael's old change from when he was an officer: his own word can't count now, another officer's can
 M.Advance(60)
 local KG = copyOf()
 local k1 = nudge(KG, "Kael Dusk", weapon, "his last change")
 entries("Cora-Vell", { E.Copy(k1) })
 check(G.waiting[k1.id] ~= nil, "an old entry by someone who's no longer an officer waits")
+entries("Kael-Dusk", { E.Copy(k1) })
+check(G.waiting[k1.id] ~= nil and not G.byId[k1.id], "from his own copy too")
 from("Bram-Oakhart", C.Pack("O", f12(k1)))
-check(G.waiting[k1.id] ~= nil and not G.byId[k1.id], "one officer's copy says it has it: still waits")
-from("Mira-Fen", C.Pack("O", f12(k1)))
-from("Nox-Shade", C.Pack("O", f12(k1)))
-check(G.byId[k1.id] ~= nil and not G.waiting[k1.id], "three officers' copies say so: in the Log")
+check(G.byId[k1.id] ~= nil and not G.waiting[k1.id], "one officer's copy says it has it: in the Log")
 
 -- ---------------------------------------------------------------- answering: stands down only once it's covered
 M.Advance(60)
@@ -123,7 +124,7 @@ M.sent = {}
 from("Cora-Vell", C.Pack("Y", f12(a1)))
 from("Mira-Fen", C.Pack("O", f12(a1)))
 M.Advance(2.5)
-check(#sentNow("O") == 1, "Mira answered first, but her word alone doesn't cover Ada's entry: Ada's copy answers")
+check(#sentNow("O") == 1, "Mira answered first: copies before 0.4.3 want three officers' word, so Ada's answers too")
 M.sent = {}
 from("Cora-Vell", C.Pack("Y", f12(b1)))
 from("Bram-Oakhart", C.Pack("O", f12(b1)))

@@ -503,7 +503,7 @@ function Sync.AskOfficers()
 		for _, name in ipairs({ "unverified", "waiting" }) do
 			for _, e in pairs(G[name]) do
 				local f = e.h and e.h:sub(1, 12)
-				if f and not E.Confirmed(G, f, e.rec) and not E.SIGN_KINDS[e.k] and (askedAbout[f] or 0) < 3 then list[#list + 1] = e end
+				if f and e.k ~= "start-over" and (askedAbout[f] or 0) < 3 then list[#list + 1] = e end
 			end
 		end
 		if #list == 0 then return end
@@ -520,7 +520,9 @@ function Sync.AskOfficers()
 	end)
 end
 
-local vouching = {}    -- [fingerprints] = { [f] = its recorder } while this officer's copy waits to say it has them
+-- [fingerprints] = { [f] = { rec = its recorder, n = how many officers said it since } } while this officer's copy waits
+-- to say it has them
+local vouching = {}
 local function onAsk(sender, p)
 	local G = ns.Guild()
 	if not G or not ns.AmOfficer() then return end
@@ -529,7 +531,7 @@ local function onAsk(sender, p)
 	local have, recs = {}, {}
 	for _, e in ipairs(G.log) do
 		local f = e.h and e.h:sub(1, 12)
-		if f and want[f] then have[#have + 1] = f; recs[f] = e.rec; want[f] = nil end
+		if f and want[f] then have[#have + 1] = f; recs[f] = { rec = E.Key(e.rec), n = 0 }; want[f] = nil end
 	end
 	if #have == 0 then return end
 	local key = table.concat(have, ",")
@@ -546,12 +548,16 @@ local function onVouch(sender, p)
 	local G = ns.Guild()
 	if not G or ns.IsOfficer(sender) ~= true then return end
 	local who = E.Key(sender)
-	for f in (p[2] or ""):gmatch("[^,]+") do E.VouchFor(G, f, who) end
-	-- other officers' copies said it first: this one stands down once, as far as it can tell, each entry it would
-	-- vouch for has its own officer's word or enough officers' (decision 123)
+	local said = {}
+	for f in (p[2] or ""):gmatch("[^,]+") do E.VouchFor(G, f, who); said[f:sub(1, 12)] = true end
+	-- other officers' copies said it first: this one stands down once each entry it would vouch for has been vouched for
+	-- since by its own officer, or by as many as Sign-offs needed: copies before 0.4.3 want that many (decision 123)
 	for key, recs in pairs(vouching) do
 		local all = true
-		for f in key:gmatch("[^,]+") do if not E.Confirmed(G, f, recs[f]) then all = false; break end end
+		for f, r in pairs(recs) do
+			if said[f] then r.n = r.rec == who and E.Need(G) or r.n + 1 end
+			if r.n < E.Need(G) then all = false end
+		end
 		if all then vouching[key] = nil end
 	end
 	if settle(G) > 0 then ns.Signal("Entry", nil, false) end

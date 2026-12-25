@@ -10,10 +10,12 @@ Fixed:
 - **Old Lists that stayed after an erase.** If someone was offline when the guild master used Erase all Lists and
   history, their copy could keep showing the old Lists for good, next to new ones with the same name. It even said it
   was up to date. Now the old Lists go by themselves once an officer who has the erase is online, whether or not they
-  signed off on it. If no such officer is online, five raiders who have it are enough. The new Lists come in as any
-  change does, from the officer who made them or from enough officers who have them. An officer can also press Take
-  them on the Log to bring them in at once. Trim the Log works the same way. The copies that already have the erase
-  do the telling, so have your officers update first.
+  signed off on it, and the new Lists come in from the same officer. If no such officer is online, five raiders who
+  have the erase are enough. Trim the Log works the same way. The copies that already have it do the telling, so have
+  your officers update first.
+- **Missed changes that waited on certain officers.** If you missed a raid night, your copy could keep the old Lists
+  until the officer who recorded the changes was online, or three officers at once. Changes by someone who has since
+  left the guild could wait even longer. Now any officer who has them is enough. The same goes for sign-offs.
 - **Copies that stayed behind.** If the copy sending you what you missed went into a fight or offline, yours could
   stay behind until something else changed. Now it asks again by itself until it has everything.
 - **Fewer messages after a boss fight.** If someone logged in while the raid was fighting, every copy in the raid

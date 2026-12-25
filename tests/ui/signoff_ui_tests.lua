@@ -60,11 +60,11 @@ check(#M.Find(CrownFallMain, "^Delete for good%.%.%.$", "Button") == 0, "no seco
 
 local BG, CG = theirCopy(), theirCopy()
 local bs = assert(E.SignAsk(BG, bram(), a.id))
--- carried by Cora's copy, Bram's sign-off doesn't count yet
+-- passed on by Cora's copy, Bram's sign-off counts once, as Bram's (decision 195)
 send("Cora-Vell", { copyOf(bs) })
-check(#G.asks[a.id].signs == 1, "Bram's sign-off, sent by Cora's copy, doesn't count")
+check(#G.asks[a.id].signs == 2, "Bram's sign-off, sent by Cora's copy, counts as Bram's")
 send("Bram-Oakhart", { copyOf(bs) })
-check(#G.asks[a.id].signs == 2, "from Bram's own copy it counts")
+check(#G.asks[a.id].signs == 2 and not G.listSets[sid].gone, "and only once: from Bram's own copy it adds nothing")
 Main.Dirty(); M.Advance(0.2)
 check(M.Texts(CrownFallMain):find("2 of 3 sign-offs", 1, true), "2 of 3")
 E.Add(CG, copyOf(bs), M.now)

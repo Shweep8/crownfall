@@ -162,6 +162,8 @@ do -- a sign-off counts only from its own officer's copy, as every sign-off does
 	for _, e in ipairs(G.log) do if e.id ~= ask.id then E.Add(H, copyOf(e), T0 + 2) end end
 	local officers = function(n) return n == ADA or n == BRAM or n == CORA end
 	local v, why = E.Judge(H, copyOf(ask), BRAM, officers, T0 + 2)
-	check(v == "check" and why == "signoff-carried", "carried by another officer, it's checked, not taken")
+	check(v == "apply", "another officer's copy passing it on is enough (decision 195)")
+	v, why = E.Judge(H, copyOf(ask), "Mallory", officers, T0 + 2)
+	check(v == "check" and why == "signoff-carried", "carried by a raider, it's checked, not taken")
 	check(E.Judge(H, copyOf(ask), ADA, officers, T0 + 2) == "apply", "from the asker's own copy it's taken")
 end

@@ -3342,7 +3342,7 @@ function M.SyncNotices(b, g)
 	local wait = Sync.Unverified()
 	if #wait > 0 then
 		b:Text(#wait == 1 and L["1 entry waits for an officer to confirm it"] or string.format(L["%d entries wait for an officer to confirm them"], #wait), { color = CO.amber })
-		b:Dim(L["They came from another copy. Each joins the Log once its own officer's game says it's theirs, or once as many officers' games as Sign-offs needed say they have it. That can take a while if the Loot Master's game crashed. Check who recorded what, then take them or leave them out."])
+		b:Dim(L["They came from another copy. Each joins the Log once an officer who has it is online. Check who recorded what, then take them or leave them out."])
 		for i, x in ipairs(wait) do
 			if i > 8 then b:Dim(string.format(L["and %d more"], #wait - 8)); break end
 			b:Text(string.format(L["%s, recorded by %s: %s"], ns.Day(x.e.t) .. " " .. ns.Clock(x.e.t), x.e.rec or "?", C.Describe(g, x.e)))

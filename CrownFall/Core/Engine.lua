@@ -2962,10 +2962,9 @@ end
 -- isOfficer(name): true, false, or nil while the guild roster hasn't said. recOfficer(name), for the recorder (default
 -- isOfficer): nil also when the roster has no row for them or their rank can't be read ("can't tell yet").
 -- rankOf(name): their guild rank number today, or nil when it can't be told.
--- Sign-offs (decision 114): each counts only from its own officer's copy. A fingerprint shows an entry wasn't
--- changed, but anyone's copy can make one; the name the game puts on every message can't be faked, so that is the
--- proof here, and no relay or vouch stands in for it. Only a Start over the others already made is taken on their
--- word (decision 193, below).
+-- Sign-offs (decision 114): each comes from its own officer's copy, or from another officer's that holds it (decision
+-- 195), never on a raider's word alone. A fingerprint shows an entry wasn't changed, but anyone's copy can make one; the
+-- name the game puts on every message can't be faked, so that is the proof here.
 E.SIGN_KINDS = { ask = true, sign = true, ["ask-close"] = true, ["start-over"] = true }
 
 -- The officers a Start over names, each with the entry that is theirs in it
@@ -2994,6 +2993,18 @@ local function othersStarted(G, e, isOfficer, rankOf)
 		if rankOf(k) ~= nil and not seen[who] then seen[who] = true; n = n + 1 end
 	end
 	return n >= E.RAIDERS_WORD
+end
+
+-- Does another officer's copy say it holds this entry: by passing it on, in its hello, or when asked? One officer's
+-- word is enough, whoever recorded it (decision 195, Shweep: "Any officer with a copy confirming what happened is
+-- enough"), so someone who was away doesn't wait on an officer who is away too, or who isn't one any more. So is this
+-- copy's own officer's, from Entries to check.
+local function officersWord(G, e, sender, isOfficer)
+	local f, rec = e.h and e.h:sub(1, 12), E.Key(e.rec)
+	if f and G.heard and G.heard[f] then return true end
+	if sender ~= nil and E.Key(sender) ~= rec and isOfficer(sender) == true then return true end
+	for k in pairs(f and G.vouchBy and G.vouchBy[f] or {}) do if k ~= rec then return true end end
+	return false
 end
 
 local function judgeSignOff(G, e, sender, isOfficer, rankOf, me)
@@ -3034,7 +3045,11 @@ local function judgeSignOff(G, e, sender, isOfficer, rankOf, me)
 		if wait then return "hold", "sign-offs" end
 		return "apply"
 	end
-	if sender == nil or E.Key(sender) ~= E.Key(e.rec) then return "check", "signoff-carried" end
+	if sender == nil or E.Key(sender) ~= E.Key(e.rec) then
+		if not officersWord(G, e, sender, isOfficer) then return "check", "signoff-carried" end
+		if #E.MissingPrev(G, e) > 0 then return "hold" end
+		return "apply"
+	end
 	local off = isOfficer(sender)
 	if off == false then return "wait", "rank" end
 	if off == nil then return "check", "rank-unknown" end
@@ -3065,21 +3080,14 @@ function E.Judge(G, e, sender, isOfficer, now, recOfficer, rankOf, me)
 	if e.h and fp and e.h ~= fp then return "refuse", "fingerprint" end
 	e.h = fp or e.h
 	if E.SIGN_KINDS[e.k] then return judgeSignOff(G, e, sender, isOfficer, rankOf, me) end
-	-- decision 123: an entry counts once its own officer's game has said it's theirs (it sent it here, or vouched for
-	-- it), or once as many officers as the guild's Sign-offs needed have vouched for it, the one passing it on among
-	-- them. A fingerprint shows only that nothing changed it since it was made; anyone's copy can make one.
+	-- an entry counts once its own officer's game has said it's theirs (it sent it here, or vouched for it; decision
+	-- 123), or once one other officer's has said it holds it (decision 195). A fingerprint shows only that nothing
+	-- changed it since it was made; anyone's copy can make one.
 	local f = e.h and e.h:sub(1, 12)
 	local recKey, sendKey = E.Key(e.rec), sender ~= nil and E.Key(sender) or nil
 	local fromOfficer = sender ~= nil and isOfficer(sender) == true
 	local by = f and G.vouchBy and G.vouchBy[f]
-	local officers, others = 0, 0
-	for k in pairs(by or {}) do officers = officers + 1; if k ~= recKey then others = others + 1 end end
-	if fromOfficer and not (by and by[sendKey]) then
-		officers = officers + 1
-		if sendKey ~= recKey then others = others + 1 end
-	end
-	local need = E.Need(G)
-	local confirmed = (f and G.heard and G.heard[f]) or officers >= need
+	local confirmed = officersWord(G, e, sender, isOfficer)
 	local own = sendKey == recKey or (by and by[recKey]) or false
 	if not confirmed then
 		local off = (own and fromOfficer and sendKey == recKey) or (recOfficer or isOfficer)(e.rec)
@@ -3087,12 +3095,10 @@ function E.Judge(G, e, sender, isOfficer, now, recOfficer, rankOf, me)
 		if off == nil then return "check", "rank-unknown" end
 		if not own then return "check", "carried" end
 	end
-	-- decision 79: a change to the officer ranks that says it's the guild master's comes from the guild master today,
-	-- or as many other officers as Sign-offs needed vouch for it (an old one, from a guild master since replaced).
-	-- Its recorder's own word is no vouch here.
+	-- decision 79: a change to the officer ranks that says it's the guild master's comes from the guild master today, or
+	-- another officer holds it (an old one, from a guild master since replaced). Its recorder's own word is no vouch here.
 	if rankOf and e.k == "setting" and (e.key == "officerRanks" or e.key == "signoffs") and e.rank == 0 then
-		local vouched = (f and G.heard and G.heard[f]) or others >= need
-		if not vouched then
+		if not confirmed then
 			local r = rankOf(e.rec)
 			if r == nil then return "check", "rank-unknown" end
 			if r ~= 0 then return "wait", "gm" end
@@ -3114,20 +3120,6 @@ function E.VouchFor(G, f, key)
 	if by[key] then return false end
 	by[key] = true
 	return true
-end
-
--- Is an entry, by its short fingerprint and recorder, confirmed here: by its own officer, or by as many officers as
--- the guild's Sign-offs needed (or by this copy's own officer, from Entries to check)?
-function E.Confirmed(G, f, rec)
-	if type(f) ~= "string" then return false end
-	f = f:sub(1, 12)
-	if G.heard and G.heard[f] then return true end
-	local by = G.vouchBy and G.vouchBy[f]
-	if not by then return false end
-	if rec and by[E.Key(rec)] then return true end
-	local n = 0
-	for _ in pairs(by) do n = n + 1 end
-	return n >= E.Need(G)
 end
 
 -- A trusted entry is its officer's word for itself, for the entries before it on its Lists (their fingerprints are

@@ -182,11 +182,13 @@ do
 	local H = guild()
 	for _, e in ipairs(G.log) do if e.id ~= ask.id then E.Add(H, copyOf(e), T0 + 3) end end
 	local v, why = E.Judge(H, copyOf(ask), BRAM, officers, T0 + 3)
-	check(v == "check" and why == "signoff-carried", "an ask carried by another officer is checked, not taken")
+	check(v == "apply", "an ask another officer's copy passes on is taken (decision 195)")
 	v = E.Judge(H, copyOf(ask), ADA, officers, T0 + 3)
 	check(v == "apply", "from the asker's own copy it's taken")
 	v = E.Judge(H, copyOf(ask), "Mallory", function(n) return n == "Mallory" and false or officers(n) end, T0 + 3)
 	check(v ~= "apply", "a non-officer's copy can't send someone else's ask")
+	v, why = E.Judge(H, copyOf(ask), "Mallory", function(n) return n ~= "Mallory" and officers(n) end, T0 + 3)
+	check(v == "check" and why == "signoff-carried", "it waits for an officer's word")
 end
 
 do -- a Start over reaching a copy that was offline
