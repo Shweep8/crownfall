@@ -9,7 +9,7 @@ Fixed:
 - **Old Lists that stayed after an erase.** If someone was offline when the guild master used Erase all Lists and
   history, their copy could keep showing the old Lists for good, next to new ones with the same name. It even said it
   was up to date. Now the old Lists go by themselves once an officer who has the erase is online, whether or not they
-  signed off on it. If no such officer is online, three raiders who have it are enough. The new Lists come in as any
+  signed off on it. If no such officer is online, five raiders who have it are enough. The new Lists come in as any
   change does, from the officer who made them or from enough officers who have them. An officer can also press Take
   them on the Log to bring them in at once. Trim the Log works the same way. The copies that already have the erase
   do the telling, so have your officers update first.

@@ -2984,7 +2984,7 @@ E.StartSigners = startSigners
 -- is the one who missed it: a copy that did mustn't wait on people who are away or have left the guild, with a raid
 -- night run on the old Lists meanwhile. A raider's alts count once. It goes for every copy, the guild master's on a
 -- second computer included.
-E.RAIDERS_WORD = 3
+E.RAIDERS_WORD = 5
 local function othersStarted(G, e, isOfficer, rankOf)
 	if not rankOf then return false end
 	local seen, n = {}, 0

@@ -2,8 +2,8 @@
 -- deleted"). It said hello, no officer's copy answered since the two began with different Logs, and its footer said "Up
 -- to date" over the old Lists for good. Now the officers' copies say hello back, it fetches the erase, one officer's word
 -- is enough whether or not they signed off (Shweep, 25 Dec: "Any officer with a copy confirming what happened is
--- enough"), and once it's erased it asks for what came since. With no such officer on, three raiders' copies are enough
--- (Shweep, 25 Dec: "If multiple raiders have a newer copy than an officer tho?"). It goes for every copy, the guild
+-- enough"), and once it's erased it asks for what came since. With no such officer on, five raiders' copies are enough
+-- (Shweep, 25 Dec: "If multiple raiders have a newer copy than an officer tho?", "5 raiders may be safer than 3"). It goes for every copy, the guild
 -- master's on a second computer included.
 -- Ada is a raider first, then an officer; Bram is the guild master, Cora, Dain and Kael are officers, the rest raiders.
 -- Kael signs nothing. Other copies' messages are handed to Ada's CrownFall as the game would. Mock results, not the game.
@@ -11,7 +11,8 @@ local client = require("cf_client")
 local M = require("cf_mock")
 M.SetRoster({ { "Ada", "Brightwater", "PALADIN", 2 }, { "Bram", "Oakhart", "WARRIOR", 0 }, { "Cora", "Vell", "MAGE", 1 },
 	{ "Dain", "Holt", "ROGUE", 1 }, { "Kael", "Dusk", "PRIEST", 1 }, { "Eve", "Stone", "DRUID", 2 },
-	{ "Finn", "Marlow", "MAGE", 2 }, { "Gwen", "Ashby", "HUNTER", 2 }, { "Hugh", "Penrose", "WARLOCK", 2 } })
+	{ "Finn", "Marlow", "MAGE", 2 }, { "Gwen", "Ashby", "HUNTER", 2 }, { "Hugh", "Penrose", "WARLOCK", 2 },
+	{ "Iris", "Colby", "ROGUE", 2 }, { "Jory", "Fenn", "SHAMAN", 2 } })
 M.rank = 2
 local _, ns = client.Start()
 local E, C, Sync = ns.Engine, ns.Codec, ns.Sync
@@ -162,7 +163,7 @@ local function judge(me, ranks, vouch, log, alt)
 	local function isOfficer(n) local r = rankOf(n); return r ~= nil and r <= 1 end
 	return (E.Judge(X, copyOf(so), "Eve Stone", isOfficer, M.now, isOfficer, rankOf, me))
 end
-local R = { ada = 2, bram = 0, cora = 1, dain = 1, kael = 1, eve = 2, finn = 2, gwen = 2 }
+local R = { ada = 2, bram = 0, cora = 1, dain = 1, kael = 1, eve = 2, finn = 2, gwen = 2, hugh = 2, iris = 2 }
 check(judge("Ada Brightwater", R, {}) == "hold", "nobody's word: it waits")
 check(judge("Ada Brightwater", R, { "Eve Stone" }) == "hold", "a raider's word: it waits")
 check(judge("Ada Brightwater", R, { "Kael Dusk" }) == "apply", "any officer's: a raider's copy takes it")
@@ -170,10 +171,12 @@ check(judge("Kael Dusk", R, { "Cora Vell" }) == "apply", "and so does an officer
 check(judge("Dain Holt", R, { "Kael Dusk" }) == "apply", "and that of an officer who signed off on another computer")
 check(judge("Ada Brightwater", { ada = 2, kael = 0, eve = 2 }, { "Kael Dusk" }) == "apply", "the guild master and the officers who signed have left since: one officer is still enough")
 check(judge("Bram Oakhart", R, { "Kael Dusk" }) == "apply", "the guild master's on a second computer takes it too")
-check(judge("Kael Dusk", R, { "Eve Stone", "Finn Marlow" }) == "hold", "two raiders' word: an officer's copy waits")
-check(judge("Kael Dusk", R, { "Eve Stone", "Finn Marlow", "Gwen Ashby" }) == "apply", "three raiders' word is enough when no officer has it")
-check(judge("Kael Dusk", R, { "Eve Stone", "Finn Marlow", "Nora Quill" }) == "hold", "someone who isn't in the guild doesn't count")
-check(judge("Kael Dusk", R, { "Eve Stone", "Finn Marlow", "Gwen Ashby" }, nil, { "Finn Marlow", "Eve Stone" }) == "hold", "a raider's alt doesn't count again")
+local four = { "Eve Stone", "Finn Marlow", "Gwen Ashby", "Hugh Penrose" }
+local function and1(n) local r = E.Copy(four); r[5] = n; return r end
+check(judge("Kael Dusk", R, four) == "hold", "four raiders' word: an officer's copy waits")
+check(judge("Kael Dusk", R, and1("Iris Colby")) == "apply", "five raiders' word is enough when no officer has it")
+check(judge("Kael Dusk", R, and1("Nora Quill")) == "hold", "someone who isn't in the guild doesn't count")
+check(judge("Kael Dusk", R, and1("Iris Colby"), nil, { "Iris Colby", "Eve Stone" }) == "hold", "a raider's alt doesn't count again")
 
 -- ---------------------------------------------------------------- Ada's copy answers one that missed it
 local OLD = E.NewGuild()
@@ -192,8 +195,8 @@ check(within(12, "^H|") == nil, "it stays quiet once an officer's copy has answe
 M.Advance(30)
 hello("Eve Stone", OLD)
 M.Advance(1)
-for _, who in ipairs({ "Finn Marlow", "Gwen Ashby", "Hugh Penrose" }) do hello(who, B) end
-check(within(12, "^H|") == nil, "or three raiders' copies have, so a full raid doesn't all talk at once")
+for _, who in ipairs({ "Finn Marlow", "Gwen Ashby", "Hugh Penrose", "Iris Colby", "Jory Fenn" }) do hello(who, B) end
+check(within(12, "^H|") == nil, "or five raiders' copies have, so a full raid doesn't all talk at once")
 M.Advance(30)
 M.roster[1].rank, M.rank = 1, 1
 M.Fire("GUILD_ROSTER_UPDATE")
