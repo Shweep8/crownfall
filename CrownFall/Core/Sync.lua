@@ -613,11 +613,24 @@ ns.Listen("Roster", function()
 	ns.Signal("Sync")
 end)
 
--- Did I sign off on the Start over this copy began with (the guild master's ask counts)?
-local function signedStart(G)
-	local start, me = E.StartOf(G), E.Key(ns.Me())
-	for _, s in ipairs(start and E.StartSigners(start) or {}) do if E.Key(s.rec) == me then return true end end
-	return false
+-- Everyone's newest hello this session: the Start over it named, how much their Log holds, whether they're an officer
+Sync.heard = {}
+
+-- A raider's copy tells one that missed a Start over, unless an officer's copy or enough raiders' said it meanwhile
+local function raidersAnswer()
+	if Sync.startSoon then return end
+	Sync.startSoon = true
+	local at = GetTime()
+	ns.After(5 + math.random() * 5, function()
+		Sync.startSoon = false
+		local G = ns.Guild()
+		local mine, n = G and G.era and G.era.id, 0
+		if not mine then return end
+		for _, h in pairs(Sync.heard) do
+			if h.at >= at and h.era == mine then n = n + (h.officer and E.RAIDERS_WORD or 1) end
+		end
+		if n < E.RAIDERS_WORD then Sync.Hello() end
+	end)
 end
 
 local function onHello(sender, p)
@@ -642,9 +655,13 @@ local function onHello(sender, p)
 	-- each person in ANSWER_EVERY seconds (decision 156)
 	local answer = p[6] == "?" and ns.AmOfficer() and not passOver("?", sender)
 	-- a copy from before the Start over this one began with: it missed it, and nothing else would tell it (decision
-	-- 193). The officers' copies, and whoever signed off, say hello, which names the Start over and is their word for
-	-- it there. The older copy never answers back, so two copies can't keep each other talking.
-	if E.BeforeStart(G, p[7]) and (ns.AmOfficer() or signedStart(G)) and not passOver("era", sender) then answer = true end
+	-- 193). The officers' copies say hello, which names the Start over and is their word for it there. The raiders' do
+	-- when no officer's has in 5 to 10 seconds, as many as it takes. The older copy never answers back, so two copies
+	-- can't keep each other talking.
+	Sync.heard[E.Key(sender)] = { era = p[7] or "", n = n, lastT = lastT, officer = officer, at = GetTime() }
+	if E.BeforeStart(G, p[7]) and not passOver("era", sender) then
+		if ns.AmOfficer() then answer = true else raidersAnswer() end
+	end
 	if answer and not Sync.answerSoon then
 		Sync.answerSoon = true
 		ns.After(0.5 + math.random() * 2, function() Sync.answerSoon = false; Sync.Hello() end)
@@ -659,7 +676,6 @@ local function onHello(sender, p)
 		Sync.eraAsked = Sync.eraAsked or {}
 		if not G.byId[era] and not G.held[era] and not Sync.eraAsked[era] then Sync.eraAsked[era] = true; Sync.Fetch({ era }) end
 		if settle(G) > 0 then ns.Signal("Entry", nil, false) end
-		if G.held[era] then ns.Signal("Sync") end
 	end
 	-- their own sign-offs this copy waits for: asked of their copy (decision 114)
 	local want = Sync.SignOffsWanted(G)[E.Key(sender)]
@@ -719,23 +735,6 @@ function Sync.Recheck()
 	end
 end
 
--- A Start over that came here and waits for its officers (decision 193): it, and who it still waits to hear from. Only
--- once an officer's own copy has said it started over with it, so a made-up one never shows. nil when none waits.
-function Sync.StartWaiting()
-	local G = ns.Guild()
-	local newest
-	for id, e in pairs(G and G.held or {}) do
-		if e.k == "start-over" and (not newest or E.Before(newest, e)) then
-			for who in pairs(G.eraVouch and G.eraVouch[id] or {}) do
-				if ns.IsOfficer(who) == true then newest = e; break end
-			end
-		end
-	end
-	local names = newest and E.StartWaits(G, newest, G.from and G.from[newest.id]) or {}
-	if #names == 0 then return nil end
-	return newest, names
-end
-
 -- This copy has just started over with the others, after missing it (decision 193): it asks for what they recorded
 -- since, once it may ask. As the guild starts over live nobody has more yet, so nothing goes out.
 local function askSinceStart()
@@ -746,8 +745,10 @@ local function askSinceStart()
 		local G = ns.Guild()
 		local start = G and E.StartOf(G)
 		if not start then return end
-		local more = false
-		for _, c in pairs(Sync.copies) do if Sync.CopyState(c) == "ahead" then more = true; break end end
+		local more, myT = false, newest(G)
+		for _, h in pairs(Sync.heard) do
+			if h.era == start.id and (h.lastT > myT or (h.lastT == myT and h.n > #G.log)) then more = true; break end
+		end
 		if more and Sync.AskWait() > 0 then return askSinceStart() end
 		if more then Sync.Request(start.t) else Sync.Recheck(); ns.Signal("Sync") end
 	end)
@@ -762,8 +763,7 @@ end
 ns.Listen("Entry", function() if noteStart() and startWas then askSinceStart() end end)
 
 -- What the footer says (decision 156): kind, and a time or counts. "catching" (entries coming in: got, of or nil),
--- "asking" (asked, nothing back yet), "waiting" (a Start over waits for its officers: names, and its mode; decision
--- 193), "behind", "inStep" (with the time) or "unheard".
+-- "asking" (asked, nothing back yet), "behind", "inStep" (with the time) or "unheard".
 Sync.QUIET = 8 -- a catch-up nothing has come in for this long is over
 function Sync.Standing()
 	local G = ns.Guild()
@@ -776,8 +776,6 @@ function Sync.Standing()
 		for _, x in pairs(Sync.copies) do if x.n > #G.log and (not of or x.n > of) then of = x.n end end
 		return "catching", #G.log, of
 	end
-	local start, names = Sync.StartWaiting()
-	if start then return "waiting", names, start.mode end
 	for _, x in pairs(Sync.copies) do if Sync.CopyState(x) == "ahead" then return "behind" end end
 	if Sync.inStepAt then return "inStep", Sync.inStepAt end
 	-- the last time from an earlier session: "No officer's copy heard from yet" is for a copy that never was (decision 169)

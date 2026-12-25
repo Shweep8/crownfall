@@ -1,13 +1,17 @@
 -- A copy that missed the guild's erase (decision 193, a player's report on CurseForge: "He got a previous list we
 -- deleted"). It said hello, no officer's copy answered since the two began with different Logs, and its footer said "Up
--- to date" over the old Lists for good. Now the officers' copies (and whoever signed off) say hello back, it fetches the
--- erase, the footer names the officers it still waits to hear from, and once it's erased it asks for what came since.
--- Ada is a raider first, then an officer; Bram is the guild master, Cora and Dain are officers, Eve a raider. Other
--- copies' messages are handed to Ada's CrownFall as the game would. Mock results, not the real game.
+-- to date" over the old Lists for good. Now the officers' copies say hello back, it fetches the erase, one officer's word
+-- is enough whether or not they signed off (Shweep, 25 Dec: "Any officer with a copy confirming what happened is
+-- enough"), and once it's erased it asks for what came since. With no such officer on, three raiders' copies are enough
+-- (Shweep, 25 Dec: "If multiple raiders have a newer copy than an officer tho?"). It goes for every copy, the guild
+-- master's on a second computer included.
+-- Ada is a raider first, then an officer; Bram is the guild master, Cora, Dain and Kael are officers, the rest raiders.
+-- Kael signs nothing. Other copies' messages are handed to Ada's CrownFall as the game would. Mock results, not the game.
 local client = require("cf_client")
 local M = require("cf_mock")
 M.SetRoster({ { "Ada", "Brightwater", "PALADIN", 2 }, { "Bram", "Oakhart", "WARRIOR", 0 }, { "Cora", "Vell", "MAGE", 1 },
-	{ "Dain", "Holt", "ROGUE", 1 }, { "Eve", "Stone", "DRUID", 2 } })
+	{ "Dain", "Holt", "ROGUE", 1 }, { "Kael", "Dusk", "PRIEST", 1 }, { "Eve", "Stone", "DRUID", 2 },
+	{ "Finn", "Marlow", "MAGE", 2 }, { "Gwen", "Ashby", "HUNTER", 2 }, { "Hugh", "Penrose", "WARLOCK", 2 } })
 M.rank = 2
 local _, ns = client.Start()
 local E, C, Sync = ns.Engine, ns.Codec, ns.Sync
@@ -16,7 +20,6 @@ SlashCmdList.CROWNFALL("")
 M.Advance(0.2)
 local win = CrownFallMain
 local function foot() ns.Main.SyncFoot(); return win.syncText.text or "" end
-local function tip() foot(); return win.syncHit.tipText or "" end
 local function from(sender, text) Sync:OnComm("CrownFall", text, "GUILD", sender) end
 local function send(sender, list, rid) from(sender, C.Pack("E", rid or "-") .. "|" .. C.PackEntries(list)) end
 local function newestT(X) local last = X.log[#X.log]; return last and last.t or 0 end
@@ -76,36 +79,26 @@ check(so.k == "start-over" and #B.log == 1, "the officers' copies are erased")
 assert(E.CreateSet(B, ctx("Bram Oakhart", 0), "Onyxia", nil, nil, names("Ada Brightwater", "Bram Oakhart"), "paste"))
 M.Advance(60)
 
--- a made-up erase shows nothing: no officer's copy says it started over with it
+-- an erase only one raider's copy speaks for changes nothing
 send("Eve Stone", { copyOf(so) }, "madeup")
-check(G.held[so.id] ~= nil, "an erase from a raider's copy waits")
-check(foot():find("^Up to date as of"), "and the footer says nothing of it while no officer's copy does (" .. foot() .. ")")
+hello("Eve Stone", B)
+check(G.held[so.id] ~= nil and sets(G) == "Onyxia5", "an erase from a raider's copy waits, whatever its hello says")
+check(foot():find("^Up to date as of"), "and the footer says nothing of it (" .. foot() .. ")")
 G.held[so.id], G.from[so.id] = nil, nil
+Sync.eraAsked = nil
 
--- Bram's copy answers Ada's hello
-hello("Bram Oakhart", B)
-check(foot() == "Behind the officers' copies", "Bram's copy started over, Ada's didn't: hers is behind (" .. foot() .. ")")
-check(Sync.CopyState(Sync.copies[E.Key("Bram Oakhart")]) == "ahead", "and Bram's has more than hers")
+-- Kael's copy answers Ada's hello; Kael signed nothing
+hello("Kael Dusk", B)
+check(foot() == "Behind the officers' copies", "Kael's copy started over, Ada's didn't: hers is behind (" .. foot() .. ")")
+check(Sync.CopyState(Sync.copies[E.Key("Kael Dusk")]) == "ahead", "and Kael's has more than hers")
+M.Advance(61)
+Sync.eraAsked = nil
+hello("Kael Dusk", B)
 check(within(2, "^R|[^|]*|" .. so.id:gsub("%p", "%%%0")) ~= nil, "it asks for the erase")
 send("Eve Stone", { copyOf(so) }, "fetched")
-check(foot() == "Waiting for officers", "the erase is here and waits: the footer says so (" .. foot() .. ")")
-check(tip() == "Your guild erased its Lists and history. Your copy may show the old ones until it hears from Cora Vell, Dain Holt. They don't all need to be online at once.",
-	"and who it waits to hear from, not Bram, whose copy it heard (" .. tip() .. ")")
-check(sets(G) == "Onyxia5", "nothing is erased on one officer's word")
-
--- Cora's copy next, then a new session
-hello("Cora Vell", B)
-check(tip() == "Your guild erased its Lists and history. Your copy may show the old ones until it hears from Dain Holt.", "Cora's heard: only Dain is left (" .. tip() .. ")")
-for k in pairs(Sync.copies) do Sync.copies[k] = nil end
-Sync.inStepAt, Sync.catching = nil, nil
-check(foot() == "Waiting for officers" and tip():find("hears from Dain Holt%.$"), "the next session it still says so, before any officer is on (" .. foot() .. ")")
-M.Advance(40)
-
--- Dain's: erased, and it asks for what the officers recorded since
-hello("Dain Holt", B)
-check(G.era and G.era.id == so.id and sets(G) == "", "all three heard: Ada's copy is erased (" .. sets(G) .. ")")
+check(G.era and G.era.id == so.id and sets(G) == "", "one officer's word is enough, though Kael didn't sign: the old Lists are gone (" .. sets(G) .. ")")
 local q = within(3, "^Q|")
-check(q ~= nil and tonumber(q:match("^Q|[^|]*|(%d+)|")) == so.t, "and asks for everything since the erase (" .. tostring(q) .. ")")
+check(q ~= nil and tonumber(q:match("^Q|[^|]*|(%d+)|")) == so.t, "and it asks for everything since the erase (" .. tostring(q) .. ")")
 send("Dain Holt", { copyOf(B.log[2]) }, q and q:match("^Q|([^|]*)|") or "x")
 send("Bram Oakhart", { copyOf(B.log[2]) }, "y")
 M.Advance(10)
@@ -115,16 +108,15 @@ send("Eve Stone", { copyOf(before[1]) }, "z")
 check(sets(G) == "Onyxia2", "the old one is turned away after that")
 
 -- as it asked a moment ago, it waits its turn, then asks
-local C2 = E.Copy(B)
-E.Rebuild(C2, M.now)
 M.Advance(60)
 local so2 = startOver(B, "AskStartOver")
 assert(E.CreateSet(B, ctx("Bram Oakhart", 0), "Second", nil, nil, names("Ada Brightwater"), "paste"))
 check(Sync.AskNow() == true, "Ada presses the round arrow")
 M.Advance(1)
 send("Eve Stone", { copyOf(so2) }, "again")
-for _, who in ipairs({ "Bram Oakhart", "Cora Vell", "Dain Holt" }) do hello(who, B) end
-check(G.era.id == so2.id, "a second erase, missed as well")
+check(G.era.id == so.id, "a second erase waits while no officer's copy speaks for it")
+hello("Dain Holt", B)
+check(G.era.id == so2.id, "and counts once one does")
 q = within(35, "^Q|")
 check(q ~= nil and tonumber(q:match("^Q|[^|]*|(%d+)|")) == so2.t, "it asks once it may ask again (" .. tostring(q) .. ")")
 send("Bram Oakhart", { copyOf(B.log[2]) }, "w")
@@ -146,20 +138,42 @@ send("Dain Holt", { copyOf(live) })
 check(G.era.id == live.id, "an erase that comes as it happens counts at once")
 check(within(5, "^Q|") == nil, "and nobody has more yet, so Ada's copy asks for nothing")
 
--- ---------------------------------------------------------------- Trim the Log says it in its own words
+-- ---------------------------------------------------------------- Trim the Log, the same way
 assert(E.CreateSet(B, ctx("Bram Oakhart", 0), "Third", nil, nil, names("Ada Brightwater", "Eve Stone"), "paste"))
 send("Bram Oakhart", { copyOf(B.log[2]) })
 M.Advance(60)
 local trim = startOver(B, "AskFreshStart")
 check(trim.mode == "keep", "the officers' copies trim their Log")
-hello("Bram Oakhart", B)
 send("Eve Stone", { copyOf(trim) }, "trim")
-check(foot() == "Waiting for officers" and tip() == "Your guild trimmed its Log. Your copy does the same once it hears from Cora Vell, Dain Holt. They don't all need to be online at once.",
-	"a missed trim waits the same way (" .. tip() .. ")")
-hello("Cora Vell", B)
-hello("Dain Holt", B)
+hello("Kael Dusk", B)
 M.Advance(3)
-check(G.era.id == trim.id and sets(G) == "Third2" and foot():find("^Up to date as of"), "then it's trimmed, with its Lists (" .. sets(G) .. ", " .. foot() .. ")")
+check(G.era.id == trim.id and sets(G) == "Third2" and foot():find("^Up to date as of"), "a missed trim is made on one officer's word, with its Lists (" .. sets(G) .. ", " .. foot() .. ")")
+
+-- ---------------------------------------------------------------- whose word a copy takes
+-- a copy with the old List Set, judging the first erase as `me`, with the ranks today and whose hello named it
+local function judge(me, ranks, vouch, log, alt)
+	local X = E.NewGuild()
+	X.log = E.Copy(log or before)
+	E.Rebuild(X, M.now)
+	if alt then X.charIndex[E.Key(alt[1])] = assert(X.charIndex[E.Key(alt[2])]) end
+	X.eraVouch = { [so.id] = {} }
+	for _, w in ipairs(vouch) do X.eraVouch[so.id][E.Key(w)] = true end
+	local function rankOf(n) return ranks[(E.Display(n) or ""):match("^%S+"):lower()] end
+	local function isOfficer(n) local r = rankOf(n); return r ~= nil and r <= 1 end
+	return (E.Judge(X, copyOf(so), "Eve Stone", isOfficer, M.now, isOfficer, rankOf, me))
+end
+local R = { ada = 2, bram = 0, cora = 1, dain = 1, kael = 1, eve = 2, finn = 2, gwen = 2 }
+check(judge("Ada Brightwater", R, {}) == "hold", "nobody's word: it waits")
+check(judge("Ada Brightwater", R, { "Eve Stone" }) == "hold", "a raider's word: it waits")
+check(judge("Ada Brightwater", R, { "Kael Dusk" }) == "apply", "any officer's: a raider's copy takes it")
+check(judge("Kael Dusk", R, { "Cora Vell" }) == "apply", "and so does an officer's that missed it")
+check(judge("Dain Holt", R, { "Kael Dusk" }) == "apply", "and that of an officer who signed off on another computer")
+check(judge("Ada Brightwater", { ada = 2, kael = 0, eve = 2 }, { "Kael Dusk" }) == "apply", "the guild master and the officers who signed have left since: one officer is still enough")
+check(judge("Bram Oakhart", R, { "Kael Dusk" }) == "apply", "the guild master's on a second computer takes it too")
+check(judge("Kael Dusk", R, { "Eve Stone", "Finn Marlow" }) == "hold", "two raiders' word: an officer's copy waits")
+check(judge("Kael Dusk", R, { "Eve Stone", "Finn Marlow", "Gwen Ashby" }) == "apply", "three raiders' word is enough when no officer has it")
+check(judge("Kael Dusk", R, { "Eve Stone", "Finn Marlow", "Nora Quill" }) == "hold", "someone who isn't in the guild doesn't count")
+check(judge("Kael Dusk", R, { "Eve Stone", "Finn Marlow", "Gwen Ashby" }, nil, { "Finn Marlow", "Eve Stone" }) == "hold", "a raider's alt doesn't count again")
 
 -- ---------------------------------------------------------------- Ada's copy answers one that missed it
 local OLD = E.NewGuild()
@@ -168,7 +182,19 @@ E.Rebuild(OLD, M.now)
 M.Advance(60)
 local HELLO = "^H|[^|]*|[^|]*|[^|]*|[^|]*||" .. trim.id:gsub("%p", "%%%0") .. "|"
 hello("Eve Stone", OLD)
-check(within(5, "^H|") == nil, "a raider who signed nothing stays quiet, the officers' copies answer")
+check(within(4.8, "^H|") == nil, "a raider's copy gives the officers' copies 5 seconds to answer")
+check(within(6, HELLO) ~= nil, "then answers itself, as nobody has")
+M.Advance(30)
+hello("Eve Stone", OLD)
+M.Advance(1)
+hello("Kael Dusk", B)
+check(within(12, "^H|") == nil, "it stays quiet once an officer's copy has answered")
+M.Advance(30)
+hello("Eve Stone", OLD)
+M.Advance(1)
+for _, who in ipairs({ "Finn Marlow", "Gwen Ashby", "Hugh Penrose" }) do hello(who, B) end
+check(within(12, "^H|") == nil, "or three raiders' copies have, so a full raid doesn't all talk at once")
+M.Advance(30)
 M.roster[1].rank, M.rank = 1, 1
 M.Fire("GUILD_ROSTER_UPDATE")
 M.Advance(40)
@@ -193,17 +219,6 @@ check(within(5, "^H|") == nil, "a copy that began later than Ada's isn't answere
 M.Advance(30)
 hello("Eve Stone", B)
 check(within(5, "^H|") == nil, "nor one that's in step")
-
--- someone who signed off and isn't an officer any more still answers: their word is one of those it waits for
-M.roster[1].rank, M.rank = 2, 2
-M.Fire("GUILD_ROSTER_UPDATE")
-M.Advance(40)
-local start = E.StartOf(G)
-local real = start.rec
-start.rec = "Ada Brightwater"
-hello("Eve Stone", OLD)
-check(not ns.AmOfficer() and within(3, HELLO) ~= nil, "a raider who signed off as an officer answers")
-start.rec = real
 
 for _, e in ipairs(M.errors) do print("error: " .. e) end
 check(#M.errors == 0, "no errors caught at the end")
