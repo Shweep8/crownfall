@@ -1,6 +1,6 @@
 # CrownFall changelog
 
-## 0.5.0 (25 Dec 2026)
+## 0.5.0 (26 Dec 2026)
 
 Everyone's copy of the Lists stays the same far more reliably, after an erase, after a missed raid night and on a busy
 evening. CrownFall is also stricter about whose word it takes, so please have everyone update.
@@ -33,6 +33,8 @@ Changed:
   officer's copy has it.
 - **An erase waits for your call.** If your guild's erase reaches you while you're running a call for bids, it waits
   until you've awarded the item, or a few minutes after the call.
+- **A new install is ready much sooner.** It gets your guild's Lists and Log in fewer messages than before, and when
+  several officers are online, their copies share the sending. The officers need 0.5.0 for this too.
 - **CrownFall is stricter about other copies.** It checks more carefully who sent a change and who signed off on an
   erase before it takes either.
 

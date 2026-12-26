@@ -25,7 +25,7 @@ Sync.MESSAGES = 300
 Sync.watching = false -- each one is shown in chat too
 local traffic = {}
 local KIND = {
-	H = L["hello"], Q = L["asks for what's missing"], R = L["asks for certain entries"], S = L["will answer"], E = L["catch-up"],
+	H = L["hello"], Q = L["asks for what's missing"], R = L["asks for certain entries"], S = L["will answer"], J = L["helps answer"], E = L["catch-up"],
 	Y = L["asks for an officer's word"], O = L["an officer's word"], V = L["CrownFall version"],
 	C = L["call for bids"], K = L["got the call"], A = L["Need or Pass"], B = L["Need or Pass, passed on"], P = L["Need, added by the Loot Master"],
 	X = L["call closed"], Z = L["call reset"], W = L["call waits for combat"], U = L["call goes on after combat"],
@@ -241,13 +241,6 @@ sendNow = function(m)
 	end)
 	return true
 end
--- Is this copy still sending an answer to someone who's behind?
-local function sendingAnswer()
-	if longNow and longNow.answer then return true end
-	for _, m in ipairs(long) do if m.answer then return true end end
-	return false
-end
-
 -- The game refused a message: it waits in the outbox and is tried again (at most Sync.TRIES times in all); a call for
 -- bids that didn't go out shows everyone it asks under Couldn't reach until it does (decision 73)
 function Sync.Refused(m, result)
@@ -256,7 +249,10 @@ function Sync.Refused(m, result)
 	local call = Sync.call
 	if m.call and call and call.id == m.call and call.open then call.unreachable = true; ns.Signal("Call") end
 	Sync.NoteSent(m, m[1], type(result) == "number" and result or true)
-	if result == NOT_IN_GROUP then return end
+	if result == NOT_IN_GROUP then
+		if m.lost then m.lost() end
+		return
+	end
 	m.tries = (m.tries or 1) + 1
 	if m.tries <= Sync.TRIES then
 		m.due = GetTime() + Sync.RETRY_AFTER
@@ -264,17 +260,21 @@ function Sync.Refused(m, result)
 		Sync.status = "waiting"
 	else
 		ns.Check("addon message given up", false, m[2])
+		if m.lost then m.lost() end
 	end
 	ns.Signal("Sync")
 end
 
 -- Queue a message; it goes out as soon as the game allows. opts: { call = call ID (a call for bids), build = a
 -- function that makes the text when it goes out, long = it's in pieces whatever build makes, answer = part of a
--- catch-up, sent = called once it has gone out, n = how many entries it holds }
+-- catch-up, sent = called once it has gone out, lost = called when it never will, n = how many entries it holds }
 function Sync.Send(text, channel, target, prio, opts)
 	if not channel then return end
 	local m = { text, channel, target, prio, at = GetTime() }
-	if opts then m.call, m.build, m.long, m.answer, m.sent, m.n = opts.call, opts.build, opts.long, opts.answer, opts.sent, opts.n end
+	if opts then
+		m.call, m.build, m.long, m.answer = opts.call, opts.build, opts.long, opts.answer
+		m.sent, m.lost, m.n = opts.sent, opts.lost, opts.n
+	end
 	if ns.CanSend() and #outbox == 0 then
 		sendNow(m)
 	else
@@ -289,7 +289,11 @@ Sync.RETRY_AFTER = 5
 
 function Sync.Flush()
 	if longNow and longNow.text then step(longNow) end
-	if longNow and GetTime() - longAt > Sync.LONG_STUCK then longNow = nil end
+	if longNow and GetTime() - longAt > Sync.LONG_STUCK then
+		local lost = longNow.lost
+		longNow = nil
+		if lost then lost() end
+	end
 	nextLong()
 	if #outbox == 0 or not ns.CanSend() then return end
 	local list = outbox
@@ -477,7 +481,12 @@ local function newest(G)
 	return last and last.t or 0
 end
 
+-- An ask says this copy reads entries packed tight, so an answer to it may be (decision 203). Copies before 0.5.0 don't
+-- say so and get the answer the way they know.
+local TIGHT = "T"
+
 Sync.COMING = 45 -- seconds the next part of an answer may take
+local function coming() return Sync.comingAt ~= nil and GetTime() - Sync.comingAt < Sync.COMING end
 -- Ask for what I'm missing: everything since a day before my newest entry (or this session's first), minus what I have.
 -- since = 0 asks for everything. Returns true when the ask went out.
 function Sync.Request(since)
@@ -485,7 +494,7 @@ function Sync.Request(since)
 	if not G or not guildOK() then return end
 	if Sync.requested and GetTime() - Sync.requested < Sync.ASK_EVERY then return end
 	-- an answer is still coming in: asking again would have another copy send the rest of it as well (decision 198)
-	if Sync.comingAt and GetTime() - Sync.comingAt < Sync.COMING then return end
+	if coming() then return end
 	-- the last one hasn't gone out yet: on a long Log the question is long, and in a fight it waits (decision 199)
 	if Sync.askOut and GetTime() - Sync.askOut < 120 then return end
 	Sync.requested, Sync.askOut = GetTime(), GetTime()
@@ -497,7 +506,7 @@ function Sync.Request(since)
 	Sync.status = "catching up"
 	-- for the footer: asked when, how many entries then, and when the last ones came in (decision 156)
 	Sync.catching = { at = GetTime(), from = #G.log, last = GetTime() }
-	Sync.Send(C.Pack("Q", rid, since, fp8s(G, since)), "GUILD", nil, "BULK", { sent = function()
+	Sync.Send(C.Pack("Q", rid, since, fp8s(G, since), TIGHT), "GUILD", nil, "BULK", { sent = function()
 		if Sync.myRequest ~= rid then return end
 		Sync.askOut, Sync.requested = nil, GetTime()
 		if Sync.catching then Sync.catching.last = GetTime() end
@@ -509,47 +518,113 @@ end
 -- Answering a request or a fetch: one copy answers, the rest stay quiet. Officers' copies wait less than raiders'.
 -- Before sending, a copy claims the answer (S) and gives the others a moment to stand down; when two claim at once
 -- the name first in order answers (the self-audit's B5).
-local answering = {}   -- [rid] = "waiting", "claimed"
+local answering = {}   -- [rid] = "waiting", "claimed", "helping" (another copy answers, this one with it)
 Sync.answering = answering
 Sync.CLAIM_WAIT = 0.6
 
 -- When each entry last went over the guild channel, by its fingerprint: whoever asked before then has heard it, so an
 -- answer leaves it out (decision 198). By when its message began: whoever logged in half way through one missed its
--- start and can't read it (decision 200). Kept a few minutes.
-local aired, airedSwept = {}, 0
-local function air(e, began)
+-- start and can't read it (decision 200). Kept a few minutes. plain: when it last went in a way every copy reads, for
+-- an ask from one that can't read the tight way (decision 203). mine: when this copy itself sent it that way, for one
+-- that asks this copy by name: before 0.5.0 a sign-off counts only from its own officer's copy.
+local aired, plain, mine, airedSwept = {}, {}, {}, 0
+local function air(e, began, tight)
 	local now = GetTime()
-	if e.h then aired[e.h] = math.max(aired[e.h] or 0, began or now) end
+	if e.h then
+		aired[e.h] = math.max(aired[e.h] or 0, began or now)
+		if not tight then plain[e.h] = math.max(plain[e.h] or 0, began or now) end
+	end
 	if now - airedSwept > 120 then
 		airedSwept = now
-		for h, at in pairs(aired) do if now - at > 600 then aired[h] = nil end end
+		for _, t in ipairs({ aired, plain, mine }) do
+			for h, at in pairs(t) do if now - at > 1800 then t[h] = nil end end
+		end
 	end
 end
-local function unheard(list, since)
+local function unheard(list, since, heard)
 	local r = {}
 	for _, e in ipairs(list) do
-		local at = e.h and aired[e.h]
+		local at = e.h and heard[e.h]
 		if not at or at < since then r[#r + 1] = e end
 	end
 	return r
 end
 
--- CHUNK entries at a time, each packed only as it goes out: a long Log packed in one go held the game up (decision 198)
-Sync.CHUNK = 10
-local function sendEntries(rid, list, since)
-	for from = 1, #list, Sync.CHUNK do
-		local tried = false -- the game refused it once: it goes again, though this copy counted it as heard
-		Sync.Send(nil, "GUILD", nil, "BULK", { long = true, answer = true, build = function(m)
-			local part = {}
-			for i = from, math.min(#list, from + Sync.CHUNK - 1) do part[#part + 1] = list[i] end
-			-- a full part tells the asker's copy more may follow: only a part nobody needs any more is dropped
-			if not tried and #unheard(part, since) == 0 then return nil end
-			tried = true
-			for _, e in ipairs(part) do air(e) end
-			m.n = #part
-			return C.Pack("E", rid) .. "|" .. C.PackEntries(part)
-		end })
+-- The copies sending someone what they're missing, this one too: [key] = { at = when it said it would, last = when it
+-- last did }. The one that began first sends from the oldest on, the next from the newest back, a third from the middle:
+-- each leaves out what the others have sent, so together they take a part of the time, and when one stops the others
+-- send its share as well (decision 204).
+local senders = {}
+Sync.senders = senders
+Sync.SENDER_GONE = 20 -- nothing from it for this long: it has stopped
+local FROM = { 0, 1, 0.5, 0.25, 0.75 }
+-- begins: it has just said it would send one
+local function noteSender(key, begins)
+	local now = GetTime()
+	local x = senders[key]
+	if x and not begins and now - x.last <= Sync.SENDER_GONE then x.last = now else senders[key] = { at = now, last = now } end
+end
+-- A long message comes in pieces, and with the game's limit on them it takes a while: when each began and when its last
+-- piece came, by its sender and channel (decision 200)
+local pieces = {}
+-- How many other copies have a part of an answer on its way right now
+local function onTheirWay()
+	local n, now = 0, GetTime()
+	for _, c in pairs(pieces) do if c.rid and c.rid ~= "-" and not c.done and now - c.last < 5 then n = n + 1 end end
+	return n
+end
+-- Where in what's left this copy sends from: 0 the oldest, 1 the newest
+local function whereFrom()
+	local me, now, ahead = E.Key(ns.Me()), GetTime(), 0
+	local mine = senders[me] and senders[me].at or now
+	for key, x in pairs(senders) do
+		if now - x.last > Sync.SENDER_GONE then senders[key] = nil
+		-- (two that began within a second of each other can't tell who was first: by name then)
+		elseif key ~= me and (x.at < mine - 1 or math.abs(x.at - mine) <= 1 and key < me) then ahead = ahead + 1 end
 	end
+	return FROM[ahead + 1] or math.random()
+end
+
+-- CHUNK entries at a time, each packed only as it goes out: a long Log packed in one go held the game up (decision 198).
+-- Packed tight, twice as many take less room and no more time (decision 203)
+Sync.CHUNK, Sync.TIGHT_CHUNK = 10, 20
+local sending = {} -- [rid] = true while this copy sends the answer to it
+Sync.sending = sending
+local function sendEntries(rid, list, since, tight, heard)
+	local size, me = tight and Sync.TIGHT_CHUNK or Sync.CHUNK, E.Key(ns.Me())
+	sending[rid] = true
+	noteSender(me)
+	local part, wait -- the next one, chosen as it goes out; kept while it's tried again
+	local function nextPart()
+		part = nil
+		if sending[rid] then ns.After(wait and 2 or 0, sending[rid]) end
+	end
+	sending[rid] = function()
+		if not sending[rid] then return end
+		Sync.Send(nil, "GUILD", nil, "BULK", { long = true, answer = true, build = function(m)
+			if not sending[rid] then return nil end
+			if not part then
+				local left = unheard(list, since, heard)
+				list = left
+				if #left == 0 then sending[rid] = nil; return nil end
+				-- what's left may be on its way from the others: seen again in a moment
+				wait = tight and #left <= size * onTheirWay()
+				if wait then return nil end
+				local from = tight and #left > size and math.floor((#left - size) * whereFrom() + 0.5) or 0
+				part = {}
+				for i = from + 1, math.min(#left, from + size) do part[#part + 1] = left[i] end
+			end
+			noteSender(me)
+			local text = tight and C.PackTight(part)
+			for _, e in ipairs(part) do
+				air(e, nil, text)
+				if e.h and not text then mine[e.h] = GetTime() end
+			end
+			m.n = #part
+			return C.Pack("E", rid) .. "|" .. (text or C.PackEntries(part))
+		end, sent = nextPart, lost = nextPart })
+	end
+	sending[rid]()
 end
 
 -- The Loot Master of a running Raid leaves catch-ups to the other copies, so its calls for bids never queue behind
@@ -559,8 +634,24 @@ local function leading()
 	return ns.Raid and ns.Raid.Mine and ns.Raid.Mine() ~= nil
 end
 
-local function answerLater(rid, list)
+Sync.SHARE, Sync.HELP_OVER = 3, 40
+local at, helpWith = {}, {} -- by rid: { [key] = true } for the officers' copies sending an answer to it, and how this one helps
+local function officerSends()
+	for key, x in pairs(senders) do
+		if GetTime() - x.last <= Sync.SENDER_GONE and ns.IsOfficer(key) == true then return true end
+	end
+	return false
+end
+-- One answer at a time: another copy can take the next, and it may have heard it all by then
+local function busy()
+	if next(sending) then return true end
+	for _, state in pairs(answering) do if state == "claimed" then return true end end
+	return false
+end
+-- byId: it asks for certain entries; byName: of this copy only
+local function answerLater(rid, list, tight, byId, byName)
 	if #list == 0 or answering[rid] then return end
+	local heard = tight and aired or byName and mine or plain
 	answering[rid] = "waiting"
 	local asked = GetTime()
 	local wait
@@ -573,10 +664,11 @@ local function answerLater(rid, list)
 	local function later() answering[rid] = "waiting"; ns.After(1 + math.random() * 4, claim) end
 	claim = function()
 		if answering[rid] ~= "waiting" then return end
-		-- still sending someone else's: another copy can answer this one, and it may have heard it all by then
-		if not ns.CanSend() or sendingAnswer() then return later() end
-		list = unheard(list, asked)
+		list = unheard(list, asked, heard)
 		if #list == 0 then answering[rid] = nil; return end
+		if not ns.CanSend() or busy() then return later() end
+		-- an officer's copy is sending and comes to this one after: what it sends needs nobody's word (decision 204)
+		if not byId and not ns.AmOfficer() and officerSends() then return later() end
 		answering[rid] = "claimed"
 		-- the wait for the others to stand down begins once the claim has really gone out: the game may slow it
 		local gone = false
@@ -587,13 +679,42 @@ local function answerLater(rid, list)
 				if answering[rid] ~= "claimed" then return end
 				if not ns.CanSend() then return later() end
 				answering[rid] = nil
-				sendEntries(rid, unheard(list, asked), asked)
+				sendEntries(rid, list, asked, tight, heard)
 			end)
 		end
+		noteSender(E.Key(ns.Me()), true)
 		Sync.Send(C.Pack("S", rid), "GUILD", nil, "ALERT", { sent = sent })
 		ns.After(10, sent)
 	end
 	ns.After(wait, claim)
+	-- another copy said it would: with a lot to send, an officer's copy sends a share of it as soon as it's free, at most
+	-- SHARE copies at once. The Loot Master's doesn't (decision 204)
+	helpWith[rid] = tight and ns.AmOfficer() and function()
+		answering[rid] = "helping"
+		local try
+		local function soon(secs) ns.After(secs + math.random() * secs, try) end
+		try = function()
+			if answering[rid] ~= "helping" then return end
+			list = unheard(list, asked, heard)
+			if #list <= Sync.HELP_OVER or leading() then answering[rid] = nil; return end
+			local n = 0
+			for key in pairs(at[rid] or {}) do
+				local x = senders[key]
+				if x and GetTime() - x.last <= Sync.SENDER_GONE and ns.IsOfficer(key) == true then n = n + 1 end
+			end
+			if n >= Sync.SHARE or not ns.CanSend() or busy() then return soon(3) end
+			answering[rid] = nil
+			local me = E.Key(ns.Me())
+			noteSender(me, true)
+			at[rid] = at[rid] or {}
+			at[rid][me] = true
+			sending[rid] = true
+			Sync.Send(C.Pack("J", rid), "GUILD", nil, "ALERT")
+			ns.After(Sync.CLAIM_WAIT, function() if sending[rid] then sendEntries(rid, list, asked, tight, heard) end end)
+		end
+		soon(1.1) -- over a second after the one that said it would answer, so it's behind that one for everybody
+	end or nil
+	ns.After(600, function() at[rid], helpWith[rid] = nil, nil end)
 end
 
 -- An officer's copy leaves an answer to another officer's, never to a raider's, so whoever asked is sure to get it from
@@ -603,8 +724,16 @@ local function standsDownFor(sender)
 end
 local function onClaim(sender, p)
 	local rid = p[2]
-	if not rid or not answering[rid] or not standsDownFor(sender) then return end
-	if answering[rid] == "waiting" or E.Key(sender) < E.Key(ns.Me()) then answering[rid] = nil end
+	if not rid or rid == "" then return end
+	noteSender(E.Key(sender), true)
+	if not answering[rid] then return end
+	at[rid] = at[rid] or {}
+	at[rid][E.Key(sender)] = true
+	if p[1] == "J" or answering[rid] == "helping" or not standsDownFor(sender) then return end
+	if answering[rid] == "waiting" or E.Key(sender) < E.Key(ns.Me()) then
+		answering[rid] = nil
+		if helpWith[rid] and ns.IsOfficer(sender) == true then helpWith[rid]() end
+	end
 end
 
 local function onRequest(sender, p)
@@ -619,7 +748,7 @@ local function onRequest(sender, p)
 	for _, e in ipairs(G.log) do
 		if e.t >= since and not known[(e.h or ""):sub(1, 8)] then list[#list + 1] = e end
 	end
-	answerLater(rid, list)
+	answerLater(rid, list, p[5] == TIGHT)
 end
 
 -- Fetch entries by id: the earlier entries a held one needs, at most once a minute each
@@ -636,7 +765,7 @@ function Sync.Fetch(ids)
 		end
 	end
 	if #ask == 0 then return end
-	Sync.Send(C.Pack("R", E.Hex8("R" .. ns.Me() .. GetTime() .. ask[1]), table.concat(ask, ",")), "GUILD", nil, "BULK")
+	Sync.Send(C.Pack("R", E.Hex8("R" .. ns.Me() .. GetTime() .. ask[1]), table.concat(ask, ","), "", TIGHT), "GUILD", nil, "BULK")
 end
 
 -- Ask one officer's copy for its own sign-offs by id (decision 114): only theirs counts, so only theirs answers
@@ -655,7 +784,7 @@ function Sync.FetchFrom(name, ids)
 		end
 	end
 	if #ask == 0 then return end
-	Sync.Send(C.Pack("R", E.Hex8("R" .. ns.Me() .. GetTime() .. ask[1]), table.concat(ask, ","), key), "GUILD", nil, "BULK")
+	Sync.Send(C.Pack("R", E.Hex8("R" .. ns.Me() .. GetTime() .. ask[1]), table.concat(ask, ","), key, TIGHT), "GUILD", nil, "BULK")
 end
 
 -- The erases and trims that came in and don't count here yet, wherever they wait
@@ -693,7 +822,7 @@ local function onFetch(sender, p)
 		if G.byId[id] then list[#list + 1] = G.byId[id] end
 	end
 	table.sort(list, E.Before)
-	answerLater(rid, list)
+	answerLater(rid, list, p[5] == TIGHT, true, (p[4] or "") ~= "")
 end
 
 -- What came in and couldn't be applied yet: held (waiting for an earlier entry), to check (carried, not vouched for, or
@@ -907,11 +1036,22 @@ local function onVouch(sender, p)
 	ns.Signal("Sync")
 end
 
+-- The earlier entries that held ones wait for are asked for by id. Not while an answer is on its way, to anyone: with
+-- several copies sending, what's earlier may come after (decision 204)
+local fetchSoon = false
+local function fetchMissing()
+	local G = ns.Guild()
+	local miss = G and missing(G) or {}
+	if #miss == 0 or fetchSoon then return end
+	if not coming() and onTheirWay() == 0 then return Sync.Fetch(miss) end
+	fetchSoon = true
+	ns.After(3, function() fetchSoon = false; fetchMissing() end)
+end
+
 -- After entries arrive: fetch what held ones need by id; a new live entry that was held means this copy may have
 -- been away, so it asks for everything since it was last here (B2). Entries nothing vouches for: ask the officers.
 local function afterArrivals(G, newLiveHold)
-	local miss = missing(G)
-	if #miss > 0 then Sync.Fetch(miss) end
+	fetchMissing()
 	if newLiveHold then Sync.Request() end
 	if next(G.unverified) or next(G.waiting) or #Sync.WaitingStarts(G) > 0 then Sync.AskOfficers() end
 	-- sign-offs that wait for their own officer's copy: asked of those heard from this session (decision 114)
@@ -920,16 +1060,36 @@ local function afterArrivals(G, newLiveHold)
 	end
 end
 
+Sync.AT_ONCE = 3
+local takeEntries
 local function onEntries(sender, rid, payload, began, row)
 	local G = ns.Guild()
 	if not G then return end
-	if rid ~= "-" and standsDownFor(sender) then answering[rid] = nil end
-	local list = C.UnpackEntries(payload)
+	if rid ~= "-" then noteSender(E.Key(sender)) end
+	if rid ~= "-" and standsDownFor(sender) and answering[rid] ~= "helping" then answering[rid] = nil end
+	local list, tight = C.UnpackEntries(payload), payload:sub(1, 1) == "T"
 	if type(list) ~= "table" then row.bad = true; ns.Check("entries arrived readable", false, sender); return end
 	row.n = #list
+	-- working out the fingerprints of a whole part in one go would hold the game up: one a frame, then it's taken
+	local new = {}
+	for _, e in ipairs(tight and list or {}) do
+		if type(e) == "table" and not (e.id and G.byId[e.id]) then new[#new + 1] = e end
+	end
+	if #new <= Sync.AT_ONCE then return takeEntries(G, sender, rid, list, began, tight) end
+	local i = 0
+	local function nextOne()
+		if ns.Guild() ~= G then return end
+		i = i + 1
+		if not new[i] then return takeEntries(G, sender, rid, list, began, tight) end
+		E.PrintOf(new[i])
+		ns.After(0, nextOne)
+	end
+	nextOne()
+end
+takeEntries = function(G, sender, rid, list, began, tight)
 	G.from, G.waiting = G.from or {}, G.waiting or {}
 	local now, applied, held, fresh = ns.Now(), 0, 0, 0
-	local clashes = {}
+	local clashes, counts = {}, standsDownFor(sender)
 	-- one message's entries, and what they settle, are worked out together: one rebuild at most (the scale profiling)
 	E.Batch(G, now, function()
 		local officer = ns.IsOfficer(sender) == true and E.Key(sender)
@@ -939,7 +1099,8 @@ local function onEntries(sender, rid, payload, began, row)
 			if officer and e.h and verdict ~= "refuse" and verdict ~= "duplicate" then E.VouchFor(G, e.h, officer) end
 			if verdict ~= "refuse" then
 				-- (one already in the Log wasn't checked against its fingerprint: the Log's own counts)
-				air(verdict == "duplicate" and G.byId[e.id] or e, began)
+				-- An officer's copy goes by what officers' sent: a raider's needs their word still (decision 204)
+				if counts then air(verdict == "duplicate" and G.byId[e.id] or e, began, tight) end
 				if verdict ~= "duplicate" and not (G.held[e.id] or G.unverified[e.id] or G.waiting[e.id]) then fresh = fresh + 1 end
 			end
 			-- an officer here left it out: it stays out until an officer's copy says it holds it (decision 197)
@@ -964,7 +1125,7 @@ local function onEntries(sender, rid, payload, began, row)
 		end
 	end
 	-- a full part that brought something new: more of this answer may follow, whoever asked for it
-	if rid ~= "-" and (rid == Sync.myRequest or fresh > 0) then Sync.comingAt = #list >= Sync.CHUNK and fresh > 0 and GetTime() or nil end
+	if rid ~= "-" and (rid == Sync.myRequest or fresh > 0) then Sync.comingAt = #list >= (tight and Sync.TIGHT_CHUNK or Sync.CHUNK) and fresh > 0 and GetTime() or nil end
 	afterArrivals(G, rid == "-" and held > 0)
 	if rid == Sync.myRequest then Sync.status = "idle" end
 	if applied > 0 and Sync.catching then Sync.catching.last = GetTime() end
@@ -2168,9 +2329,7 @@ end
 
 -- ---------------------------------------------------------------- receiving
 
--- A long message comes in pieces, and with the game's limit on them it takes a while: when each began, by its sender and
--- channel (decision 200). The next piece of an answer to this copy's own ask: it's still catching up.
-local coming = {}
+-- The next piece of an answer to this copy's own ask: it's still catching up
 ns.On("CHAT_MSG_ADDON", function(_, prefix, text, channel, sender)
 	if prefix ~= ns.PREFIX then return end
 	text, sender = ns.Plain(text), ns.Plain(sender)
@@ -2180,12 +2339,14 @@ ns.On("CHAT_MSG_ADDON", function(_, prefix, text, channel, sender)
 	local who = E.Key(ns.StripRealm(Ambiguate and Ambiguate(sender, "none") or sender))
 	if not who then return end
 	local k, now = who .. ">" .. tostring(channel), GetTime()
-	if mark == 1 then coming[k] = { at = now, rid = text:match("^E|([^|]*)|", 2) } end
-	local c = coming[k]
+	if mark == 1 then pieces[k] = { at = now, rid = text:match("^E|([^|]*)|", 2) } end
+	local c = pieces[k]
+	if c then c.last = now end
+	if c and c.rid and c.rid ~= "-" then noteSender(who) end
 	if c and c.rid and c.rid == Sync.myRequest and Sync.catching then Sync.comingAt, Sync.catching.last = now, now end
 end)
 
-local GUILD_ONLY = { E = true, H = true, Q = true, R = true, S = true, Y = true, O = true }
+local GUILD_ONLY = { E = true, H = true, Q = true, R = true, S = true, J = true, Y = true, O = true }
 function Sync:OnComm(prefix, text, channel, sender)
 	if prefix ~= ns.PREFIX or type(text) ~= "string" then return end
 	sender = ns.Plain(sender)
@@ -2196,8 +2357,9 @@ function Sync:OnComm(prefix, text, channel, sender)
 	local kind = text:sub(1, 1)
 	-- the guild's Log goes over the guild channel alone (decision 196)
 	if GUILD_ONLY[kind] and channel ~= "GUILD" then return end
-	local c = #text > 255 and coming[E.Key(sender) .. ">" .. channel]
+	local c = #text > 255 and pieces[E.Key(sender) .. ">" .. channel]
 	local began = c and c.at or GetTime()
+	if c then c.done = true end
 	local row = noteGot(sender, channel, text, began)
 	local ok, err = pcall(function()
 		if kind == "E" then
@@ -2217,7 +2379,7 @@ function Sync:OnComm(prefix, text, channel, sender)
 		elseif kind == "W" then Sync.OnHold(sender, p)
 		elseif kind == "V" then onVersion(sender, p)
 		elseif kind == "R" then onFetch(sender, p)
-		elseif kind == "S" then onClaim(sender, p)
+		elseif kind == "S" or kind == "J" then onClaim(sender, p)
 		elseif kind == "Y" then onAsk(sender, p)
 		elseif kind == "O" then onVouch(sender, p)
 		elseif kind == "B" then Sync.OnRelayed(sender, p)
@@ -2245,7 +2407,9 @@ local function newGuild()
 		Sync.inStepAt, Sync.catching, Sync.askedSince, Sync.wideAt, Sync.requested, Sync.checked = nil, nil, nil, nil, nil, nil
 		Sync.wideN, Sync.officerHelloAt, Sync.comingAt, Sync.myRequest, Sync.askedAt = nil, nil, nil, nil, nil
 		Sync.askOut = nil
-		for _, t in ipairs({ answering, fetched, fetchedFrom, askedAbout, vouching, aired, coming }) do for k in pairs(t) do t[k] = nil end end
+		for _, t in ipairs({ answering, fetched, fetchedFrom, askedAbout, vouching, aired, plain, mine, pieces, senders, sending, at, helpWith }) do
+			for k in pairs(t) do t[k] = nil end
+		end
 		for _, t in pairs(takenFrom) do for k in pairs(t) do t[k] = nil end end
 		for i = #long, 1, -1 do long[i] = nil end
 		if longNow and longNow.text then longNow = nil end

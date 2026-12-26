@@ -3123,6 +3123,14 @@ end
 
 -- Fingerprints worked out for entries as they arrived, by the entry's table; forgotten with the table
 local fpMemo = setmetatable({}, { __mode = "k" })
+function E.PrintOf(e)
+	local fp = fpMemo[e]
+	if not fp then
+		fp = ns.Codec and ns.Codec.Fingerprint(e)
+		if fp then fpMemo[e] = fp end
+	end
+	return fp
+end
 
 -- noteMain(key): whose alt the guild notes say a character is, for counting one Player once (decision 196)
 function E.Judge(G, e, sender, isOfficer, now, recOfficer, rankOf, me, noteMain)
@@ -3132,12 +3140,9 @@ function E.Judge(G, e, sender, isOfficer, now, recOfficer, rankOf, me, noteMain)
 	local start = E.StartOf(G)
 	if start and before(e, start) then return "refuse", "before-start" end
 	-- an entry waiting here is judged again after each message: its fingerprint is worked out once (the scale profiling)
-	local fp = fpMemo[e]
-	if not fp then
-		fp = ns.Codec and ns.Codec.Fingerprint(e)
-		if fp then fpMemo[e] = fp end
-	end
-	if e.h and fp and e.h ~= fp then return "refuse", "fingerprint" end
+	local fp = E.PrintOf(e)
+	-- (a catch-up packed tight brings only its first characters, decision 203)
+	if e.h and fp and e.h ~= fp and e.h ~= fp:sub(1, ns.Codec.SHORT_PRINT) then return "refuse", "fingerprint" end
 	e.h = fp or e.h
 	if E.SIGN_KINDS[e.k] then return judgeSignOff(G, e, sender, isOfficer, rankOf, me, noteMain) end
 	-- an entry counts once its own officer's game has said it's theirs (it sent it here, or vouched for it; decision

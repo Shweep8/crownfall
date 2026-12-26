@@ -328,13 +328,199 @@ function C.PackEntries(entries)
 	return "D" .. lib:EncodeForWoWAddonChannel(lib:CompressDeflate(json))
 end
 
+-- A catch-up's entries packed tighter (decision 203), for copies that say they read it (0.5.0 on). An Award names every
+-- raider up to four times over: who answered, who said Need, the List before and the List after. So each name is written
+-- once for the part and stands for one character where it's used; an answer beyond its name likewise. The List after is
+-- left out when it's the winner gone to the bottom, the time and the number when they're the ones in the ID, and of the
+-- fingerprint the first 12 characters go along: the copy that gets it works the rest out and checks them (E.Judge).
+C.SHORT_PRINT = 12
+local CHARS, CHAR_AT = {}, {} -- printable, without the two JSON writes in two characters and ~, which adds #CHARS
+for b = 35, 125 do if b ~= 92 then CHARS[#CHARS + 1] = string.char(b); CHAR_AT[string.char(b)] = #CHARS end end
+local function charFor(i)
+	i = i - 1
+	return string.rep("~", floor(i / #CHARS)) .. CHARS[i % #CHARS + 1]
+end
+-- The places a text of those characters stands for, each looked up in list
+local function placesIn(text, list)
+	local r, more = {}, 0
+	for c in text:gmatch(".") do
+		if c == "~" then more = more + #CHARS
+		else
+			local v = list[CHAR_AT[c] + more]
+			if v == nil then error("not in the list") end
+			r[#r + 1], more = v, 0
+		end
+	end
+	return r
+end
+local function isRotated(b, a)
+	if #a ~= #b or #b < 2 or a[#a] ~= b[1] then return false end
+	for i = 2, #b do if a[i - 1] ~= b[i] then return false end end
+	return true
+end
+local ANSWERS = { "answers", "cleared" }
+
+local function tighten(entries)
+	local names, nameAt, rests, restAt = {}, {}, {}, {}
+	local function name(v)
+		if not nameAt[v] then names[#names + 1] = v; nameAt[v] = 0 end
+	end
+	local function listOfText(t)
+		if type(t) ~= "table" or #t == 0 then return false end
+		local n = 0
+		for _, v in pairs(t) do n = n + 1; if type(v) ~= "string" then return false end end
+		return n == #t
+	end
+	local function answerList(t)
+		if type(t) ~= "table" or #t == 0 then return false end
+		local n = 0
+		for _, v in pairs(t) do n = n + 1; if type(v) ~= "table" or type(v.p) ~= "string" then return false end end
+		return n == #t
+	end
+	local function statusMap(t)
+		if type(t) ~= "table" or next(t) == nil then return false end
+		for k, v in pairs(t) do if type(k) ~= "string" or type(v) ~= "string" or #v ~= 1 then return false end end
+		return true
+	end
+	-- the names first, in order, so the same people make the same text in every entry
+	for _, e in ipairs(entries) do
+		if listOfText(e.bidders) then for _, v in ipairs(e.bidders) do name(v) end end
+		for _, f in ipairs(ANSWERS) do if answerList(e[f]) then for _, v in ipairs(e[f]) do name(v.p) end end end
+		if statusMap(e.st) then for k in pairs(e.st) do name(k) end end
+		for _, c in pairs(type(e.ch) == "table" and e.ch or {}) do
+			for _, f in ipairs({ "b", "a" }) do if listOfText(c[f]) then for _, v in ipairs(c[f]) do name(v) end end end
+		end
+	end
+	sort(names)
+	for i, v in ipairs(names) do nameAt[v] = i end
+	local function text(t)
+		local r = {}
+		for i, v in ipairs(t) do r[i] = charFor(nameAt[v]) end
+		return concat(r)
+	end
+	local out = {}
+	for i, e in ipairs(entries) do
+		local x = {}
+		for k, v in pairs(e) do x[k] = v end
+		if type(x.h) == "string" then x.h = x.h:sub(1, C.SHORT_PRINT) end
+		if type(e.t) == "number" and type(e.s) == "number" and e.t % 1 == 0 and e.id == format("%s@%d.%d", tostring(e.rec), e.t, e.s) then x.t, x.s = nil, nil end
+		if listOfText(e.bidders) then x.bidders = text(e.bidders) end
+		for _, f in ipairs(ANSWERS) do
+			if answerList(e[f]) then
+				local who, what = {}, {}
+				for j, v in ipairs(e[f]) do
+					local rest = {}
+					for k, y in pairs(v) do if k ~= "p" then rest[k] = y end end
+					local key = C.ToJSON(rest)
+					if not restAt[key] then rests[#rests + 1] = rest; restAt[key] = #rests end
+					who[j], what[j] = v.p, charFor(restAt[key])
+				end
+				x[f] = { text(who), concat(what) }
+			end
+		end
+		if statusMap(e.st) then
+			local who, what = {}, {}
+			for k in pairs(e.st) do who[#who + 1] = k end
+			sort(who)
+			for j, k in ipairs(who) do what[j] = e.st[k] end
+			x.st = { text(who), concat(what) }
+		end
+		if type(e.ch) == "table" then
+			x.ch = {}
+			for lid, c in pairs(e.ch) do
+				local y = {}
+				for k, v in pairs(c) do y[k] = v end
+				if listOfText(c.b) and listOfText(c.a) then
+					y.b, y.a = text(c.b), not isRotated(c.b, c.a) and text(c.a) or nil
+				end
+				x.ch[lid] = y
+			end
+		end
+		out[i] = x
+	end
+	return { n = names, r = rests, e = out }
+end
+
+C.MAX_LOOSE = 200000 -- values in one part, once it's as it was: nothing CrownFall sends comes near
+local function loosen(t)
+	local names, rests, left = t.n, t.r, C.MAX_LOOSE
+	for _, v in ipairs(names) do if type(v) ~= "string" then error("not a name") end end
+	local function copyOf(v)
+		left = left - 1
+		if left < 0 then error("too much in it") end
+		if type(v) ~= "table" then return v end
+		local r = {}
+		for k, x in pairs(v) do r[k] = copyOf(x) end
+		return r
+	end
+	local function people(text)
+		local r = placesIn(text, names)
+		left = left - #r
+		if left < 0 then error("too much in it") end
+		return r
+	end
+	for _, e in ipairs(t.e) do
+		if e.t == nil and e.s == nil and type(e.id) == "string" then
+			local at, n = e.id:match("@(%-?%d+)%.(%-?%d+)$")
+			e.t, e.s = tonumber(at), tonumber(n)
+		end
+		if type(e.bidders) == "string" then e.bidders = people(e.bidders) end
+		for _, f in ipairs(ANSWERS) do
+			local x = e[f]
+			if type(x) == "table" and type(x[1]) == "string" then
+				local who, what, r = people(x[1]), placesIn(x[2], rests), {}
+				if #who ~= #what then error("answers don't match") end
+				for i, p in ipairs(who) do r[i] = copyOf(what[i]); r[i].p = p end
+				e[f] = r
+			end
+		end
+		if type(e.st) == "table" and type(e.st[1]) == "string" then
+			local who, r = people(e.st[1]), {}
+			if #who ~= #e.st[2] then error("statuses don't match") end
+			for i, p in ipairs(who) do r[p] = e.st[2]:sub(i, i) end
+			e.st = r
+		end
+		for _, c in pairs(type(e.ch) == "table" and e.ch or {}) do
+			if type(c.b) == "string" then
+				c.b = people(c.b)
+				if type(c.a) == "string" then c.a = people(c.a)
+				else
+					c.a = {}
+					for i = 2, #c.b do c.a[i - 1] = c.b[i] end
+					c.a[#c.b] = c.b[1]
+				end
+			end
+		end
+	end
+	return t.e
+end
+
+-- The same entries, packed tight; nil when they wouldn't come out as they went in, so they go the usual way
+function C.PackTight(entries)
+	local lib = LD()
+	if not lib then return nil end
+	local ok, json = pcall(function()
+		local text = C.ToJSON(tighten(entries))
+		local back = loosen(C.FromJSON(text))
+		for i, e in ipairs(entries) do
+			local h, b = e.h, back[i]
+			if type(h) ~= "string" or b.h ~= h:sub(1, C.SHORT_PRINT) then error("fingerprint") end
+			b.h = h
+			if C.ToJSON(b) ~= C.ToJSON(e) then error("changed") end
+		end
+		return text
+	end)
+	if not ok then return nil end
+	return "T" .. lib:EncodeForWoWAddonChannel(lib:CompressDeflate(json, { level = 9 }))
+end
+
 C.MAX_JSON, C.MAX_RATIO = 65536, 25
 function C.UnpackEntries(s)
 	if type(s) ~= "string" then return nil end
 	local kind, body = s:sub(1, 1), s:sub(2)
 	local json
 	if kind == "J" then json = body
-	elseif kind == "D" then
+	elseif kind == "D" or kind == "T" then
 		local lib = LD()
 		if not lib then return nil end
 		local raw = lib:DecodeForWoWAddonChannel(body)
@@ -344,7 +530,10 @@ function C.UnpackEntries(s)
 	-- CrownFall never packs anything near this tightly: read no further (decision 196)
 	if #json > C.MAX_JSON and #json > C.MAX_RATIO * #body then return nil end
 	local t = C.FromJSON(json)
-	return type(t) == "table" and t or nil
+	if type(t) ~= "table" then return nil end
+	if kind ~= "T" then return t end
+	local ok, list = pcall(loosen, t)
+	return ok and list or nil
 end
 
 -- Small messages: kind letter, then fields separated by "|" (a "|" in a field is never sent: names and ids have none)
