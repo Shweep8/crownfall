@@ -1,4 +1,4 @@
--- The messages between copies (decision 202, 26 Dec): /cf messages shows each in chat as it comes and goes, /cf messages
+-- The messages between copies (decision 202, 25 Dec): /cf messages shows each in chat as it comes and goes, /cf messages
 -- copy and Settings' Export tab give the last of them to copy: what kind, who, how many entries, how long, never what
 -- they say.
 -- Ada is an officer, Bram the guild master, Eve a raider. Mock results, not the game.

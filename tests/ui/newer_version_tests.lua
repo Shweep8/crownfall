@@ -1,4 +1,4 @@
--- A newer CrownFall (decision 201, 26 Dec): an officer's copy says which there is, chat says so once a session, and the
+-- A newer CrownFall (decision 201, 25 Dec): an officer's copy says which there is, chat says so once a session, and the
 -- window and Officer Tasks go on saying so, after a reload too, until this copy has been updated.
 -- Ada is a raider, Bram the guild master, Cora an officer, Eve a raider. Mock results, not the game.
 local client = require("cf_client")

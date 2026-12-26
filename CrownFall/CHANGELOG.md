@@ -1,6 +1,6 @@
 # CrownFall changelog
 
-## 0.5.0 (26 Dec 2026)
+## 0.5.0 (25 Dec 2026)
 
 Everyone's copy of the Lists stays the same far more reliably, after an erase, after a missed raid night and on a busy
 evening. CrownFall is also stricter about whose word it takes, so please have everyone update.

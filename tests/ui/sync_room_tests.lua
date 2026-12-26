@@ -1,4 +1,4 @@
--- Room for live messages (decisions 199 and 200, 26 Dec): the game takes about ten messages at once from an addon and
+-- Room for live messages (decisions 199 and 200, 25 Dec): the game takes about ten messages at once from an addon and
 -- then one a second. A catch-up goes a piece at a time and leaves room, so a Need, a call or an Award goes at once; a
 -- change recorded just now goes ahead of the rest of it; a fight stops it where it is; a refused piece loses nothing.
 -- And whoever logs in half way through a long message gets what was in it from the next copy that answers.
