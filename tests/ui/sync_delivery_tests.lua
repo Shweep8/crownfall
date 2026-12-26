@@ -56,38 +56,41 @@ check(#G.log == 46 and Sync.Standing() == "inStep", "Ada's copy is up to date ("
 
 -- ---------------------------------------------------------------- one long message at a time
 -- Finn's copy has nothing and asks; while the answer goes out, Ada records a change of her own
-local realSend, finish = Sync.SendCommMessage, {}
-local out = {} -- what went to the guild, in order: the kind and what follows it
-Sync.SendCommMessage = function(self, prefix, text, channel, target, prio, done)
-	if channel ~= "GUILD" or #text <= 255 then return realSend(self, prefix, text, channel, target, prio, done) end
-	out[#out + 1] = text:match("^(%a|[^|]*)")
-	finish[#finish + 1] = function() if done then done(nil, #text, #text, true) end end
+-- (a catch-up goes piece by piece since decision 199, so each piece is held here until the game says it's through)
+local CTL = ChatThrottleLib
+local realSend, held = CTL.SendAddonMessage, {}
+local out = {} -- what went to the guild, in order: the kind and what follows it, for the first piece of each long message
+CTL.SendAddonMessage = function(self, prio, prefix, text, channel, target, queue, done, arg)
+	if channel ~= "GUILD" or not text:find("^[\1\2\3]") then return realSend(self, prio, prefix, text, channel, target, queue, done, arg) end
+	if text:byte(1) == 1 then out[#out + 1] = text:match("^\1(%a|[^|]*)") end
+	held[#held + 1] = { text = text, done = function() if done then done(arg, true, 0) end end }
 end
+local function through() while #held > 0 do table.remove(held, 1).done() end end
 from("Finn Marlow", C.Pack("Q", "f1", 0, ""))
-M.Advance(6)
+for _ = 1, 12 do M.Advance(1) end
 check(#out == 1 and out[1] == "E|f1", "the first part of the answer is on its way (" .. table.concat(out, " ") .. ")")
-M.Advance(3)
-check(#out == 1, "the next part waits until every piece of it is through")
+check(#held == 1, "one piece of it at a time (" .. #held .. ")")
 assert(ns.Record("CreateSet", "Molten Core", nil, nil, names(ADA, GM, CORA, DAIN, EVE, "Finn Marlow"), "paste"))
 M.Advance(1)
-check(#out == 1, "and so does Ada's own change")
-finish[1]()
+check(#out == 1 and #held == 1, "Ada's own change waits for that piece, or the two would mix")
+table.remove(held, 1).done()
 M.Advance(0.5)
-check(out[2] == "E|-", "which goes before the rest of the catch-up (" .. table.concat(out, " ") .. ")")
+check(out[2] == "E|-", "and goes before the rest of the catch-up (" .. table.concat(out, " ") .. ")")
 -- another copy sends the rest meanwhile
 local rest = {}
 for i = 1, #B.log do rest[i] = copyOf(B.log[i]) end
 send(CORA, "f1", unpack(rest))
-finish[2]()
-M.Advance(20)
-check(#out == 2, "what another copy has sent since isn't sent again (" .. table.concat(out, " ") .. ")")
-Sync.SendCommMessage = realSend
+local again = 0
+for _ = 1, 60 do through(); M.Advance(1) end
+for i = 3, #out do if out[i] == "E|f1" then again = again + 1 end end
+check(again == 1, "the part it cut short goes again, and what another copy has sent since doesn't (" .. table.concat(out, " ") .. ")")
+CTL.SendAddonMessage = realSend
 M.Advance(60)
 
 -- ---------------------------------------------------------------- parts of ten
 M.sent = {}
 from("Finn Marlow", C.Pack("Q", "f2", 0, ""))
-for _ = 1, 100 do M.Advance(0.1) end -- in the small steps the game takes
+for _ = 1, 900 do M.Advance(0.1) end -- in the small steps the game takes
 local parts, most = 0, 0
 for _, m in ipairs(M.Messages("GUILD")) do
 	local body = m:match("^E|f2|(.*)")

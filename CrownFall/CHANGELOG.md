@@ -1,6 +1,6 @@
 # CrownFall changelog
 
-## 0.5.0 (25 Dec 2026)
+## 0.5.0 (26 Dec 2026)
 
 Everyone's copy of the Lists stays the same far more reliably, after an erase, after a missed raid night and on a busy
 evening. CrownFall is also stricter about whose word it takes, so please have everyone update.
@@ -20,6 +20,11 @@ New:
   Log, the import says so before anything else, with who signed it off.
 - **A line in chat when old Lists go.** If your guild erased everything while you were offline, your chat says so when
   your copy catches up. It also says so if a Raid you were running went with the old Lists.
+- **A note when there's a newer CrownFall.** The bottom of the window says so until you've updated. Before, it was easy
+  to miss in chat. It goes by what the officers' copies have.
+- **The messages between copies, for a bug report.** If something didn't arrive, Copy the messages in Settings, under
+  Export, lists what kind your copy sent and received, when, and how long each took. It never shows what they say.
+  Type /cf messages to see them in chat as they come and go.
 
 Changed:
 
@@ -41,8 +46,14 @@ Fixed:
 - **Missed changes that waited on certain officers.** If you missed a raid night, your copy could keep the old Lists
   until the officer who recorded the changes was online, or three officers at once. Changes by someone who has since
   left the guild could wait even longer. Now any officer who has them is enough. The same goes for sign-offs.
+- **A Need that arrived late.** While your copy was sending someone what they missed, your own Need could wait behind
+  it for half a minute, or not make it before the call closed. Calls for bids and Awards could wait the same way. Now
+  those go right away, and what someone missed goes in between. After a long time away, catching up can take a few
+  minutes.
 - **Changes that arrived late on a busy evening.** While an officer's copy was sending someone what they missed, that
-  officer's own changes could take minutes to reach everyone. Now they go first and arrive within seconds.
+  officer's own changes could take minutes to reach everyone. Now they go ahead of it, usually within seconds.
+- **Changes that passed by while you logged in.** If one copy was sending changes to someone just as you logged in,
+  yours could miss the ones already on their way until it asked again later. Now it gets them with the rest.
 - **Copies that stayed behind.** If the copy sending you what you missed went into a fight or offline, yours could
   stay behind until something else changed. Now it asks again within a minute or two, until it has everything.
 - **Old changes that never arrived.** A copy that lacked one change from days ago could take ten minutes to get it, or

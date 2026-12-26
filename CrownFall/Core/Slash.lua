@@ -30,6 +30,8 @@ local HELP = {
 	"/cf export: " .. L["open Settings' Export tab"],
 	"/cf sync: " .. L["ask the other copies for anything you're missing"],
 	"/cf checks: " .. L["what the game let CrownFall do so far"],
+	"/cf messages: " .. L["show each message between copies in chat, or stop"],
+	"/cf messages copy: " .. L["copy the last of them for a bug report"],
 	"/cf version: " .. L["your CrownFall version"],
 }
 
@@ -54,6 +56,16 @@ SlashCmdList.CROWNFALL = function(msg)
 		else ns.Print(ns.Sync.AgainIn(why)) end
 	elseif cmd == "checks" then
 		printChecks()
+	elseif cmd == "messages" then
+		-- each one in chat as it comes and goes, until asked again or a reload; or the list so far (decision 202)
+		if rest:lower() == "copy" then
+			if ns.InFight() then ns.Print(L["Not while in combat. Try again once combat ends."])
+			elseif ns.Main then ns.Main.CopyMessages() end
+		else
+			ns.Sync.watching = not ns.Sync.watching
+			ns.Print(ns.Sync.watching and L["Each message your CrownFall sends or receives shows here now. Type /cf messages again to stop."]
+				or L["Messages don't show here any more."])
+		end
 	elseif cmd == "version" then
 		ns.Print(ns.VERSION)
 	else

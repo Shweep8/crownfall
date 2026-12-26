@@ -339,6 +339,9 @@ local function makeWindow()
 	f.version = UI.Text(f.foot, "tiny")
 	f.version:SetPoint("RIGHT", -28, 0)
 	f.version:SetText(ns.VERSION)
+	f.versionHit = CreateFrame("Frame", nil, f.foot)
+	f.versionHit:SetAllPoints(f.version)
+	f.versionHit:EnableMouse(true)
 	-- how this copy stands with the officers', and the round arrow that asks now (decision 156)
 	f.syncBtn = UI.Button(f.foot, "", 20, 20, function() M.AskNow() end, "icon")
 	UI.SetIcon(f.syncBtn, UI.ICON.refresh, 11)
@@ -1133,6 +1136,13 @@ local STANDING = {
 }
 function M.SyncFoot()
 	if not win or not win.syncText then return end
+	-- a newer CrownFall an officer's copy has (decision 201)
+	local new = Sync.newer
+	win.version:SetText(new and string.format(L["%s, %s is out"], ns.VERSION, new) or ns.VERSION)
+	local vc = new and UI.COLORS.amber or T.dim
+	win.version:SetTextColor(vc[1], vc[2], vc[3])
+	UI.Tip(win.versionHit, new and string.format(L["CrownFall %s is out"], new) or nil,
+		new and string.format(L["You have %s. Get the new one where you got CrownFall, then restart the game or type /reload."], ns.VERSION) or nil)
 	local kind, a, b = Sync.Standing()
 	local st = STANDING[kind or ""]
 	win.syncText:SetShown(st ~= nil)
@@ -4694,6 +4704,12 @@ function M.ExportSettings(b, g)
 	if #lines > 0 then
 		b:Button(L["Copy the checks"], function() D.ShowText(L["Game checks"], "CrownFall " .. ns.VERSION .. "\n" .. table.concat(lines, "\n")) end)
 	end
+	b:Section(L["Messages between copies"])
+	b:Dim(string.format(L["The last %d messages your CrownFall sent and received since you logged in: what kind, when, from whom, and how long each took. Never what they say. If something didn't arrive, copy these into your bug report too. Type /cf messages to see them in chat as they come and go."], Sync.MESSAGES))
+	b:Button(L["Copy the messages"], function() M.CopyMessages() end)
+end
+function M.CopyMessages()
+	D.ShowText(L["Messages between copies"], (Sync.MessagesText()))
 end
 
 -- Import a CrownFall string. Nothing joins the Log straight away (decision 114): the officer reads what the string

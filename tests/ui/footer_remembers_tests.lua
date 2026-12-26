@@ -9,6 +9,7 @@ local M = require("cf_mock")
 M.SetRoster({ { "Ada", "Brightwater", "PALADIN", 2 }, { "Bram", "Oakhart", "WARRIOR", 1 }, { "Cora", "Vell", "MAGE" } })
 M.rank = 2
 local _, ns = client.Start()
+for _ = 1, 10 do M.Advance(1) end -- its question goes out as frames are drawn, and says Asking the other copies until then
 local E, C, Sync = ns.Engine, ns.Codec, ns.Sync
 local G = ns.Guild()
 check(not ns.AmOfficer(), "Ada is a raider")

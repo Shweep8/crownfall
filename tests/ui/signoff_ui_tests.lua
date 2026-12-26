@@ -165,8 +165,7 @@ local answered = false
 for _, t in ipairs(M.Messages("GUILD")) do if t:find("^E|") then answered = true end end
 check(not answered, "a fetch meant for Bram's copy isn't answered by Ada's")
 ns.Sync:OnComm("CrownFall", C.Pack("R", "abcd1235", so.id, E.Key("Ada Brightwater")), "GUILD", "Cora-Vell")
-M.Advance(3)
-M.Advance(1)
+for _ = 1, 10 do M.Advance(1) end -- it waits until live messages would still have room (decision 199)
 for _, t in ipairs(M.Messages("GUILD")) do if t:find("^E|") then answered = true end end
 check(answered, "one meant for Ada's is")
 

@@ -103,7 +103,7 @@ Main.SyncFoot()
 
 -- ---------------------------------------------------------------- a newer CrownFall (C5 A, K2)
 M.printed = {}
-Sync:OnComm("CrownFall", C.Pack("H", "9.9.9", 1, 0, "", ""), "GUILD", "Cora-Vell")
+Sync:OnComm("CrownFall", C.Pack("H", "9.9.9", 1, 0, "", ""), "GUILD", "Bram-Oakhart") -- an officer (decision 201)
 M.Advance(0.2)
 check(said("CrownFall 9.9.9 is out. You have " .. ns.VERSION .. "."), "C5 A: at once")
 check(has(taskTexts(), "Update to CrownFall 9.9.9"), "K2: Officer Tasks")
