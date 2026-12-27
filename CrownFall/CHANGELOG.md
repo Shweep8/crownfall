@@ -2,75 +2,64 @@
 
 ## 0.5.0 (27 Dec 2026)
 
-Everyone's copy of the Lists stays the same far more reliably, after an erase, after a missed raid night and on a busy
-evening. CrownFall is also stricter about whose word it takes.
+This update is all about syncing. Everyone in the guild should now see the same Lists, even after someone misses a
+raid or the guild master erases everything and starts over.
 
-*Heads up:*
+*Before you update:*
 
-- *Update whenever it suits you. 0.5.0 and 0.4.2 work together in the same raid, so it doesn't matter who goes first.*
-- *If someone is stuck on old Lists, those go by themselves once that person has 0.5.0 and an officer on 0.5.0 is
-  online.*
-- *Settings, under Officers' copies, says Missed an erase or trim next to an officer whose older CrownFall is stuck.*
+- *Update whenever you like. 0.5.0 works with 0.4.2, so your raid doesn't have to update at the same time.*
+- *If someone is stuck on old Lists, have them update, then log in while an officer who also has 0.5.0 is online. It
+  fixes itself.*
+- *To see if an officer is stuck on an older version, look at Officers' copies in Settings. It says Missed an erase or
+  trim next to their name.*
 
 New:
 
-- **An erase or trim you can decide on.** If an erase of all Lists and history, or a trim of the Log, reaches an
-  officer's copy and nobody online can confirm it, it shows at the top of the Log page with who signed it off. Take it
-  or leave it out. It asks once more before anything goes. If you do nothing, it waits for an officer who has it.
-- **A warning before an import erases your Lists.** If the string you're importing starts from an erase or a trimmed
-  Log, the import says so before anything else, with who signed it off.
-- **A line in chat when old Lists go.** If your guild erased everything while you were offline, your chat says so when
-  your copy catches up. It also says so if a Raid you were running went with the old Lists.
-- **A note when there's a newer CrownFall.** The bottom of the window says so until you've updated. Before, it was easy
-  to miss in chat. It goes by what the officers' copies have.
-- **The messages between copies, for a bug report.** If something didn't arrive, Copy the messages in Settings, under
-  Export, lists what kind your copy sent and received, when, and how long each took. It never shows what they say.
-  Type /cf messages to see them in chat as they come and go.
+- **Officers can accept or skip an erase.** If your guild erased its Lists or trimmed the Log and nobody online can
+  confirm it, officers now see it at the top of the Log page, along with who signed off. Press Take the erase or Leave
+  it out. If you do nothing, it waits until an officer who has it logs in.
+- **Import warning.** CrownFall now warns you if the string you're importing would erase your current Lists.
+- **Chat message when your Lists are replaced.** If your guild erased everything while you were offline, you'll see a
+  message in chat explaining why your old Lists are gone.
+- **Update reminder.** When an officer has a newer version of CrownFall, the bottom of the window tells you until you
+  update. Before, it was only a chat message that was easy to miss.
+- **Sync log for bug reports.** If something didn't reach everyone, go to Settings, then Export, and press Copy the
+  messages. It lists what was sent and when, but not what was in it. You can also type /cf messages to watch it live
+  in chat.
 
 Changed:
 
-- **Entries waiting for an officer.** Each now shows its date and time, eight at a time, with changes to who counts as
-  an officer first. Take them and Leave them out are for the ones on screen. What you leave out stays out, unless an
-  officer's copy has it.
-- **An erase waits for your call.** If your guild's erase reaches you while you're running a call for bids, it waits
-  until you've awarded the item, or a few minutes after the call.
-- **A new install is ready much sooner.** It gets your guild's Lists and Log in fewer messages than before, and when
-  several officers are online, their copies share the sending. One officer on 0.5.0 already helps, and each one more
-  makes it quicker.
-- **CrownFall is stricter about other copies.** It checks more carefully who sent a change and who signed off on an
-  erase before it takes either.
+- **Much faster sync for new installs.** It takes fewer messages, and officers who are online now share the work. One
+  officer on 0.5.0 already helps, and more make it faster.
+- **Clearer list of changes waiting for an officer.** You now see the date and time of each one, eight at a time.
+  Anything you leave out stays out, unless another officer has it.
+- **An erase won't interrupt your call for bids.** It waits until you've awarded the item, or a few minutes at most.
+- **Stricter checks.** CrownFall checks more carefully who made a change and who signed off on an erase.
 
 Fixed:
 
-- **Old Lists that stayed after an erase.** If someone was offline when the guild master used Erase all Lists and
-  history, their copy could keep showing the old Lists for good, next to new ones with the same name. It even said it
-  was up to date. Now the old Lists go by themselves once an officer who has the erase is online, whether or not they
-  signed off on it, and the new Lists come in after them. If no such officer is online, five raiders who have the
-  erase are enough. Trim the Log works the same way.
-- **Missed changes that waited on certain officers.** If you missed a raid night, your copy could keep the old Lists
-  until the officer who recorded the changes was online, or three officers at once. Changes by someone who has since
-  left the guild could wait even longer. Now any officer who has them is enough. The same goes for sign-offs.
-- **A Need that arrived late.** While your copy was sending someone what they missed, your own Need could wait behind
-  it for half a minute, or not make it before the call closed. Calls for bids and Awards could wait the same way. Now
-  those go right away, and what someone missed goes in between. After a long time away, catching up can take a few
-  minutes.
-- **Changes that arrived late on a busy evening.** While an officer's copy was sending someone what they missed, that
-  officer's own changes could take minutes to reach everyone. Now they go ahead of it, usually within seconds.
-- **Changes that passed by while you logged in.** If one copy was sending changes to someone just as you logged in,
-  yours could miss the ones already on their way until it asked again later. Now it gets them with the rest.
-- **Copies that stayed behind.** If the copy sending you what you missed went into a fight or offline, yours could
-  stay behind until something else changed. Now it asks again within a minute or two, until it has everything.
-- **Old changes that never arrived.** A copy that lacked one change from days ago could take ten minutes to get it, or
-  in some cases never did, and still said it was up to date. Now it says it's behind and gets it within a few minutes.
-- **Too many messages after a boss fight.** If someone logged in while the raid was fighting, every copy in the raid
-  could send them the same changes once the fight ended. Now one or two do.
-- **New officers who didn't count yet.** When someone was promoted while you were online, your copy could keep
-  treating them as a raider until you logged in again. Now it notices within a minute or so.
-- **A hitch while catching up.** A long line of missed changes could hold the game up for a few seconds. Now they come
-  in small parts.
-- **Changing guilds.** After you joined another guild, CrownFall could keep counting your old guild's officers and
-  copies until you logged in again.
-- **A damaged entry could stop the Log page from opening.** Now it shows as much of it as it can read.
+- **Old Lists that wouldn't go away.** If you were offline when the guild master erased everything, you could keep the
+  old Lists forever while CrownFall said you were up to date. They now clear when an officer who has the erase is
+  online, or five raiders who have it. Trimming the Log had the same problem.
+- **Missing changes after a missed raid.** You could be stuck on old Lists until the officer who made the changes was
+  online. Now any officer who has them can send them to you. The same goes for sign-offs.
+- **Late Needs.** If your game was busy syncing someone else, your Need could show up half a minute late or miss the
+  call. Calls for bids and Awards could be late too. They now go out right away.
+- **Slow updates on busy nights.** An officer's changes could take minutes to reach everyone while they were syncing
+  someone. It now usually takes seconds.
+- **Missing changes right after logging in.** If you logged in while someone else was syncing, you could miss part of
+  it.
+- **Sync stopping halfway.** If the person syncing you went into combat or logged off, you could be left behind. It
+  now tries again within a minute or two.
+- **Saying "Up to date" when you weren't.** If you were missing a change from days ago, CrownFall could take a long
+  time to notice, or never did. It now catches this and fixes it within a few minutes.
+- **Too many messages after a boss fight.** If someone logged in during a fight, the whole raid could try to sync them
+  at once when it ended.
+- **New officers not showing as officers.** If someone was promoted while you were online, you had to log in again for
+  CrownFall to notice. It now takes about a minute.
+- **Stutter while syncing.** Getting a lot of changes at once could freeze the game for a few seconds.
+- **Switching guilds.** CrownFall could keep counting officers from your old guild until you logged in again.
+- **Log page not opening.** One damaged entry could stop the whole page from loading.
 
 ## 0.4.2 (10 Dec 2026)
 
