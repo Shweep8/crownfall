@@ -458,6 +458,9 @@ function Raid.Item(idOrLink)
 	return it
 end
 
+-- For a Log line that has only an item's ID (Codec uses no WoW API)
+C.NameOfItem = function(id) local it = Raid.Item(id); return it and it.name end
+
 -- What kind of item it is, in the game's words: "One-Handed Swords", "Cloth shoulder", "Trinket". A tier token says
 -- which classes it's for, as its Classes line has them: "Tier token: Warrior, Shaman, Warlock" (0.4.2)
 function Raid.ItemKind(it)

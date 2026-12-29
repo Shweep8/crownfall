@@ -2287,9 +2287,15 @@ function M.LMPanel(b, g, r)
 		b:Button(l.name, function()
 			M.pick[up.key] = l.id
 			M.lid = l.id
-			if E.UsualList(g, r.set, up.item) ~= l.id and up.item.id then ns.Record("ChangeSetting", "usual", { item = up.item.id, list = l.name }) end
+			if E.UsualList(g, r.set, up.item) ~= l.id and up.item.id then
+				-- remembered for the item, for the whole guild; the List its kind goes to anyway needs no remembering. Chat
+				-- says so, since a guild asked for it without knowing it was there (decision 210)
+				local e = ns.Record("SetItemList", up.item, E.UsualList(g, r.set, up.item, true) ~= l.id and l.name or nil)
+				if e then ns.Print(C.Describe(g, e)) end
+			end
 			M.Dirty()
-		end, { h = 24, style = "pill", selected = l.id == lid, minW = 50, gap = 6, wrap = true, disabled = Sync.call and Sync.call.key == up.key and Sync.call.open })
+		end, { h = 24, style = "pill", selected = l.id == lid, minW = 50, gap = 6, wrap = true, disabled = Sync.call and Sync.call.key == up.key and Sync.call.open,
+			tipTitle = l.name, tip = L["CrownFall remembers the List you pick for this item, for the whole guild. You can change it on the Loot tab in Settings."] })
 	end
 	b:EndRow()
 	local call = Sync.call
@@ -2672,7 +2678,8 @@ function M.RaiderPanel(b, g, r)
 		local card = b:Custom("lootcard", M.MakeCard, 48, { after = 4 })
 		card:Fill(item, true, item and E.IsLC(g, item))
 		UI.Tip(card, nil, nil)
-		b:Dim(string.format(L["%s List"], call.list or "?"))
+		local among = D.AmongClasses(g, call)
+		b:Dim(among and string.format(L["%s List, %s among this item's classes"], call.list or "?", C.Ordinal(among)) or string.format(L["%s List"], call.list or "?"))
 		if tag then
 			local t = UI.TAGS[tag]
 			b:Row(22)
@@ -3840,7 +3847,7 @@ end
 function M.Settings(b, g)
 	M.sub = M.sub or ns.you.settingsTab or "guild"
 	if M.sub == "guild" then M.GuildSettings(b, g)
-	elseif M.sub == "lc" then M.AddSpecial(b, g); M.LCSettings(b, g); M.LootRules(b, g); M.KindSettings(b, g)
+	elseif M.sub == "lc" then M.AddSpecial(b, g); M.LCSettings(b, g); M.LootRules(b, g); M.ItemLists(b, g); M.KindSettings(b, g)
 	elseif M.sub == "you" then M.YouSettings(b, g)
 	else M.ExportSettings(b, g) end
 end
@@ -4332,7 +4339,74 @@ function M.AddSpecial(b, g)
 	b:Button(L["Make it LC"], function() with(function(it) return M.MarkLC(it, true) end) end, { h = 26, disabled = fight() })
 	b:Button(L["Always include"], function() with(function(it) return M.SetLootRule(it, "always") end) end, { h = 26, disabled = fight() })
 	b:Button(L["Always skip"], function() with(function(it) return M.SetLootRule(it, "never") end) end, { h = 26, disabled = fight() })
+	-- decision 210: its own List, picked from the guild's
+	b:Button(L["Send to a List"], function(self)
+		if not Raid.Item(M.itemText) then ns.Print(M.Why("unknown-item")); return end
+		M.ItemListMenu(self, g, Raid.Item(M.itemText), function(list) with(function(it) return M.SetItemList(it, list) end) end)
+	end, { h = 26, disabled = fight(), icon = UI.ICON.down, iconSize = 10 })
 	b:EndRow()
+end
+
+-- The names of the guild's Lists, each once, for a menu
+local function listNames(g)
+	local names, seen = {}, {}
+	for _, set in ipairs(E.SetsInOrder(g, false)) do
+		for _, l in ipairs(E.SetLists(g, set.id)) do
+			if not seen[l.name:lower()] then seen[l.name:lower()] = true; names[#names + 1] = l.name end
+		end
+	end
+	table.sort(names)
+	return names
+end
+
+-- An item's own List (decision 210; asked for on GitHub, issue 8): list nil, and it goes by its kind again
+function M.SetItemList(item, list)
+	local e = act("SetItemList", item, list)
+	if e then ns.Print(C.Describe(G(), e)) end
+	return e
+end
+function M.ItemListMenu(anchor, g, item, pick)
+	local now = g.settings.usual[tostring(item.id)]
+	local items = { { title = true, text = C.ItemName(item) } }
+	for _, n in ipairs(listNames(g)) do
+		local isNow = type(now) == "string" and now:lower() == n:lower()
+		items[#items + 1] = { text = n, checked = isNow, radio = true, fn = function() if not isNow then pick(n) end end }
+	end
+	if #items == 1 then items[2] = { text = L["No Lists yet"], disabled = true } end
+	UI.Menu(anchor, items, 180)
+end
+
+-- The items that have one, with where each goes. One whose List is the one its kind goes to anyway isn't shown.
+function M.ItemLists(b, g)
+	b:Section(L["Items with their own List"], { tip = L["These items go to the List picked here, whatever kind of item they are. Picking another List for an item during a Raid adds it here too. If a List Set doesn't have that List, the item goes where its kind goes."] })
+	local rows = {}
+	for id, list in pairs(g.settings.usual) do
+		local item = Raid.Item(tonumber(id)) or { id = tonumber(id) or id }
+		local kind = E.UsualListName(g, item, true)
+		if type(list) == "string" and list ~= "" and not (kind and kind:lower() == list:lower()) then
+			rows[#rows + 1] = { id = id, item = item, list = list, name = C.ItemName(item) or id }
+		end
+	end
+	table.sort(rows, function(x, y) if x.name ~= y.name then return x.name < y.name end return x.id < y.id end)
+	b:BoxStart("group", { padX = 10, padY = 8, gap = 12 })
+	if #rows == 0 then b:Text(L["No items here yet."], { color = T.dim, font = "small" }) end
+	for i, x in ipairs(rows) do
+		if i > 1 then b:Rule({ color = T.sep }) end
+		b:Row(28)
+		b:Icon(x.item, 26)
+		local qr, qg, qb = Raid.QualityColor(x.item.q)
+		b:Text(x.name, { font = "bold", color = { qr, qg, qb } })
+		if canAct() then
+			b:Button(L["Remove"], function() M.SetItemList(x.item, nil) end,
+				{ h = 26, right = true, disabled = fight(), tip = L["It goes to its usual List again."] })
+			b:Button(x.list, function(self) M.ItemListMenu(self, g, x.item, function(list) M.SetItemList(x.item, list) end) end,
+				{ w = 110, h = 26, right = true, icon = UI.ICON.down, iconSize = 10, disabled = fight() })
+		else
+			b:Text(x.list, { right = true })
+		end
+		b:EndRow()
+	end
+	b:BoxEnd()
 end
 
 function M.LCSettings(b, g)
@@ -4384,15 +4458,9 @@ function M.KindSettings(b, g)
 	end
 	b:Row(16)
 	b:Dim(L["Which List each kind of item goes to."])
-	b:InfoTip(L["Kinds of items"], L["If a List Set doesn't have the List picked here, the item goes to its usual List: weapons to Weapon, armor to Armor, tokens to Tier. An item an officer moved by hand stays where they put it."])
+	b:InfoTip(L["Kinds of items"], L["If a List Set doesn't have the List picked here, the item goes to its usual List: weapons to Weapon, armor to Armor, tokens to Tier. Items with their own List go there instead."])
 	b:EndRow()
-	local names, seen = {}, {}
-	for _, set in ipairs(E.SetsInOrder(g, false)) do
-		for _, l in ipairs(E.SetLists(g, set.id)) do
-			if not seen[l.name:lower()] then seen[l.name:lower()] = true; names[#names + 1] = l.name end
-		end
-	end
-	table.sort(names)
+	local names = listNames(g)
 	local can = canAct()
 	b:BoxStart("group", { padX = 12, padY = 8, gap = 6 })
 	-- three columns where they fit, else two; the dropdowns line up down each column

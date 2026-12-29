@@ -68,7 +68,7 @@ Main.Render()
 -- ---------------------------------------------------------------- Loot
 open("lc")
 check(tipSays("LC means loot council: officers decide who gets these items. The winner still drops to the bottom, like any Award. Change the list any time, except for an item that's up for bids. Legendary items are LC too while Make legendary items LC is checked on the Guild tab."), "L1: LC items' (i)")
-check(tipSays("If a List Set doesn't have the List picked here, the item goes to its usual List: weapons to Weapon, armor to Armor, tokens to Tier. An item an officer moved by hand stays where they put it."), "L2: Kinds of items' (i)")
+check(tipSays("If a List Set doesn't have the List picked here, the item goes to its usual List: weapons to Weapon, armor to Armor, tokens to Tier. Items with their own List go there instead."), "L2: Kinds of items' (i)")
 check(tipSays("Loot at Rare or better joins the loot queue, as set on the Guild tab. Always include: the item joins whatever its quality, like a sought-after blue. Always skip: it never joins, like a crafting material nobody bids on. Change these any time. They count for loot from then on."), "L3: Loot exceptions' (i)")
 noSemicolons("Loot")
 
