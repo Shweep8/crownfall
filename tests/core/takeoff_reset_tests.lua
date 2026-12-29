@@ -65,7 +65,7 @@ do
 	check(#G.settings.officerRanks == 3, "who counts as an officer stays")
 	check(G.asks[ask.id].done == done.id, "the ask is done")
 	check(C.SignOffLine(G, G.byId[ask.id]):find("asked to reset the guild's settings", 1, true), "the Log says what was asked")
-	check(C.SignOffLine(G, done):find("back to how CrownFall starts", 1, true), "and what the third sign-off did")
+	check(C.SignOffLine(G, done):find("the guild's settings are back to default", 1, true), "and what the third sign-off did")
 	E.Rebuild(G, T0 + 50)
 	check(G.settings.topN == E.DEFAULTS.topN and #G.settings.officerRanks == 3, "a rebuild gives the same")
 	-- a setting changed while the ask was open is reset too: the defaults the ask named
@@ -110,7 +110,7 @@ do
 	check(not G.listSets[sid].members[pid] and not onAnyList(G, sid, pid), "three officers: off every List of the set")
 	check(G.players[pid] ~= nil, "the Player stays known")
 	local line = C.SignOffLine(G, done)
-	check(line:find("is off every List of Deadmines", 1, true) and line:find("They were", 1, true), "the Log says so, and where they stood")
+	check(line:find("is removed from every List in Deadmines", 1, true) and line:find("They were", 1, true), "the Log says so, and where they stood")
 	check(C.SignOffLine(G, G.byId[ask.id]):find("Reason: left the guild", 1, true), "the ask carries the reason")
 	local before = orders(G, sid)
 	E.Rebuild(G, T0 + 30)

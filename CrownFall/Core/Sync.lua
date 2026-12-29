@@ -25,8 +25,8 @@ Sync.MESSAGES = 300
 Sync.watching = false -- each one is shown in chat too
 local traffic = {}
 local KIND = {
-	H = L["hello"], Q = L["asks for what's missing"], R = L["asks for certain entries"], S = L["will answer"], J = L["helps answer"], E = L["catch-up"],
-	Y = L["asks for an officer's word"], O = L["an officer's word"], V = L["CrownFall version"],
+	H = L["hello"], Q = L["request for missing changes"], R = L["request for certain changes"], S = L["offer to send"], J = L["offer to help send"], E = L["missing changes"],
+	Y = L["request to confirm"], O = L["confirmation"], V = L["CrownFall version"],
 	C = L["call for bids"], K = L["got the call"], A = L["Need or Pass"], B = L["Need or Pass, passed on"], P = L["Need, added by the Loot Master"],
 	X = L["call closed"], Z = L["call reset"], W = L["call waits for combat"], U = L["call goes on after combat"],
 }
@@ -417,7 +417,7 @@ Sync.CheckCopies = Sync.AskNow
 
 -- How long until you can ask again, in words (decision 165: it said "1 seconds")
 function Sync.AgainIn(n)
-	return n == 1 and L["You can ask again in 1 second."] or string.format(L["You can ask again in %d seconds."], n)
+	return n == 1 and L["You can sync again in 1 second."] or string.format(L["You can sync again in %d seconds."], n)
 end
 
 -- One ask from each person in ANSWER_EVERY seconds: true when this one is passed over
@@ -1120,7 +1120,7 @@ takeEntries = function(G, sender, rid, list, began, tight)
 		if E.Key(prev.rec) ~= E.Key(e.rec) and math.abs((prev.t or 0) - e.t) < E.CLASH_WINDOW and ns.AmOfficer() then
 			local cur = G.settingBy[e.key]
 			local name = C.SettingWords(e.key, nil)
-			ns.Print(string.format(L["%s and %s both changed %s at about the same time. %s's change came later, so it's in force. Both are in the Log."],
+			ns.Print(string.format(L["%s and %s both changed %s at about the same time. %s's change came later, so that's the one in use. Both are in the Log."],
 				prev.rec or "?", e.rec or "?", name, cur and cur.rec or "?"))
 		end
 	end
@@ -1381,8 +1381,8 @@ local function sayErased()
 	local G = ns.Guild()
 	local start = G and E.StartOf(G)
 	if not start or start.mode == "keep" or not hadLog or ns.Now() - start.t < 120 then return end
-	ns.Print(string.format(L["Your guild erased all Lists and history on %s, and your copy had missed it. The old Lists are gone now. The new ones come in by themselves."], ns.Day(start.t)))
-	if hadRaid then ns.Print(L["The Raid you were running was on the old Lists, so it's gone too. Start one again once the new List Set is here."]) end
+	ns.Print(string.format(L["Your guild erased all Lists and history on %s, and you hadn't gotten the update. Your old Lists are gone now, and the new ones will sync automatically."], ns.Day(start.t)))
+	if hadRaid then ns.Print(L["The Raid you were running used the old Lists, so it's gone too. Start a new one once the new List Set shows up."]) end
 end
 ns.Listen("Entry", function()
 	if noteStart() and startWas then sayErased(); askSinceStart() end

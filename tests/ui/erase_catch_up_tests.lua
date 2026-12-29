@@ -91,7 +91,7 @@ G.held[so.id], G.from[so.id] = nil, nil
 
 -- Kael's copy answers Ada's hello; Kael signed nothing
 hello("Kael Dusk", B)
-check(foot() == "Behind the officers' copies", "Kael's copy started over, Ada's didn't: hers is behind (" .. foot() .. ")")
+check(foot() == "Missing some changes", "Kael's copy started over, Ada's didn't: hers is behind (" .. foot() .. ")")
 check(Sync.CopyState(Sync.copies[E.Key("Kael Dusk")]) == "ahead", "and Kael's has more than hers")
 M.Advance(61)
 hello("Kael Dusk", B)

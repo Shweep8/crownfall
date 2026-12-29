@@ -49,7 +49,7 @@ check(#M.Find(CrownFallMain, "^Start Raid") == 0, "and no Start Raid")
 -- Where you stand (decision 139): with everyone here, each List gives one Position; "among Present" only when it differs
 check(M.Texts(CrownFallMain):find("3rd of 5", 1, true) and not M.Texts(CrownFallMain):find("among Present", 1, true),
 	"everyone's Present, so it says 3rd of 5 and no more")
-check(M.Texts(CrownFallMain):find("Read-only. Your officers keep these Lists.", 1, true), "a raider's Read-only line stays on the page")
+check(M.Texts(CrownFallMain):find("Read-only. Only officers can change these Lists.", 1, true), "a raider's Read-only line stays on the page")
 local armorList = E.ListByName(G, set.set.id, "Armor")
 local ahead = G.lists[armorList].order[1]
 G.raids[start.raid].status[ahead] = "A"   -- as if the first on Armor were marked Absent: only the picture is checked here
@@ -120,7 +120,7 @@ ns.Sync:OnComm("CrownFall", "Z|c2", "PARTY", "Bram-Oakhart")
 M.Advance(0.3)
 check(not CrownFallNeedOrPass:IsShown(), "a reset closes the window")
 check(ns.Dialogs.MyTag() == "reset", "Bids reset")
-check(M.Texts(CrownFallMain):find("Bram Oakhart reset the bids, so everyone answers again when the new call comes.", 1, true), "with who reset them")
+check(M.Texts(CrownFallMain):find("Bram Oakhart reset the bids, so you'll answer again on the next call for bids.", 1, true), "with who reset them")
 
 -- the Waitlist isn't asked (decision 83)
 local me = E.PlayerOfChar(G, "Cora Vell")

@@ -73,7 +73,7 @@ M.SetGroup({ roster[3], roster[4], roster[5] }, true)
 M.Advance(1)
 t = page()
 check(t:find("Who's here tonight in Deadmines.", 1, true), "in Cass's group with Shadowfang picked: the page says Deadmines")
-check(t:find("Read-only. Your officers set these.", 1, true), "read-only, as before")
+check(t:find("Read-only. Only officers can change these.", 1, true), "read-only, as before")
 
 -- 3. Ada runs her own Raid on Deadmines: Pia, in Bram's Shadowfang Raid, says so and has no buttons
 Main.sid = sa

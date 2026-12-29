@@ -381,7 +381,7 @@ function MM.Render()
 			if note then b:Text(note, { font = "small", color = T.gem2 }) end
 			if top and up and call.key == up.key then
 				b:Button(string.format(L["Award to %s"], E.First(E.PlayerName(g, top)) or "?"), function() ns.Main.DoAward(g, mine, up, call, top) end,
-					{ style = "primary", h = 26, disabled = call.open or locked, why = call.open and L["Award waits while the call is open. Close now ends it early."] or nil })
+					{ style = "primary", h = 26, disabled = call.open or locked, why = call.open and L["You can award once the call closes. Close now ends it early."] or nil })
 			end
 			-- the Loot Master is asked too (decision 52): their own window comes back from here (self-audit C9)
 			if ns.Main.CanShowNP() then b:Button(L["Show Need or Pass"], function() D.NeedOrPass(true) end, { h = 26, disabled = locked }) end
@@ -407,7 +407,7 @@ function MM.Render()
 					b:Dim(L["The call is closed."])
 				end
 			elseif tag == "reset" then
-				b:Dim(string.format(L["%s reset the bids, so everyone answers again when the new call comes."], Sync.lastReset.by or "?"))
+				b:Dim(string.format(L["%s reset the bids, so you'll answer again on the next call for bids."], Sync.lastReset.by or "?"))
 			end
 		end
 		-- the top Present Players of the chosen List

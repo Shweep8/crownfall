@@ -221,8 +221,8 @@ function ns.SetAside(G, now)
 	if n + dropped > 0 then ns.Check("saved entries readable", false, n .. " set aside, " .. dropped .. " dropped") end
 	if n > 0 then
 		ns.After(10, function()
-			ns.Print(n == 1 and L["A damaged entry in the saved data was set aside so the rest could load. Nothing else changed."]
-				or string.format(L["%d damaged entries in the saved data were set aside so the rest could load. Nothing else changed."], n))
+			ns.Print(n == 1 and L["CrownFall skipped a damaged entry in your save file so the rest could load. Nothing else changed."]
+				or string.format(L["CrownFall skipped %d damaged entries in your save file so the rest could load. Nothing else changed."], n))
 		end)
 	end
 	return n
@@ -281,8 +281,8 @@ local function finishCheck(job)
 	for i = #G.log, j + 1, -1 do G.log[i] = nil end
 	E.Rebuild(G, ns.Now())
 	ns.Check("saved file check", false, string.format("%d of %d checked didn't match, set aside", #ids, job.checked))
-	ns.Print(#ids == 1 and L["Your saved file was changed outside the game, so 1 entry was set aside. CrownFall is asking the other copies for the real one."]
-		or string.format(L["Your saved file was changed outside the game, so %d entries were set aside. CrownFall is asking the other copies for the real ones."], #ids))
+	ns.Print(#ids == 1 and L["Your save file was edited outside the game, so CrownFall skipped 1 entry. It's asking your guild for the original."]
+		or string.format(L["Your save file was edited outside the game, so CrownFall skipped %d entries. It's asking your guild for the originals."], #ids))
 	-- twelve to a message (Sync.Fetch), a couple of seconds apart
 	for k = 0, math.ceil(#ids / 12) - 1 do
 		ns.After(k * 2, function() if ns.Sync and ns.Guild() == G then ns.Sync.Fetch(ids) end end)
@@ -500,7 +500,7 @@ function ns.FlushImports()
 		if a and a.done then
 			G.imports[hash] = nil
 			n = n + ns.AddEntries(log, true)
-			ns.Print(string.format(L["Every sign-off is in, so %s's string joined the Log, with %s new to your copy."], tostring(a.from or "?"), ns.Codec.Entries(n)))
+			ns.Print(string.format(L["Every sign-off is in, so %s's string was imported, with %s you didn't have."], tostring(a.from or "?"), ns.Codec.Entries(n)))
 		elseif not a or not E.AskOpen(a, ns.Now()) then
 			if a then G.imports[hash] = nil end
 		end

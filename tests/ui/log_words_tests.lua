@@ -35,7 +35,7 @@ check(has(tips(), "Times follow your game clock, set to realm time and 24-hour. 
 -- an entry waiting for an officer to confirm it
 local unverified = Sync.Unverified
 Sync.Unverified = function() return { { e = G.log[1] } } end
-check(has(texts(), "They came from another copy. Each joins the Log once an officer who has it is online. Check who recorded what, then take them or leave them out."), "G1: entries waiting to be confirmed")
+check(has(texts(), "Someone else's CrownFall sent these. Each one is added to the Log once an officer who has it is online. You can also check who recorded what, then accept or skip them yourself."), "G1: entries waiting to be confirmed")
 Sync.Unverified = unverified
 Main.log.every, Main.log.find = true, "solo night"
 local t = texts()
@@ -63,11 +63,11 @@ local reset = { k = "setting", reset = true, vals = { answerTime = 60, missedOn 
 check(says(reset) == "The guild's settings reset to the defaults. Keep track of missed weeks: on, Time to answer Need or Pass (seconds): 60.", "E10: a reset, no semicolons: " .. says(reset))
 
 -- ---------------------------------------------------------------- sign-off lines
-check(has(says({ k = "ask", what = "fresh-start", rec = "Ada Brightwater", n = 1200, id = "z1" }), "The rest of the Log, 1200 entries, goes from every copy."), "S1: trim the Log")
-check(has(says({ k = "ask", what = "import", rec = "Bram Oakhart", from = "Cora Vell", n = 1, id = "z2" }), "Bram Oakhart asked to import Cora Vell's string, with 1 entry new to their Log."), "S2: import, one entry")
+check(has(says({ k = "ask", what = "fresh-start", rec = "Ada Brightwater", n = 1200, id = "z1" }), "The rest of the Log, 1200 entries, is deleted for everyone."), "S1: trim the Log")
+check(has(says({ k = "ask", what = "import", rec = "Bram Oakhart", from = "Cora Vell", n = 1, id = "z2" }), "Bram Oakhart asked to import Cora Vell's string, with 1 entry they didn't have."), "S2: import, one entry")
 local ask = says({ k = "ask", what = "reset-settings", rec = "Ada Brightwater", id = "z3", vals = reset.vals, was = reset.was })
-check(has(ask, "Ada Brightwater asked to reset the guild's settings. Every setting but Who counts as an officer and Sign-offs needed goes back to how CrownFall starts."), "S3: reset, the settings named exactly")
-check(has(ask, "What goes back: Keep track of missed weeks: on, Time to answer Need or Pass (seconds): 60."), "S4: and no semicolons")
+check(has(ask, "Ada Brightwater asked to reset the guild's settings. Every setting goes back to default, except Who counts as an officer and Sign-offs needed."), "S3: reset, the settings named exactly")
+check(has(ask, "Back to default: Keep track of missed weeks: on, Time to answer Need or Pass (seconds): 60."), "S4: and no semicolons")
 G.asks = G.asks or {}
 G.asks.fa = { what = "delete-set", name = "Old Raid", signs = { { id = "s0" }, { id = "s1" } }, need = 3 }
 check(says({ k = "sign", ask = "fa", id = "s1", rec = "Bram Oakhart" }) == "Bram Oakhart signed off on deleting Old Raid for good (2 of 3).", "S5: a sign-off")
@@ -76,7 +76,7 @@ G.asks.fa = nil
 
 -- ---------------------------------------------------------------- what an import would add
 local summary = C.ImportSummary(G, { { id = "new1", k = "note", rec = "Bram Oakhart", t = M.now } }, 0)
-check(has(summary, "1 entry in it, and 1 new to your Log."), "I1: one entry, no semicolons")
+check(has(summary, "It has 1 entry, with 1 new to you."), "I1: one entry, no semicolons")
 local startOf, before = E.StartOf, E.Before
 E.StartOf, E.Before = function() return {} end, function(e) return e.old end
 summary = C.ImportSummary(G, { { id = "old1", k = "note", rec = "Bram Oakhart", t = M.now, old = true } }, 0)

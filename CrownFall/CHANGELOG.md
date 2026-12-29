@@ -1,6 +1,6 @@
 # CrownFall changelog
 
-## 0.5.0 (27 Dec 2026)
+## 0.5.0 (28 Dec 2026)
 
 This update is all about syncing. Everyone in the guild should now see the same Lists, even after someone misses a
 raid or the guild master erases everything and starts over.
@@ -10,21 +10,21 @@ raid or the guild master erases everything and starts over.
 - *Update whenever you like. 0.5.0 works with 0.4.2, so your raid doesn't have to update at the same time.*
 - *If someone is stuck on old Lists, have them update, then log in while an officer who also has 0.5.0 is online. It
   fixes itself.*
-- *To see if an officer is stuck on an older version, look at Officers' copies in Settings. It says Missed an erase or
+- *To see if an officer is stuck on an older version, look at Officer sync in Settings. It says Missed an erase or
   trim next to their name.*
 
 New:
 
 - **Officers can accept or skip an erase.** If your guild erased its Lists or trimmed the Log and nobody online can
-  confirm it, officers now see it at the top of the Log page, along with who signed off. Press Take the erase or Leave
-  it out. If you do nothing, it waits until an officer who has it logs in.
+  confirm it, officers now see it at the top of the Log page, along with who signed off. Press Accept the erase or
+  Skip it. If you do nothing, it waits until an officer who has it logs in.
 - **Import warning.** CrownFall now warns you if the string you're importing would erase your current Lists.
 - **Chat message when your Lists are replaced.** If your guild erased everything while you were offline, you'll see a
   message in chat explaining why your old Lists are gone.
 - **Update reminder.** When an officer has a newer version of CrownFall, the bottom of the window tells you until you
   update. Before, it was only a chat message that was easy to miss.
 - **Sync log for bug reports.** If something didn't reach everyone, go to Settings, then Export, and press Copy the
-  messages. It lists what was sent and when, but not what was in it. You can also type /cf messages to watch it live
+  sync log. It lists what was sent and when, but not what was in it. You can also type /cf messages to watch it live
   in chat.
 
 Changed:
@@ -32,7 +32,9 @@ Changed:
 - **Much faster sync for new installs.** It takes fewer messages, and officers who are online now share the work. One
   officer on 0.5.0 already helps, and more make it faster.
 - **Clearer list of changes waiting for an officer.** You now see the date and time of each one, eight at a time.
-  Anything you leave out stays out, unless another officer has it.
+  Anything you skip stays out, unless another officer has it.
+- **Simpler wording.** Many buttons and messages now use plainer words. For example, Officers' copies in Settings is
+  now Officer sync, and Take off this List Set is now Remove from this List Set.
 - **An erase won't interrupt your call for bids.** It waits until you've awarded the item, or a few minutes at most.
 - **Stricter checks.** CrownFall checks more carefully who made a change and who signed off on an erase.
 

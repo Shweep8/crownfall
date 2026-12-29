@@ -175,7 +175,7 @@ do
 	local before = state(G, now)
 	local ask = assert(E.AskFreshStart(G, { me = GM, now = now, rank = 0 }))
 	check(ask.k == "ask" and ask.what == "fresh-start" and ask.n and ask.n > 0, "at 3, an ask")
-	check(C.Describe(G, ask):find("asked to trim the Log", 1, true) and C.Describe(G, ask):find("It takes 3 officers' sign-offs", 1, true), "the Log says what it keeps and what it takes: " .. C.Describe(G, ask))
+	check(C.Describe(G, ask):find("asked to trim the Log", 1, true) and C.Describe(G, ask):find("3 officers need to sign off, including the one who asked.", 1, true), "the Log says what it keeps and what it takes: " .. C.Describe(G, ask))
 	check(select(2, E.AskStartOver(G, { me = GM, now = now + 1, rank = 0 }, "Guild")) == "already-asked", "one way of starting again at a time")
 	check(select(2, E.AskFreshStart(G, { me = GM, now = now + 1, rank = 0 })) == "already-asked", "and one ask")
 	local s1 = assert(E.SignAsk(G, { me = BRAM, now = now + 2 }, ask.id))

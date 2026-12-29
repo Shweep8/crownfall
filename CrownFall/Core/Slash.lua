@@ -28,10 +28,10 @@ local HELP = {
 	"/cf: " .. L["open or close the window"],
 	"/cf list [List]: " .. L["print a List in chat"],
 	"/cf export: " .. L["open Settings' Export tab"],
-	"/cf sync: " .. L["ask the other copies for anything you're missing"],
-	"/cf checks: " .. L["what the game let CrownFall do so far"],
-	"/cf messages: " .. L["show each message between copies in chat, or stop"],
-	"/cf messages copy: " .. L["copy the last of them for a bug report"],
+	"/cf sync: " .. L["sync now"],
+	"/cf checks: " .. L["show what the game has allowed or blocked"],
+	"/cf messages: " .. L["turn the live sync log in chat on or off"],
+	"/cf messages copy: " .. L["copy the sync log for a bug report"],
 	"/cf version: " .. L["your CrownFall version"],
 }
 
@@ -50,7 +50,7 @@ SlashCmdList.CROWNFALL = function(msg)
 	elseif cmd == "sync" then
 		-- one ask in 30 seconds, the footer's refresh button and Check again included (decision 156)
 		local ok, why = ns.Sync.AskNow()
-		if ok then ns.Print(L["Asked the other copies for anything you're missing."])
+		if ok then ns.Print(L["Checking with your guild for anything you're missing."])
 		elseif why == "fight" then ns.Print(L["Not while in combat. Try again once combat ends."])
 		elseif why == "guild" then ns.Print(L["You're not in a guild."])
 		else ns.Print(ns.Sync.AgainIn(why)) end
@@ -63,8 +63,8 @@ SlashCmdList.CROWNFALL = function(msg)
 			elseif ns.Main then ns.Main.CopyMessages() end
 		else
 			ns.Sync.watching = not ns.Sync.watching
-			ns.Print(ns.Sync.watching and L["Each message your CrownFall sends or receives shows here now. Type /cf messages again to stop."]
-				or L["Messages don't show here any more."])
+			ns.Print(ns.Sync.watching and L["The sync log now shows here as it happens. Type /cf messages again to turn it off."]
+				or L["The live sync log is off."])
 		end
 	elseif cmd == "version" then
 		ns.Print(ns.VERSION)

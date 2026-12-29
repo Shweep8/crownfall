@@ -1,6 +1,6 @@
 -- The footer says it's in step and keeps the rest in the background (decision 169; Shweep, 9 Dec: "can't we just say
 -- it's sync'd and keep what is happening in the background?"). "Up to date as of" keeps its time between sessions, with
--- the day once it isn't today, so "No officer's copy heard from yet" is only for a copy that never heard from one. A
+-- the day once it isn't today, so "Not synced with an officer yet" is only for a copy that never heard from one. A
 -- raider's tooltip there says theirs catches up once an officer is online; an officer's says what it always did. Ada is
 -- a raider here, Bram an officer. A new session is stood in for by a logout and the session's own state cleared.
 -- Mock results, not the real game.
@@ -18,12 +18,12 @@ M.Advance(0.2)
 local win = CrownFallMain
 local function foot() ns.Main.SyncFoot(); return win.syncText.text or "" end
 local function tip() return win.syncHit.tipText or "" end
-local RAIDER = "No officer's CrownFall has said hello since you logged in. Yours catches up once an officer with CrownFall is online."
-local OFFICER = "No officer's CrownFall has said hello since you logged in. That's expected if you're the only officer online."
-local INSTEP = "That's when an officer's copy last had nothing yours was missing. CrownFall keeps your copy in step by itself."
+local RAIDER = "CrownFall hasn't heard from an officer since you logged in. You'll sync once an officer with CrownFall is online."
+local OFFICER = "CrownFall hasn't heard from another officer since you logged in. That's normal if you're the only one online."
+local INSTEP = "The last time CrownFall checked with an officer and you had everything. It syncs automatically."
 
 -- ---------------------------------------------------------------- a fresh copy
-check(foot() == "No officer's copy heard from yet", "a fresh copy has heard from no officer's copy (" .. foot() .. ")")
+check(foot() == "Not synced with an officer yet", "a fresh copy has heard from no officer's copy (" .. foot() .. ")")
 check(tip() == RAIDER, "a raider's tooltip says theirs catches up once an officer is online (" .. tip() .. ")")
 
 -- ---------------------------------------------------------------- Bram's copy says hello with what Ada's has
@@ -60,7 +60,7 @@ check(foot():find("^Up to date as of %a+ %d+ %a+ %d+:%d%d") ~= nil, "a day, a da
 check(tip() == INSTEP, "and the same tooltip")
 -- an officer's copy with more says so, as before
 Sync:OnComm("CrownFall", C.Pack("H", ns.VERSION, #G.log + 2, M.now, "abcdef12,12345678", "", "", ""), "GUILD", "Bram-Oakhart")
-check(foot() == "Behind the officers' copies", "an officer's copy with more: Behind (" .. foot() .. ")")
+check(foot() == "Missing some changes", "an officer's copy with more: Behind (" .. foot() .. ")")
 
 -- ---------------------------------------------------------------- an officer who never heard from one
 for k in pairs(Sync.copies) do Sync.copies[k] = nil end
@@ -72,7 +72,7 @@ check(ns.AmOfficer(), "Ada is the guild master now")
 Sync.inStepAt, G.syncedAt = nil, nil
 for k in pairs(Sync.copies) do Sync.copies[k] = nil end
 Sync.catching = nil
-check(foot() == "No officer's copy heard from yet", "never heard from one: No officer's copy heard from yet (" .. foot() .. ")")
+check(foot() == "Not synced with an officer yet", "never heard from one: Not synced with an officer yet (" .. foot() .. ")")
 check(tip() == OFFICER, "an officer's tooltip is as before (" .. tip() .. ")")
 
 for _, e in ipairs(M.errors) do print("error: " .. e) end

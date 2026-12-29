@@ -128,7 +128,7 @@ check(not win.syncBtn:IsEnabled(), "the round arrow is greyed until then")
 M.printed = {}
 SlashCmdList.CROWNFALL("sync")
 local said = false
-for _, p in ipairs(M.printed) do if p:find("You can ask again in %d+ seconds") then said = true end end
+for _, p in ipairs(M.printed) do if p:find("You can sync again in %d+ seconds") then said = true end end
 check(said, "/cf sync says when it can ask again")
 M.sent = {}
 M.Advance(10)
@@ -138,7 +138,7 @@ check(not sentAny("^Q|"), "/cf sync 10 seconds later asks nothing")
 M.Advance(20)
 ns.Main.SyncFoot()
 check(win.syncBtn:IsEnabled(), "30 seconds on, the round arrow can be pressed again")
-M.Click(win.foot, "Ask now")
+M.Click(win.foot, "Sync now")
 M.Advance(1)
 check(sentAny("^Q|"), "and pressing it asks")
 M.Advance(31)
@@ -163,15 +163,15 @@ local foot = function() return win.syncText.text or "" end
 check(foot():find("^Up to date as of %d"), "Bram's copy has all Ada's has: \"Up to date as of\" a time (" .. foot() .. ")")
 bramHello()
 ns.Main.SyncFoot()
-check(foot() == "Behind the officers' copies", "Bram's copy has more: \"Behind the officers' copies\" (" .. foot() .. ")")
+check(foot() == "Missing some changes", "Bram's copy has more: \"Missing some changes\" (" .. foot() .. ")")
 took = within(1.9, "^Q|")
 check(took and took <= 1.9, "and Ada's copy asks within two seconds (" .. tostring(took) .. ")")
 ns.Main.SyncFoot()
-check(foot() == "Asking the other copies", "then \"Asking the other copies\" (" .. foot() .. ")")
+check(foot() == "Checking for changes", "then \"Checking for changes\" (" .. foot() .. ")")
 local rid = Sync.myRequest
 from("Bram-Oakhart", "E|" .. rid .. "|" .. C.PackEntries({ E.Copy(more[1]) }))
 M.Advance(0.5)
-check(foot() == string.format("Catching up: %d of %d changes", #G.log, #BG.log), "one comes in: \"Catching up: " .. #G.log .. " of " .. #BG.log .. " changes\" (" .. foot() .. ")")
+check(foot() == string.format("Syncing: %d of %d changes", #G.log, #BG.log), "one comes in: \"Syncing: " .. #G.log .. " of " .. #BG.log .. " changes\" (" .. foot() .. ")")
 from("Bram-Oakhart", "E|" .. rid .. "|" .. C.PackEntries({ E.Copy(more[2]), E.Copy(more[3]) }))
 M.Advance(1.5)
 check(#G.log == #BG.log, "the rest come in")

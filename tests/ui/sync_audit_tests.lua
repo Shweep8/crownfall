@@ -54,7 +54,7 @@ do
 	check(next(G2.held) == nil, "a damaged held entry is dropped")
 	M.Advance(11)
 	local said = false
-	for _, p in ipairs(M.printed) do if p:find("A damaged entry in the saved data was set aside", 1, true) then said = true end end
+	for _, p in ipairs(M.printed) do if p:find("CrownFall skipped a damaged entry in your save file", 1, true) then said = true end end
 	check(said, "and CrownFall says so in chat")
 	G = G2
 end

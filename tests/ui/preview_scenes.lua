@@ -783,7 +783,7 @@ SCENES.tocheck = function() toCheck(); return CrownFallMain end
 SCENES.erasecheck = function() toCheck("erase"); return CrownFallMain end
 SCENES.eraseconfirm = function()
 	toCheck("erase")
-	M.Click(CrownFallMain, "^Take the erase$")
+	M.Click(CrownFallMain, "^Accept the erase$")
 	M.Advance(0.3)
 	return CrownFallMain
 end

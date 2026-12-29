@@ -173,7 +173,7 @@ M.Advance(Sync.AWARD_WAIT + 30)
 hello(CORA, Y)
 M.Advance(5)
 check(G.byId[so.id] ~= nil, "a few minutes after the call, it's done")
-check(printed("and your copy had missed it") and printed("The Raid you were running was on the old Lists"), "and Ada reads in chat what happened to the Lists and the Raid")
+check(printed("and you hadn't gotten the update") and printed("The Raid you were running used the old Lists"), "and Ada reads in chat what happened to the Lists and the Raid")
 
 -- ---------------------------------------------------------------- another guild
 hello(CORA, Y)

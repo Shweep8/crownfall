@@ -58,8 +58,8 @@ end
 M.printed = {}
 SlashCmdList.CROWNFALL("help")
 check(said("/cf: open or close the window") and said("/cf list [List]: print a List in chat")
-	and said("/cf export: open Settings' Export tab") and said("/cf sync: ask the other copies for anything you're missing")
-	and said("/cf checks: what the game let CrownFall do so far") and said("/cf version: your CrownFall version"), "C4 A: the help, with a colon for the dash")
+	and said("/cf export: open Settings' Export tab") and said("/cf sync: sync now")
+	and said("/cf checks: show what the game has allowed or blocked") and said("/cf version: your CrownFall version"), "C4 A: the help, with a colon for the dash")
 check(not said(" - "), "C4 A: no dashes")
 local guild = ns.Guild
 ns.Guild = function() return nil end
@@ -75,19 +75,19 @@ check(said("Not while in combat. Try again once combat ends."), "C2: /cf sync in
 Sync.requested, Sync.checked = nil, GetTime() - 29.5
 M.printed = {}
 SlashCmdList.CROWNFALL("sync")
-check(said("You can ask again in 1 second."), "C3: one second, not \"1 seconds\"")
+check(said("You can sync again in 1 second."), "C3: one second, not \"1 seconds\"")
 Sync.checked = GetTime() - 20
 M.printed = {}
 SlashCmdList.CROWNFALL("sync")
-check(said("You can ask again in 10 seconds."), "C3: ten seconds")
+check(said("You can sync again in 10 seconds."), "C3: ten seconds")
 
 -- ---------------------------------------------------------------- the window's tooltips (C3, W1 to W5)
 Sync.checked = GetTime() - 29.5
 Main.SyncFoot()
-check(has(win.syncBtn.tipText, "You can ask again in 1 second."), "C3: the round arrow's tooltip")
+check(has(win.syncBtn.tipText, "You can sync again in 1 second."), "C3: the round arrow's tooltip")
 Sync.checked = GetTime() - 60
 Main.SyncFoot()
-check(has(win.syncBtn.tipText, "Ask the other copies for anything yours is missing. You can ask once every 30 seconds."), "W5: Ask now")
+check(has(win.syncBtn.tipText, "Checks with your guild for anything you're missing. You can do this once every 30 seconds."), "W5: Ask now")
 check(has(win.mini.tipText, "Closes the window and opens the mini panel by the crown."), "W1: Minimize")
 local standing = Sync.Standing
 local function foot(kind, a, b)
@@ -95,9 +95,9 @@ local function foot(kind, a, b)
 	Main.SyncFoot()
 	return plain(win.syncHit.tipText)
 end
-check(has(foot("inStep", ns.Now()), "That's when an officer's copy last had nothing yours was missing. CrownFall keeps your copy in step by itself."), "W2: Up to date")
-check(has(foot("behind"), "An officer's copy has changes yours doesn't have yet. Yours asks for them by itself, or press the round arrow to ask now."), "W3: Behind")
-check(has(foot("unheard"), "No officer's CrownFall has said hello since you logged in. That's expected if you're the only officer online."), "W4: No officer's copy heard from yet")
+check(has(foot("inStep", ns.Now()), "The last time CrownFall checked with an officer and you had everything. It syncs automatically."), "W2: Up to date")
+check(has(foot("behind"), "An officer has changes you don't have yet. You'll get them automatically, or press the round arrow to sync now."), "W3: Behind")
+check(has(foot("unheard"), "CrownFall hasn't heard from another officer since you logged in. That's normal if you're the only one online."), "W4: Not synced with an officer yet")
 Sync.Standing = standing
 Main.SyncFoot()
 
@@ -120,13 +120,13 @@ check(said("The crown is hidden. To bring it back, pick Always or Only in raids 
 -- ---------------------------------------------------------------- Settings (X1, C11) and the copy box (D1)
 Main.Open("settings", "export")
 M.Advance(0.2)
-check(has(M.Texts(win), "What the game let CrownFall do so far. If something didn't work, copy these into your bug report."), "X1: Game checks, so far")
+check(has(M.Texts(win), "What the game has allowed or blocked so far. If something didn't work, add these to your bug report."), "X1: Game checks, so far")
 Main.Open("settings", "you")
 M.Advance(0.2)
 M.printed = {}
 tap(win, "^Reset my settings$")
 tap(CrownFallDialog, "^Reset$")
-check(said("Your settings are back to how CrownFall starts. The window is back to its standard size and place, and the crown is back where it started."), "C11: Reset my settings")
+check(said("Your settings are back to default. So are the window's size and position, and the crown is back where it started."), "C11: Reset my settings")
 Main.Open("lists")
 M.Advance(0.2)
 tap(win, "^Copy for Discord$")
@@ -161,7 +161,7 @@ M.printed = {}
 assert(ns.Record("ChangeSetting", "topN", 6))
 M.Advance(30)
 fromBram({ assert(E.ChangeSetting(BG, bram(), "topN", 4)) })
-check(said("Bram Oakhart's change came later, so it's in force. Both are in the Log."), "C6: the clash, without a semicolon")
+check(said("Bram Oakhart's change came later, so that's the one in use. Both are in the Log."), "C6: the clash, without a semicolon")
 check(said("Ada Brightwater and Bram Oakhart both changed"), "C6: names both")
 
 -- ---------------------------------------------------------------- an import at 2 sign-offs (D2, C9, C8)
@@ -176,7 +176,7 @@ Main.Import()
 CrownFallDialog.box.edit:Type(str)
 M.Click(CrownFallDialog, "^Next$")
 M.Advance(0.3)
-check(has(dialog(), "If it looks right, ask to import it. Then 1 more officer pastes this same string and signs off. Nothing changes until then. The ask stays open for 7 days."), "D2: 1 more officer, no semicolon")
+check(has(dialog(), "If it looks right, ask to import it. Then 1 more officer pastes this same string and signs off. Nothing changes until then. The request stays open for 7 days."), "D2: 1 more officer, no semicolon")
 M.printed = {}
 tap(CrownFallDialog, "^Ask to import$")
 M.Advance(0.3)
@@ -187,7 +187,7 @@ toBram()
 M.printed = {}
 fromBram({ assert(E.SignAsk(BG, bram(), ask.id, ask.hash)) })
 M.Advance(0.5)
-check(said("Every sign-off is in, so Bram Oakhart's string joined the Log, with 1 entry new to your copy."), "C8: 1 entry, no colon or parentheses")
+check(said("Every sign-off is in, so Bram Oakhart's string was imported, with 1 entry you didn't have."), "C8: 1 entry, no colon or parentheses")
 
 -- ---------------------------------------------------------------- Award Without Suicide with no note picked (C10)
 Main.NoSuicide(G, { id = "r-none" }, { key = "k-none", item = { id = 19019, name = "Thunderfury" } })
@@ -222,7 +222,7 @@ check(has(M.Texts(win), "Bram Oakhart's group, 1 Player") and not has(M.Texts(wi
 fromBram({ assert(E.EndRaid(BG, bram(), start.raid, "end")) })
 assert(ns.Record("EndRaid", r.id, "end"))
 M.Advance(1)
-check(has(task("^Save a backup string$"), "A Raid ended, so it's a good time to save a backup string. It holds everything, the Log included, so officers can bring it all back if something goes wrong. Keep it somewhere safe outside the game, like a pinned message in your officers' Discord."), "K3: Save a backup string")
+check(has(task("^Save a backup string$"), "A Raid ended, so now's a good time to save a backup. It has everything, including the Log, so officers can restore it all if something goes wrong. Keep it somewhere safe outside the game, like a pinned message in your officers' Discord."), "K3: Save a backup string")
 D.Hide()
 assert(ns.Record("DeleteSet", solo))
 M.Advance(1)

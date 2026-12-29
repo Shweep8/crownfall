@@ -40,8 +40,8 @@ check(says("and any item set to Always include. Open the corpse or the roll fram
 -- ---------------------------------------------------------------- Attendance
 Main.Open("attendance")
 M.Advance(0.2)
-check(tipSays("When someone wins, Present and Waitlist Players below them move up. Absent Players stay where they are. Nobody's status changes by itself, so someone who pops out to repair stays Present."), "A2: Status's tooltip")
-check(says("Missed weeks are settled at the weekly reset. Anyone who misses every Raid in a week, in either group, gets a missed week. Guests never do."), "A3: the missed weeks line under Attendance")
+check(tipSays("When someone wins, Present and Waitlist Players below them move up. Absent Players stay where they are. Nobody's status changes automatically, so someone who leaves to repair stays Present."), "A2: Status's tooltip")
+check(says("Missed weeks are counted at the weekly reset. Anyone who misses every Raid in a week, in either group, gets a missed week. Guests never do."), "A3: the missed weeks line under Attendance")
 check(tipSays("Find or add someone who isn't in the raid group, like a Waitlist Player or someone on their way. Anyone in the raid group is already at the top."), "A4: Add someone...'s tooltip")
 M.Click(CrownFallMain, "^Add someone")
 M.Advance(0.2)
@@ -58,7 +58,7 @@ ns.Record("SetStatus", r.id, { [pid("Ada Brightwater")] = "P", [pid("Dain Holt")
 M.Advance(0.2)
 Main.Open("lists")
 M.Advance(0.2)
-check(tipSays("LC means loot council: officers decide who gets it. It joins LC items on the Loot tab, so it's LC next time too."), "L2: Make this item LC's tooltip")
+check(tipSays("LC means loot council: officers decide who gets it. It's added to LC items on the Loot tab, so it's LC next time too."), "L2: Make this item LC's tooltip")
 M.Click(CrownFallMain, "^Call for bids$")
 M.Advance(0.3)
 local call = Sync.call
@@ -67,7 +67,7 @@ check(call and call.open, "the call is open")
 CrownFallNeedOrPass:Hide()
 check(tipSays("Opens your own Need or Pass window. You're asked too."), "L6: Show Need or Pass's tooltip")
 Main.MarkLC({ id = 5191, link = barb, name = "Cruel Barb" }, true)
-check(last():find("This item's call for bids is open, so it stays as it is until the Award.", 1, true) ~= nil, "L3: why its LC mark can't change: " .. last())
+check(last():find("This item is up for bids, so you can't change it until it's awarded.", 1, true) ~= nil, "L3: why its LC mark can't change: " .. last())
 
 -- every copy in the group says it has CrownFall; Bram never answers, so the call stays open
 for _, who in ipairs({ "Bram-Oakhart", "Cora-Vell", "Dain-Holt", "Esme-Quill", "Gale-Wren" }) do Sync:OnComm("CrownFall", ns.Codec.Pack("K", call.id), "RAID", who) end
@@ -101,19 +101,19 @@ M.Advance(0.5)
 local award
 for _, e in ipairs(G.log) do if e.k == "award" then award = e end end
 check(award ~= nil, "Esme wins the Cruel Barb")
-check(Main.winner and Main.winner.why == "Post the winner in raid chat for me is off on Settings' Player tab. Copy the line into raid chat if you like.", "L10: posting is off")
+check(Main.winner and Main.winner.why == "Post the winner in raid chat for me is turned off in Settings. You can copy the line and post it yourself.", "L10: posting is off")
 ns.you.post = true
 local group = M.group
 M.SetGroup({}, false)
 Main.PostWinner(G, award)
-check(Main.winner and Main.winner.why == "You're not in a group, so there's no chat to post in. Copy the line if you like.", "L11: not in a group")
+check(Main.winner and Main.winner.why == "You're not in a group, so there's no chat to post in. You can still copy the line.", "L11: not in a group")
 M.group = group
 
 -- ---------------------------------------------------------------- Bram's Raid, as Ada sees it
 local lm = r.lm
 r.lm = "Bram Oakhart"
 check(tipSays("Any officer in the raid group can take over a running Raid. Handy if the Loot Master disconnects."), "R1: Take over's tooltip")
-check(tipSays("If they're gone or can't go on, any officer in the raid group can take over. The Log shows who did."), "R3: the Loot Master's tooltip")
+check(tipSays("If they leave or can't continue, any officer in the raid group can take over. The Log shows who did."), "R3: the Loot Master's tooltip")
 r.lm = lm
 Main.Render()
 

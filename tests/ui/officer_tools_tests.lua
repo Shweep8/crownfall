@@ -239,7 +239,7 @@ D.Hide()
 ns.you.crownPos = { x = 10, y = 10 }
 Main.Open("settings", "you")
 M.Advance(0.2)
-check(M.Texts(CrownFallMain):find("These change CrownFall for you only.", 1, true), "For you says whose they are (decision 72)")
+check(M.Texts(CrownFallMain):find("These only change CrownFall for you.", 1, true), "For you says whose they are (decision 72)")
 M.Click(CrownFallMain, "^Reset my settings$")
 M.Click(CrownFallDialog, "^Reset$")
 check(ns.you.crownPos == nil and ns.you.crown == "raids", "your settings are back to the start")

@@ -26,10 +26,10 @@ end
 -- ---------------------------------------------------------------- Guild
 open("guild")
 check(tipSays("Every change goes in the Log, and every officer gets it. Officers and Lists, and Loot and bids, lock while a Raid is running, so each Raid keeps the same rules start to finish."), "G1: the (i) at the top")
-check(says("How each officer's CrownFall compares with yours, from its last hello since you logged in. A copy says hello when it changes something or catches up."), "G2: Officers' copies")
+check(says("Shows whether each officer's CrownFall matches yours. It goes by the last time CrownFall heard from them since you logged in."), "G2: Officer sync")
 check(says("The checked ranks run Raids, award loot and change these settings. The guild master always counts, and once this is set, only the guild master can change it."), "G5: Who counts as an officer")
 check(says("Each new member or Guest gets a random spot below this many Players on each List."), "G6: New members and Guests start below the top")
-check(says("Loot at this quality or better joins the loot queue, from bosses and trash. Loot exceptions on the Loot tab overrule this."), "G7: Lowest quality for the loot queue")
+check(says("Loot at this quality or better joins the loot queue, from bosses and trash. Loot exceptions on the Loot tab override this."), "G7: Lowest quality for the loot queue")
 check(says("Legendary items go to loot council: officers decide who gets them. You can make other items LC on the Loot tab."), "G8: Make legendary items LC")
 check(says("Everyone with CrownFall gets this long to answer. The call closes early once everyone answers. From 15 to 180 seconds, in steps of 15."), "G9: Time to answer Need or Pass")
 check(texts():find("Change these any time. They take effect at the weekly reset on [^(]+, so nothing changes tonight.") ~= nil, "G10: the weekly reset, no parentheses")
@@ -43,8 +43,8 @@ local copies, state = Sync.copies, Sync.CopyState
 Sync.copies = { a = { name = "Bram Oakhart", at = M.now }, b = { name = "Cora Vell", at = M.now } }
 Sync.CopyState = function(c) return c.name == "Bram Oakhart" and "ahead" or "differs" end
 Main.Render()
-check(says("Yours is catching up by itself. The round arrow at the bottom asks now."), "G3: Has more than yours")
-check(says("Each has a change the other hasn't seen yet. They swap them by themselves. If two changes clash, the Log says so."), "G4: Different newest change")
+check(says("They have changes you don't. You'll get them automatically, or press the round arrow at the bottom to sync now."), "G3: Has more than yours")
+check(says("You each have a change the other is missing. CrownFall swaps them automatically. If two changes conflict, the Log says so."), "G4: Different newest change")
 noSemicolons("Guild, copies")
 Sync.copies, Sync.CopyState = copies, state
 
@@ -52,7 +52,7 @@ Sync.copies, Sync.CopyState = copies, state
 G.settingClash = { topN = { a = "Ada Brightwater", b = "Bram Oakhart" } }
 G.pending = { { k = "setting", key = "answerTime", val = 90, rec = "Bram Oakhart", t = M.now } }
 Main.Render()
-check(says("Ada Brightwater and Bram Oakhart changed this at about the same time. Bram Oakhart's came later, so it's in force. Both are in the Log."), "G14: the clash")
+check(says("Ada Brightwater and Bram Oakhart changed this at about the same time. Bram Oakhart's change came later, so that's the one in use. Both are in the Log."), "G14: the clash")
 check(texts():find("Bram Oakhart changed this to [^.]+%. It takes effect once no Raid is running%.") ~= nil and not says("Waiting for the Raid to end"), "G15: the waiting change, said once")
 noSemicolons("Guild, clash")
 G.settingClash, G.pending = {}, {}
@@ -74,7 +74,7 @@ noSemicolons("Loot")
 
 -- ---------------------------------------------------------------- Player
 open("you")
-check(says("These change CrownFall for you only. Change them any time out of combat."), "P1: the top line")
+check(says("These only change CrownFall for you. You can change them any time you're not in combat."), "P1: the top line")
 check(says("Click the crown to open or close the mini panel. Right-click it to open the window, lock it in place or hide it. Drag it to move it."), "P2: the crown")
 check(says("Never hides the crown, the same as Hide the crown on its right-click menu. The minimap button and /cf still open the window."), "P3: Never")
 check(says("The main window's size also sets its pop-ups and the Need or Pass window. Each window stays where you put it."), "P4: Size")
@@ -93,10 +93,10 @@ Main.Render()
 -- ---------------------------------------------------------------- Export
 open("export")
 check(says("Rows to paste into a spreadsheet, for looking things over if something goes wrong."), "E1: For a spreadsheet")
-check(says("A CrownFall string holds everything, the Log included. Keep one as a backup, or give one to a new officer."), "E3: For CrownFall")
+check(says("A CrownFall string has everything in it, including the Log. Keep one as a backup, or give one to a new officer."), "E3: For CrownFall")
 check(says("CrownFall also writes these rows to its saved file each time you log out or /reload. They're under readable in WTF > Account > your account > SavedVariables > CrownFall.lua. CrownFall never reads them back, and a game crash skips the write."), "E4: In the saved file")
 -- decision 165 (X1): "so far", since the checks never reset
-check(says("What the game let CrownFall do so far. If something didn't work, copy these into your bug report.") and not says("Shweep"), "E5 A: Game checks, with no one's name")
+check(says("What the game has allowed or blocked so far. If something didn't work, add these to your bug report.") and not says("Shweep"), "E5 A: Game checks, with no one's name")
 noSemicolons("Export")
 M.Click(CrownFallMain, "^Make the export$")
 M.Advance(0.2)

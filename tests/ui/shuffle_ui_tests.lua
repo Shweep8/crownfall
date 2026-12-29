@@ -90,4 +90,4 @@ local w1 = ord(weapon)
 if btn then btn:Click() end
 check(not CrownFallDialog:IsShown() and ord(weapon) == w1, "and pressing it does nothing")
 check(select(2, ns.Record("Shuffle", weapon, "Anyway")) == "after-raid", "the engine refuses it too")
-check(Main.Why("after-raid"):find("only until the List Set's first Raid", 1, true), "the reason in plain words")
+check(Main.Why("after-raid"):find("You can only shuffle Lists before the List Set's first Raid", 1, true), "the reason in plain words")

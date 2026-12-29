@@ -260,7 +260,7 @@ do
 	_, why = E.AskImport(H, ctx(ADA, T0 + 300), src.log, BRAM)
 	check(why == "no-change", "a string with nothing new needs no ask")
 	local text, new = C.ImportSummary(H, src.log)
-	check(new == 0 and text:find("0 new", 1, true), "the summary says nothing's new")
+	check(new == 0 and text:find("with 0 new to you", 1, true), "the summary says nothing's new")
 	text, new = C.ImportSummary(guild(), src.log)
 	check(new == #src.log and text:find("Zul'Farrak", 1, true) and text:find("Maraudon", 1, true), "the summary names the new List Sets")
 end
