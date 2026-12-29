@@ -537,7 +537,7 @@ SCENES.minibell = function()
 end
 
 -- A raider's view: the Loot Master's entries arrive over the guild channel, then a call for an item
-local function raider(item)
+local function raider(item, watch)
 	item = item or { id = 17075, name = "Vis'kag the Bloodletter", q = 4, class = 2, sub = 7, loc = "INVTYPE_WEAPON", list = "Weapon" }
 	M.guild = "Example Guild"
 	M.me, M.myClass, M.rank = { "Varra", "Quillfeather" }, "MAGE", 2
@@ -547,6 +547,7 @@ local function raider(item)
 	M.SetGroup(raidGroup(), true)
 	M.instance = { name = raid.name, type = "raid", id = raid.id }
 	local _, ns = client.Start()
+	if watch then ns.you.watch = true; S.ns = ns end
 	local E, C = ns.Engine, ns.Codec
 	local G = ns.Guild()
 	local BG = E.NewGuild()
@@ -839,4 +840,132 @@ function S.Run(name)
 	local root = fn()
 	return root
 end
+-- ---------------------------------------------------------------- 0.6.0 (decisions 212 to 218)
+-- The window with room under it for a menu that hangs past its edge
+local function below(win, extra)
+	local f = CreateFrame("Frame", nil, UIParent)
+	f:SetPoint("TOPLEFT", win, "TOPLEFT", 0, 0)
+	f:SetSize(win:GetWidth(), win:GetHeight() + extra)
+	return f
+end
+local function tenWithOffspec(opts)
+	S.size = 10
+	local ns = S.Night(opts)
+	ns.Record("CreateList", ns.Main.Set(), "Off-spec")
+	return ns
+end
+local function afterTheRaid()
+	local ns = tenWithOffspec({ loot = false })
+	ns.Raid.End(ns.Raid.Mine().id, "end")
+	M.instance = nil
+	M.Advance(1)
+	return ns
+end
+local function size(ns, w, h) CrownFallMain:SetSize(w, h); ns.Main.Render(); M.Advance(0.2); return CrownFallMain end
+SCENES.combat = function()
+	local ns = tenWithOffspec()
+	ns.Main.Open("lists"); M.Advance(0.2)
+	CrownFallMain:Hide()
+	M.combat = true; M.Fire("PLAYER_REGEN_DISABLED"); M.Advance(0.2)
+	ns.Main.Open("lists"); M.Advance(0.2)
+	return CrownFallMain
+end
+SCENES.raidmenu = function()
+	local ns = S.Night({ loot = false })
+	ns.Raid.End(ns.Raid.Mine().id, "end"); M.instance = nil; M.Advance(1)
+	ns.Main.Open("newset"); M.Advance(0.2)
+	M.Click(CrownFallMain, "^Pick a raid$"); M.Click(CrownFallMenu, "^All raids$"); M.Advance(0.2)
+	M.Click(CrownFallMain, "^All raids$"); M.Advance(0.2)
+	return CrownFallMain
+end
+SCENES.changeraid = function()
+	local ns = afterTheRaid()
+	ns.Main.Open("sets"); M.Advance(0.2)
+	size(ns, 940, 560)
+	M.Click(CrownFallMain, "^Change raid$"); M.Advance(0.2)
+	return CrownFallMain
+end
+local function nobodyNeeded(w, h)
+	local ns = tenWithOffspec()
+	ns.Main.Open("lists"); M.Advance(0.2)
+	M.Click(CrownFallMain, "^Call for bids$"); M.Advance(0.3)
+	local call = ns.Sync.call
+	for i = 2, 9 do
+		ns.Sync:OnComm("CrownFall", "K|" .. call.id, "RAID", A[i][1] .. "-" .. A[i][2])
+		ns.Sync:OnComm("CrownFall", "A|" .. call.id .. "|P||", "RAID", A[i][1] .. "-" .. A[i][2])
+	end
+	M.Advance(ns.Sync.ACK_WAIT)
+	ns.Sync.Answer("P"); M.Advance(0.5)
+	if ns.Sync.call.open then ns.Sync.Close("now"); M.Advance(0.5) end
+	if CrownFallNeedOrPass then CrownFallNeedOrPass:Hide() end
+	size(ns, w, h)
+	return ns
+end
+SCENES.callon = function()
+	nobodyNeeded(980, 900)
+	M.Click(CrownFallMain, "^Call on another List$"); M.Advance(0.2)
+	return CrownFallMain
+end
+SCENES.callonpop = function()
+	local ns = nobodyNeeded(980, 900)
+	ns.Main.PopOut(true); M.Advance(0.2)
+	CrownFallBids:SetHeight(760); ns.Main.RenderPop(); M.Advance(0.2)
+	return CrownFallBids
+end
+SCENES.held = function()
+	local ns = tenWithOffspec()
+	M.restricted.Chat = true
+	ns.Main.Open("lists"); size(ns, 980, 720)
+	M.Click(CrownFallMain, "^Post loot$"); M.Advance(0.2)
+	return CrownFallMain
+end
+SCENES.smallest = function()
+	local ns = tenWithOffspec()
+	ns.Main.Open("lists")
+	return size(ns, 780, 480)
+end
+SCENES.editlist = function()
+	local ns = afterTheRaid()
+	local g, sid = ns.Guild(), ns.Main.Set()
+	ns.Record("DeleteList", ns.Engine.ListByName(g, sid, "Tier"))
+	ns.Main.lid = ns.Engine.ListByName(g, sid, "Off-spec")
+	ns.Main.Open("lists"); M.Advance(0.2)
+	M.Click(CrownFallMain, "^Edit List$"); M.Advance(0.2)
+	return below(CrownFallMain, 190)
+end
+SCENES.renamelist = function() SCENES.editlist(); M.Click(CrownFallMenu, "^Rename"); M.Advance(0.2); return CrownFallDialog end
+SCENES.deletelist = function() SCENES.editlist(); M.Click(CrownFallMenu, "^Delete%.%.%.$"); M.Advance(0.2); return CrownFallDialog end
+SCENES.newlist = function()
+	afterTheRaid().Main.Open("lists"); M.Advance(0.2)
+	M.Click(CrownFallMain, "^New List$")
+	CrownFallDialog.fields[1]:Type("Off-spec")
+	return CrownFallDialog
+end
+local function watching(item)
+	S.size = 10
+	return raider(item, true)
+end
+SCENES.watch = function()
+	M.Item(17193, "Sulfuron Hammer", 4, 2, 5, "INVTYPE_2HWEAPON")
+	local ns = watching({ id = 17193, name = "Sulfuron Hammer", q = 4, class = 2, sub = 5, loc = "INVTYPE_2HWEAPON", list = "Weapon" })
+	for _, i in ipairs({ 3, 5, 6, 8 }) do ns.Sync:OnComm("CrownFall", "A|c1|" .. ((i == 3 or i == 6) and "N" or "P") .. "||", "RAID", A[i][1] .. "-" .. A[i][2]) end
+	M.Advance(14)
+	return CrownFallNeedOrPass
+end
+SCENES.watchanswered = function()
+	local ns = watching()
+	ns.Sync.Answer("N"); M.Advance(0.3)
+	return CrownFallNeedOrPass
+end
+SCENES.watchended = function()
+	SCENES.watch()
+	S.ns.Sync:OnComm("CrownFall", "X|c1|time", "RAID", "Thalos-Brightward"); M.Advance(0.3)
+	return CrownFallNeedOrPass
+end
+SCENES.player = function()
+	local ns = tenWithOffspec({ loot = false })
+	ns.Main.Open("settings", "you"); M.Advance(0.2)
+	return size(ns, 980, 1060)
+end
+
 return S

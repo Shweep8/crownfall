@@ -126,6 +126,8 @@ ns.YOU_DEFAULTS = {
 	crownScale = 1,        -- the crown and mini panel's size: 0.8 to 1.25 (decision 153)
 	post = true,           -- Post the winner in raid chat for me (decision 89)
 	callSound = true,      -- the ready check sound when Need or Pass comes up by itself (decision 150)
+	watch = false,         -- Show who's bidding during every call (decision 214)
+	postLoot = false,      -- Post boss loot in raid chat for me (decision 218)
 	ourRaid = false,       -- Only our raid (decision 53)
 	settingsTab = "guild", -- the last Settings sub tab
 	minimap = { hide = false },

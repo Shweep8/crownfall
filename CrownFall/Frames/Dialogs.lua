@@ -763,11 +763,16 @@ end
 -- A heading's words, then (opts.glyph) a small icon, such as the lock on a locked group, and (opts.tip) an (i) whose
 -- tooltip holds the help that used to sit under it (decision 139)
 local function headed(self, str, opts, rowH)
-	if not (opts.tip or opts.glyph) then return self:Text(str, opts) end
+	if not (opts.tip or opts.glyph or opts.button) then return self:Text(str, opts) end
 	self:Row(rowH)
 	local fs = self:Text(str, { font = opts.font, color = opts.color })
 	if opts.glyph then self:Glyph(opts.glyph, 12, opts.glyphColor or T.amber, { gap = 6 }) end
 	if opts.tip then self:InfoTip(opts.tipTitle or str, opts.tip) end
+	-- { label, fn, opts }: a button at the right end of the heading's row (Post loot, decision 218)
+	if opts.button then
+		opts.button[3].right = true
+		self:Button(opts.button[1], opts.button[2], opts.button[3])
+	end
 	self:EndRow()
 	return fs
 end
@@ -1225,8 +1230,8 @@ local function makeDialog()
 	f.buttons = {}
 	for i = 1, 3 do f.buttons[i] = UI.Button(f, "", 110, 28) end
 	f.choices = {}
-	f:EnableKeyboard(true)
-	f:SetPropagateKeyboardInput(false)
+	-- which keys go on to the game can't be set in combat, and a frame keeps them to itself unless told otherwise: a
+	-- dialog doesn't take the keyboard there (D.Show)
 	f:SetScript("OnKeyDown", function(self, key)
 		if key == "ESCAPE" then self:Hide(); if self.onCancel then self.onCancel() end
 		elseif key == "ENTER" and not (self.edit:HasFocus() or self.box.edit:HasFocus()) then
@@ -1241,9 +1246,15 @@ end
 -- Show the dialog. o = { title, text, edit = default text or nil, box = text or nil, readOnly, selectAll, choices =
 -- { { label, value, on = picked at the start } } (round, with a dot, side by side while they fit), checks = { { label,
 -- value, on, note, onNote } } with checkCols (2 unless set) and checksSummary(picked) (a line under them), buttons = { { label, fn(text, choice), focus = true } }, buttonsRight, onCancel, width }
+-- In a fight only a box to copy from opens (o.fight, decision 212), and it leaves the keys to the game, apart from its
+-- own text's, which Escape gives back.
 function D.Show(o)
+	if ns.InFight() and not o.fight then ns.Print(L["Not while in combat. Try again once combat ends."]); return nil end
 	dlg = dlg or makeDialog()
 	local f = dlg
+	local lockdown = InCombatLockdown and InCombatLockdown()
+	f:EnableKeyboard(not lockdown)
+	if not lockdown then f:SetPropagateKeyboardInput(false) end
 	f.isConfirm = false   -- D.Confirm sets it again; a form opened after a confirm isn't one (self-audit)
 	local w = o.width or 420
 	f:SetWidth(w)
@@ -1530,13 +1541,16 @@ ns.On("PLAYER_REGEN_DISABLED", function()
 	end
 end)
 
+-- and a copy box still open after it takes them again
+ns.On("PLAYER_REGEN_ENABLED", function() if dlg and dlg:IsShown() then dlg:EnableKeyboard(true) end end)
+
 -- A confirm: the safe button is focused (Keep it, Not now, Keep them)
 function D.Confirm(title, text, yesLabel, onYes, noLabel, onNo)
 	local f = D.Show({ title = title, text = text, buttons = {
 		{ yesLabel, function() onYes() end },
 		{ noLabel or L["Keep it"], function() if onNo then onNo() end end, focus = true },
 	} })
-	f.isConfirm = true
+	if f then f.isConfirm = true end
 	return f
 end
 
@@ -1546,13 +1560,13 @@ function D.Ask(title, text, default, okLabel, onOK)
 		{ okLabel or L["Save"], function(t) return onOK(t) end },
 		{ L["Cancel"], nil, focus = true },
 	} })
-	f.isConfirm = false
+	if f then f.isConfirm = false end
 	return f
 end
 
 -- Text to copy: all of it selected (decision 92: "Press Ctrl+C, then paste...")
 function D.ShowText(title, text, hint)
-	local f = D.Show({ title = title, text = hint or L["Press Ctrl+C to copy, or Cmd+C on a Mac."], box = text, readOnly = true, selectAll = true, width = 560, boxHeight = 240,
+	local f = D.Show({ title = title, text = hint or L["Press Ctrl+C to copy, or Cmd+C on a Mac."], box = text, readOnly = true, selectAll = true, fight = true, width = 560, boxHeight = 240,
 		buttonsRight = true, buttons = { { L["Done"], nil, focus = true } } })
 	f.isConfirm = false
 	return f
@@ -1564,6 +1578,7 @@ function D.Paste(title, hint, okLabel, onOK)
 		{ okLabel, function(t) return onOK(t) end },
 		{ L["Cancel"], nil, focus = true },
 	} })
+	if not f then return nil end
 	f.box.edit:SetFocus()
 	f.isConfirm = false
 	return f
@@ -1778,6 +1793,11 @@ local function makeNP()
 	f.track:SetHeight(5)
 	f.track:SetPoint("TOPLEFT", f.need, "BOTTOMLEFT", 0, -10)
 	f.track:SetWidth(NP_IN)
+	-- in place of Need and Pass, for someone watching a call that doesn't ask them (decision 214)
+	f.watch = UI.Text(f, "smallBold")
+	f.watch:SetWidth(NP_IN)
+	f.watch:SetTextColor(T.dim[1], T.dim[2], T.dim[3])
+	f.watch:Hide()
 	f.bar = f:CreateTexture(nil, "ARTWORK")
 	f.bar:SetTexture(WHITE)
 	f.bar:SetVertexColor(T.gold[1], T.gold[2], T.gold[3], 1)
@@ -1802,7 +1822,8 @@ local function makeNP()
 	-- away", "close at once"); Show Need or Pass brings it back to switch while the call is open
 	local function answer(a)
 		if ns.Sync.Answer(a) then
-			f:Hide()
+			-- (it stays, with the answer lit up, for someone who picked to see who's bidding: decision 214)
+			if ns.you and ns.you.watch then D.NeedOrPassRefresh() else f:Hide() end
 			ns.Signal("Call")
 		else
 			D.NeedOrPassRefresh()
@@ -1844,6 +1865,17 @@ function D.AmongClasses(G, call)
 	if not me or ns.Raid.MyUse(item) == "cant" then return nil end
 	local n, l = E.PlaceAmongClasses(G, call.lid, me, item), G.lists[call.lid]
 	return n and n ~= E.IndexOf(l.order, me) and n or nil
+end
+
+-- Why there's no Need or Pass for me in a call I'm watching (decision 214), nil when I'm asked
+local function watchLine(call)
+	local mine = call.raw[E.Key(ns.Me())]
+	if mine and mine.auto then
+		return mine.auto == "armor" and L["It's not your armor type, so CrownFall passed for you."] or L["You can't use this item, so CrownFall passed for you."]
+	end
+	if not call.notAsked then return nil end
+	if call.myStatus == "W" then return L["The Waitlist isn't asked."] end
+	return L["You're not asked this time."]
 end
 
 function D.NeedOrPassRefresh()
@@ -1901,17 +1933,35 @@ function D.NeedOrPassRefresh()
 	UI.SetStyle(np.pass, "default", mine and mine.a == "P" and PASS_ON or nil)
 	np.need:GetFontString():SetFontObject(UI.F.section)
 	np.pass:GetFontString():SetFontObject(UI.F.section)
-	local left = ns.Sync.Left()
+	-- bidding ended, and it stays a moment longer (decision 214)
+	local ended = not call.open or call.timeUp
+	np.need:SetEnabled(not ended)
+	np.pass:SetEnabled(not ended)
+	-- Need and Pass, or why there are none
+	local note = watchLine(call)
+	np.need:SetShown(not note)
+	np.pass:SetShown(not note)
+	np.watch:SetShown(note ~= nil)
+	local barTop = needTop + 42 + 10
+	if note then
+		np.watch:SetText(note)
+		np.watch:ClearAllPoints()
+		np.watch:SetPoint("TOPLEFT", np, "TOPLEFT", 14, -(needTop + 1))
+		barTop = needTop + math.floor((np.watch:GetStringHeight() or 12) + 0.5) + 12
+	end
+	np.track:ClearAllPoints()
+	np.track:SetPoint("TOPLEFT", np, "TOPLEFT", 14, -barTop)
+	local left = ended and 0 or ns.Sync.Left()
 	local n = math.ceil(left)
-	np.secs:SetText(n == 1 and L["1 second left"] or string.format(L["%d seconds left"], n))
-	local c = n <= 10 and UI.COLORS.red or T.gold
+	np.secs:SetText(ended and L["Bidding ended"] or n == 1 and L["1 second left"] or string.format(L["%d seconds left"], n))
+	local c = ended and T.dim or n <= 10 and UI.COLORS.red or T.gold
 	np.secs:SetTextColor(c[1], c[2], c[3])
 	np.bar:SetVertexColor(c[1], c[2], c[3], 1)
 	local full = math.max(1, call.secs or 60)
 	np.bar:SetWidth(math.max(1, NP_IN * left / full))
 	local text, hidden, long = answersText(np.moreOpen ~= nil and np.moreOpen == call.id)
 	np.answers:SetText(text)
-	local h = needTop + 42 + 10 + 5 + 26 + np.answers:GetStringHeight() + 16
+	local h = barTop + 5 + 26 + np.answers:GetStringHeight() + 16
 	if long then
 		np.more:SetText(hidden > 0 and string.format(L["+%d more"], hidden) or L["Show fewer"])
 		UI.FitButton(np.more)
@@ -1930,6 +1980,7 @@ function D.NeedOrPass(open, paused)
 		if ns.InFight() then return end
 		local call = ns.Sync.call
 		if not call or not call.open then np:Hide(); return end
+		np.ending = nil
 		np:Show()
 		np:Raise()
 		D.NeedOrPassRefresh()
@@ -1937,6 +1988,24 @@ function D.NeedOrPass(open, paused)
 		np:Hide()
 	end
 	ns.Signal("Call")
+end
+
+-- The call ended: the window goes away, or a few seconds later for someone who picked to see who's bidding, so they see
+-- how it came out (decision 214)
+D.WATCH_END = 5
+function D.CallEnded()
+	local call = ns.Sync.call
+	if not (np and np:IsShown() and call and ns.you and ns.you.watch) then D.NeedOrPass(false); return end
+	if np.ending then return end
+	local mine = {}
+	np.ending = mine
+	D.NeedOrPassRefresh()
+	ns.After(D.WATCH_END, function()
+		if np.ending ~= mine then return end
+		np.ending = nil
+		np:Hide()
+		ns.Signal("Call")
+	end)
 end
 
 function D.NeedOrPassShown() return np and np:IsShown() end
@@ -1981,8 +2050,6 @@ local function makeMenu()
 	f.measure = f:CreateFontString(nil, "OVERLAY")
 	f.measure:SetWordWrap(false)
 	f.measure:Hide()
-	f:EnableKeyboard(true)
-	f:SetPropagateKeyboardInput(true)
 	-- Escape closes it, other keys go on to the game; the game won't let the keys be steered in combat, so then it
 	-- leaves them be (self-audit C19)
 	f:SetScript("OnKeyDown", function(self, key)
@@ -1990,7 +2057,9 @@ local function makeMenu()
 			if key == "ESCAPE" then self:Hide() end
 			return
 		end
-		if key == "ESCAPE" then self:SetPropagateKeyboardInput(false); self:Hide() else self:SetPropagateKeyboardInput(true) end
+		self.passes = key ~= "ESCAPE"
+		self:SetPropagateKeyboardInput(self.passes)
+		if key == "ESCAPE" then self:Hide() end
 	end)
 	f:SetScript("OnUpdate", function(self)
 		if IsMouseButtonDown and (IsMouseButtonDown("LeftButton") or IsMouseButtonDown("RightButton")) then
@@ -2023,10 +2092,16 @@ local function menuWidth(f, items, asked)
 end
 
 function UI.Menu(anchor, items, width, refresh, opts)
-	-- not in a fight: nothing opens then, and a fight closes an open menu (below)
-	if ns.InFight() then return end
+	-- in a fight only a menu for looking around opens (opts.fight: the Filters, the List Sets and the tasks, decision
+	-- 212), and a fight that starts closes an open one (below)
+	local looks = opts and opts.fight or false
+	if ns.InFight() and not looks then return end
 	menu = menu or makeMenu()
 	local f = menu
+	-- it takes the keyboard only while other keys go on to the game, which can't be set in combat: there it takes none
+	-- unless that was set before
+	if not (InCombatLockdown and InCombatLockdown()) then f.passes = true; f:SetPropagateKeyboardInput(true) end
+	f:EnableKeyboard(f.passes == true)
 	if f:IsShown() and f.anchor == anchor and not f.redraw then f:Hide(); return end
 	local again = f.redraw
 	-- the width asked for is kept, so a menu redrawn as you tick or type works it out again from the same start
@@ -2078,7 +2153,7 @@ function UI.Menu(anchor, items, width, refresh, opts)
 			b:Rule()
 		elseif it.checked ~= nil then
 			b:Check(it.text, it.checked, function(on)
-				if ns.InFight() then f:Hide(); return end
+				if ns.InFight() and not looks then f:Hide(); return end
 				it.fn(on)
 				if it.keep then f.redraw = true; UI.Menu(anchor, f.refresh and f.refresh() or items, f.width, f.refresh, f.opts) else f:Hide() end
 			end, { disabled = it.disabled, tip = it.tip, radio = it.radio })
@@ -2095,7 +2170,7 @@ function UI.Menu(anchor, items, width, refresh, opts)
 				b:Gap(4)
 			end
 		else
-			b:Button(it.text, function() f:Hide(); if not ns.InFight() then it.fn() end end, { w = f.width - 32, h = 26, style = "ghost", disabled = it.disabled, why = it.why, left = true })
+			b:Button(it.text, function() f:Hide(); if looks or not ns.InFight() then it.fn() end end, { w = f.width - 32, h = 26, style = "ghost", disabled = it.disabled, why = it.why, tip = it.tip, left = true })
 		end
 	end
 	b:End()

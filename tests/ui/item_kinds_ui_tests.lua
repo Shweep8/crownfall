@@ -29,9 +29,9 @@ local function plain(s) return (s:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""))
 M.Click(CrownFallMain, "^New List$")
 check(CrownFallDialog:IsShown(), "New List opens")
 local words = M.Texts(CrownFallDialog)
-check(words:find("Kinds of items it's for:", 1, true), "it asks which kinds of items the List is for")
+check(words:find("Kinds of items that start on this List:", 1, true), "it asks which kinds of items the List is for")
 local function note() return plain(CrownFallDialog.checksNote.text or "") end
-check(CrownFallDialog.checksNote:IsShown() and note() == "Check the kinds of items it's for. An item you moved to a List by hand stays there.",
+check(CrownFallDialog.checksNote:IsShown() and note() == "Leave these unchecked for a List like Off-spec. You can still call any item on it.",
 	"before any is checked, the line under them says how they work (decision 139): " .. note())
 local ring = checkFor("Rings")
 check(ring and plain(ring.label.text) == "Rings", "each kind is its name alone, no (now Armor) (decision 139)")
