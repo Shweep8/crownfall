@@ -66,7 +66,7 @@ menu = CrownFallMenu
 local text = menuText()
 check(not text:find("Deadmines", 1, true) and not text:find("Hall of Thanes", 1, true) and not text:find("Dungeons", 1, true),
 	"no dungeons in the first menu: testing is the exception, so they don't crowd out the raids")
-check(text:find("Raids", 1, true) and text:find("Barrow Deeps", 1, true) and text:find("Hyjal Summit", 1, true)
+check(text:find("All raids", 1, true) and text:find("Barrow Deeps", 1, true) and text:find("Hyjal Summit", 1, true)
 	and text:find("Onyxia's Lair", 1, true), "Forever's three raids are there before the Group Finder lists any")
 check(at(nil, "Onyxia's Lair") < at(nil, "Test in a dungeon..."), "then Test in a dungeon..., under a line")
 check(not text:find("Not listed", 1, true) and not text:find("Something else", 1, true) and not text:find("Group Finder", 1, true),
@@ -279,7 +279,7 @@ M.Advance(61)
 M.instance = nil
 newSet("Barrow")
 M.Click(CrownFallMain, "^Pick a raid$")
-check(at(nil, "Raids") < at(nil, "Barrow Deeps") and at(nil, "Barrow Deeps") < at(nil, "Test in a dungeon...") and not at(nil, "Deadmines"),
+check(at(nil, "All raids") < at(nil, "Barrow Deeps") and at(nil, "Barrow Deeps") < at(nil, "Test in a dungeon...") and not at(nil, "Deadmines"),
 	"once the Group Finder lists raids, they're in the same list, and still no dungeons")
 check(count(menuText(), "Barrow Deeps") == 1, "Barrow Deeps once, though CrownFall knows it too")
 check(not findShown(), "three raids: no find box")

@@ -46,6 +46,13 @@ local function indexOf(list, v)
 end
 E.IndexOf = indexOf
 
+local function sortedKeys(t)
+	local r = {}
+	for k in pairs(type(t) == "table" and t or {}) do if type(k) == "string" then r[#r + 1] = k end end
+	sort(r)
+	return r
+end
+
 local function setOf(list)
 	local s = {}
 	for _, v in ipairs(list or {}) do s[v] = true end
@@ -200,7 +207,7 @@ end
 function E.UsualListName(G, item, byKind) return E.UsualListNames(G, item, byKind)[1] end
 function E.UsualList(G, sid, item, byKind)
 	for _, name in ipairs(E.UsualListNames(G, item, byKind)) do
-		local lid = E.ListByName(G, sid, name)
+		local lid = E.ListForName(G, sid, name)
 		if lid then return lid end
 	end
 	return nil
@@ -208,16 +215,52 @@ end
 -- The List a kind goes to in a List Set: the one it was sent to, else its own (nil when the set has neither)
 function E.KindList(G, sid, kind)
 	local k = G.settings and G.settings.kinds and G.settings.kinds[kind]
-	return (type(k) == "table" and k.list and E.ListByName(G, sid, k.list)) or E.ListByName(G, sid, E.KIND_DEFAULT[kind])
+	return (type(k) == "table" and k.list and E.ListForName(G, sid, k.list)) or E.ListForName(G, sid, E.KIND_DEFAULT[kind])
 end
+-- A List by its name now; a deleted one isn't found (decision 217)
 function E.ListByName(G, sid, name)
 	local set = G.listSets[sid]
 	if not (set and name) then return nil end
 	for _, lid in ipairs(set.lists) do
 		local l = G.lists[lid]
-		if l and l.name:lower() == name:lower() then return lid end
+		if l and not l.deleted and l.name:lower() == name:lower() then return lid end
 	end
 	return nil
+end
+-- The List a name stands for in the settings, in a call or as a kind's own ("Weapon"): the one with that name, else the
+-- one that had it before it was renamed (decision 217), so weapons still go to a Weapon List by any other name
+function E.ListForName(G, sid, name)
+	local lid = E.ListByName(G, sid, name)
+	local set = G.listSets[sid]
+	if lid or not (set and name) then return lid end
+	for _, x in ipairs(set.lists) do
+		local l = G.lists[x]
+		if l and not l.deleted and l.was and l.was[name:lower()] then return x end
+	end
+	return nil
+end
+
+-- A List's name in the settings as the guild's Lists have it now (decision 217): its new name once it's renamed, nil
+-- while it's deleted, and the name as it is when no List ever had it
+function E.NameNow(G, name)
+	if type(name) ~= "string" then return nil end
+	local key, was, del = name:lower(), nil, false
+	for _, sid in ipairs(sortedKeys(G.listSets)) do
+		if not G.listSets[sid].gone then
+			for _, lid in ipairs(G.listSets[sid].lists) do
+				local l = G.lists[lid]
+				if l and l.name:lower() == key then
+					if not l.deleted then return name end
+					del = true
+				elseif l and not l.deleted and l.was and l.was[key] then
+					was = was or l.name
+				end
+			end
+		end
+	end
+	if was then return was end
+	if del then return nil end
+	return name
 end
 
 -- A Player's place on a List among those whose class can use an item with a Classes line, like a tier token (decision
@@ -604,6 +647,15 @@ K["create-set"] = function(G, e)
 	end
 end
 
+-- The names a List had before, as an entry carries them: { "Weapon", ... } into { weapon = true }
+local function formerNames(v)
+	local r
+	for _, n in ipairs(type(v) == "table" and v or {}) do
+		if type(n) == "string" then r = r or {}; r[n:lower()] = true end
+	end
+	return r
+end
+
 K["copy-set"] = function(G, e)
 	local src = G.listSets[e.from]
 	local s = e.set
@@ -623,7 +675,7 @@ K["copy-set"] = function(G, e)
 			for pid in pairs(set.members) do if not seen[pid] then rest[#rest + 1] = pid end end
 			sort(rest)
 			for _, pid in ipairs(rest) do order[#order + 1] = pid end
-			G.lists[l.id] = { id = l.id, name = cleanName(l.name), set = s.id, order = order }
+			G.lists[l.id] = { id = l.id, name = cleanName(l.name), set = s.id, order = order, was = formerNames(l.was) }
 			insert(set.lists, l.id)
 		end
 		return
@@ -651,10 +703,66 @@ K["create-list"] = function(G, e)
 	for pid in pairs(set.members) do if not indexOf(order, pid) then insert(order, pid) end end
 end
 
+-- Is a Raid running on this List Set at t, as the Log stands there?
+local function raidOn(G, sid, t)
+	for _, r in pairs(G.open) do if r.set == sid and raidRunningAt(G, r, t) then return true end end
+	return false
+end
+
+-- A List's new name (decision 217). Every copy since 0.1.0 reads it; one before 0.6.0 leaves the items and kinds sent
+-- to the old name on their usual List. The entry names no List Set: an older copy would rename that instead.
+local function renameList(G, e, name)
+	local l = G.lists[e.list]
+	if not l then return end
+	local taken = E.ListByName(G, l.set, name)
+	if taken and taken ~= l.id then G.notApplied[e.id] = { why = "name-taken" }; return end
+	local old = l.name:lower()
+	l.name = name
+	l.was = l.was or {}
+	l.was[old], l.was[name:lower()] = true, nil
+	-- what was sent to it by name follows, unless another List still has the old name (one in another List Set): then
+	-- the setting stays as it is, and this List is found by the name it had
+	for _, o in pairs(G.lists) do
+		local set = G.listSets[o.set]
+		if o ~= l and not o.deleted and set and not set.gone and o.name:lower() == old then return end
+	end
+	for id, v in pairs(G.settings.usual) do
+		if type(v) == "string" and v:lower() == old then G.settings.usual[id] = name end
+	end
+	for _, k in pairs(G.settings.kinds) do
+		if type(k) == "table" and type(k.list) == "string" and k.list:lower() == old then k.list = name end
+	end
+end
+
 K["rename"] = function(G, e)
 	local name = cleanName(e.name)
 	if e.set and G.listSets[e.set] then G.listSets[e.set].name = name end
-	if e.list and G.lists[e.list] then G.lists[e.list].name = name end
+	if e.list then renameList(G, e, name) end
+end
+
+-- A deleted List (decision 217) leaves every page and menu but keeps its place in the List Set and its order: a new
+-- Player still gets a spot on it, as an older copy that shows it still does, so restoring it brings it back whole. What
+-- was sent to it goes to its usual List meanwhile, and to it again once it's back.
+K["delete-list"] = function(G, e)
+	local l = G.lists[e.list]
+	if not l or l.deleted then return end
+	if raidOn(G, l.set, e.t) then G.notApplied[e.id] = { why = "set-in-use" }; return end
+	if #E.SetLists(G, l.set) <= 1 then G.notApplied[e.id] = { why = "last-list" }; return end
+	l.deleted = { rec = e.rec, t = e.t }
+end
+-- name: when another List took its name meanwhile
+K["restore-list"] = function(G, e)
+	local l = G.lists[e.list]
+	if not l or not l.deleted then return end
+	l.deleted = nil
+	if word(e.name) then l.name = cleanName(e.name) end
+end
+
+-- Another raid for a List Set, or all of them (decision 213)
+K["change-raid"] = function(G, e)
+	local set = G.listSets[e.set]
+	if not set or type(e.inst) ~= "table" or type(e.inst.name) ~= "string" then return end
+	set.inst, set.learned = { id = e.inst.id, name = e.inst.name }, nil
 end
 
 K["delete-set"] = function(G, e)
@@ -1318,7 +1426,24 @@ end
 function E.SetLists(G, sid)
 	local set = G.listSets[sid]
 	local r = {}
-	if set then for _, lid in ipairs(set.lists) do if G.lists[lid] then r[#r + 1] = G.lists[lid] end end end
+	for _, lid in ipairs(set and set.lists or {}) do
+		local l = G.lists[lid]
+		if l and not l.deleted then r[#r + 1] = l end
+	end
+	return r
+end
+-- A List Set's deleted Lists, the newest first (decision 217)
+function E.DeletedLists(G, sid)
+	local set = G.listSets[sid]
+	local r = {}
+	for _, lid in ipairs(set and set.lists or {}) do
+		local l = G.lists[lid]
+		if l and l.deleted then r[#r + 1] = l end
+	end
+	sort(r, function(a, b)
+		if a.deleted.t ~= b.deleted.t then return a.deleted.t > b.deleted.t end
+		return a.id < b.id
+	end)
 	return r
 end
 
@@ -1399,10 +1524,17 @@ function E.SameRaid(a, b)
 	local ka = E.RaidKey(a)
 	return ka ~= nil and ka == E.RaidKey(b)
 end
+-- A List Set for every raid (decision 213; asked for on CurseForge: one List Set for all of a guild's raids). Its
+-- instance has the number 0, which no raid has, and a name an older copy shows as it is; that copy asks before a Raid
+-- starts on it and otherwise treats it like any other.
+E.ALL_RAIDS = 0
+function E.AllRaids() return { id = E.ALL_RAIDS, name = "All raids" } end
+function E.IsAllRaids(inst) return type(inst) == "table" and tonumber(inst.id) == E.ALL_RAIDS end
 -- Is a List Set's instance (si) the one a Raid is in (inst, with gf: the Group Finder's name for its number)? By number;
 -- for a raid known only by name, by name
 function E.SetIsFor(si, inst, gf)
 	if type(si) ~= "table" or type(inst) ~= "table" then return false end
+	if E.IsAllRaids(si) then return inst.type ~= "party" end
 	if si.id ~= nil then return inst.id ~= nil and tostring(si.id) == tostring(inst.id) end
 	if si.test then return false end
 	return E.SameRaid(si.name, inst.name) or E.SameRaid(si.name, gf or inst.gf)
@@ -1453,21 +1585,24 @@ function E.InstanceChoices(acts, known)
 end
 
 -- The List Set for an instance: by its number; else one for a raid known only by name (decision 136), by the name the
--- game gives inside or the Group Finder's name for that number (gf). The newest by last Raid wins.
-function E.SetByInstance(G, instID, name, gf)
+-- game gives inside or the Group Finder's name for that number (gf). The newest by last Raid wins. raid: the instance
+-- is a raid, so a List Set for all raids does when it has none of its own (decision 213).
+function E.SetByInstance(G, instID, name, gf, raid)
 	if not instID and not name then return nil end
-	local best, byName
+	local best, byName, forAll
 	local function newer(a, b) return (E.LastRaidOf(G, a.id) or a.created or 0) > (E.LastRaidOf(G, b.id) or b.created or 0) end
 	for _, s in pairs(G.listSets) do
 		if not s.deleted and type(s.inst) == "table" then
-			if s.inst.id ~= nil then
+			if E.IsAllRaids(s.inst) then
+				if raid and (not forAll or newer(s, forAll)) then forAll = s end
+			elseif s.inst.id ~= nil then
 				if instID and tostring(s.inst.id) == tostring(instID) and (not best or newer(s, best)) then best = s end
 			elseif (name or gf) and E.SetIsFor(s.inst, { name = name }, gf) and (not byName or newer(s, byName)) then
 				byName = s
 			end
 		end
 	end
-	best = best or byName
+	best = best or byName or forAll
 	return best and best.id
 end
 
@@ -1899,7 +2034,12 @@ function E.CopySet(G, ctx, fromSid, name, inst)
 	local ls = {}
 	for i, lid in ipairs(src.lists) do
 		local l = G.lists[lid]
-		if l then ls[#ls + 1] = { id = E.NewId("l", ctx, i), name = cleanName(l.name), from = lid, order = copy(l.order) } end
+		if l and not l.deleted then
+			local was
+			for n in pairs(l.was or {}) do was = was or {}; was[#was + 1] = n end
+			if was then sort(was) end
+			ls[#ls + 1] = { id = E.NewId("l", ctx, i), name = cleanName(l.name), from = lid, order = copy(l.order), was = was }
+		end
 	end
 	return E.Record(G, ctx, "copy-set", { from = fromSid, set = { id = E.NewId("s", ctx, 0), name = name, inst = instFor(inst, src.inst) },
 		lists = ls, members = members, players = players })
@@ -1934,6 +2074,58 @@ function E.RenameSet(G, ctx, sid, name)
 	if taken then return nil, taken end
 	for _, r in ipairs(E.Running(G, ctx.now)) do if r.set == sid then return nil, "set-in-use" end end
 	return E.Record(G, ctx, "rename", { set = sid, name = name, was = set.name })
+end
+
+-- Another raid for a List Set, all raids, or one known only by name (decision 213). Not a dungeon: one officer can
+-- delete a List Set for testing, so a guild's own never turns into one.
+function E.ChangeRaid(G, ctx, sid, inst)
+	local set, why = needSet(G, sid)
+	if not set then return nil, why end
+	inst = instFor(inst)
+	if not inst or inst.test or type(inst.name) ~= "string" then return nil, "no-instance" end
+	if type(set.inst) == "table" and not set.inst.test then
+		if set.inst.id == inst.id and (inst.id ~= nil or E.SameRaid(set.inst.name, inst.name)) then return nil, "no-change" end
+	end
+	for _, r in ipairs(E.Running(G, ctx.now)) do if r.set == sid then return nil, "set-in-use" end end
+	return E.Record(G, ctx, "change-raid", { set = sid, name = set.name, inst = { id = inst.id, name = inst.name },
+		was = type(set.inst) == "table" and set.inst.name or nil })
+end
+
+-- A List to rename, delete or restore (decision 217): not while a Raid runs on its List Set
+local function listFree(G, ctx, lid)
+	local l = G.lists[lid]
+	if not l then return nil, "no-list" end
+	local set, why = needSet(G, l.set)
+	if not set then return nil, why end
+	for _, r in ipairs(E.Running(G, ctx.now)) do if r.set == l.set then return nil, "set-in-use" end end
+	return l
+end
+
+function E.RenameList(G, ctx, lid, name)
+	local l, why = listFree(G, ctx, lid)
+	if not l or l.deleted then return nil, why or "no-list" end
+	name = E.CleanName(name)
+	if not name then return nil, "no-name" end
+	if name == l.name then return nil, "no-change" end
+	local taken = E.ListByName(G, l.set, name)
+	if taken and taken ~= lid then return nil, "name-taken" end
+	return E.Record(G, ctx, "rename", { list = lid, name = name, was = l.name })
+end
+
+function E.DeleteList(G, ctx, lid)
+	local l, why = listFree(G, ctx, lid)
+	if not l or l.deleted then return nil, why or "no-list" end
+	if #E.SetLists(G, l.set) <= 1 then return nil, "last-list" end
+	return E.Record(G, ctx, "delete-list", { list = lid, was = l.name })
+end
+
+-- Back under its own name, or with 2, 3 and so on after it when another List has that name now
+function E.RestoreList(G, ctx, lid)
+	local l, why = listFree(G, ctx, lid)
+	if not l or not l.deleted then return nil, why or "no-list" end
+	local name, n = l.name, 2
+	while E.ListByName(G, l.set, name) do name = l.name .. " " .. n; n = n + 1 end
+	return E.Record(G, ctx, "restore-list", { list = lid, was = l.name, name = name ~= l.name and name or nil })
 end
 
 function E.DeleteSet(G, ctx, sid)
@@ -2145,12 +2337,6 @@ end
 -- Raids of the last E.KEEP_WEEKS weeks and each List Set's last Raid, so missed weeks, away Guests, Shuffle and the
 -- tidying tasks read as before. Loot, calls and the rest of the Log are in the backup string.
 E.KEEP_WEEKS = 52
-local function sortedKeys(t)
-	local r = {}
-	for k in pairs(type(t) == "table" and t or {}) do if type(k) == "string" then r[#r + 1] = k end end
-	sort(r)
-	return r
-end
 keepLists = function(G, now)
 	local k = keepNow(G)
 	local sets, lists, players, raids, lastOf = {}, {}, {}, {}, {}
@@ -2159,7 +2345,7 @@ keepLists = function(G, now)
 			sets[sid] = { name = s.name, inst = copy(s.inst), lists = copy(s.lists), members = copy(s.members), created = s.created, by = s.by, deleted = copy(s.deleted) }
 			for _, lid in ipairs(s.lists) do
 				local l = G.lists[lid]
-				if l then lists[lid] = { name = l.name, set = sid, order = copy(l.order) } end
+				if l then lists[lid] = { name = l.name, set = sid, order = copy(l.order), deleted = copy(l.deleted), was = copy(l.was) } end
 			end
 		end
 	end
@@ -2218,7 +2404,9 @@ local function restoreLists(G, e, keep)
 					for pid in pairs(set.members) do if not seen[pid] then rest[#rest + 1] = pid end end
 					sort(rest)
 					for _, pid in ipairs(rest) do order[#order + 1] = pid end
-					G.lists[lid] = { id = lid, name = cleanName(l.name), set = sid, order = order }
+					local del = type(l.deleted) == "table" and finite(l.deleted.t) and { rec = word(l.deleted.rec) and l.deleted.rec or nil, t = l.deleted.t } or nil
+					G.lists[lid] = { id = lid, name = cleanName(l.name), set = sid, order = order, deleted = del,
+						was = type(l.was) == "table" and copy(l.was) or nil }
 					insert(set.lists, lid)
 					G.listSetOf[lid] = sid
 					-- the entry after it on each List names it as the one before
@@ -2378,12 +2566,12 @@ function E.ShufflePartner(G, lid)
 	if not set or not set.lists then return nil end
 	local a, b = set.lists[1], set.lists[2]
 	local other = lid == a and b or lid == b and a or nil
-	return other and G.lists[other] and other or nil
+	return other and G.lists[other] and not G.lists[other].deleted and other or nil
 end
 
 -- A Shuffle counts only until its List Set's first Raid (decision 107)
 function E.CanShuffle(G, lid)
-	if not G.lists[lid] then return false, "no-list" end
+	if not G.lists[lid] or G.lists[lid].deleted then return false, "no-list" end
 	if E.LastRaidOf(G, setOfList(G, lid)) then return false, "after-raid" end
 	return true
 end
@@ -2494,7 +2682,7 @@ function E.Award(G, ctx, rid, key, lid, winner, bidders, answers, why)
 	if not up then return nil, "no-item" end
 	if up.key ~= key then return nil, "not-up" end
 	local l = G.lists[lid]
-	if not l or l.set ~= r.set then return nil, "no-list" end
+	if not l or l.deleted or l.set ~= r.set then return nil, "no-list" end
 	local st = r.status[winner]
 	if st ~= "P" and st ~= "W" then return nil, "absent" end
 	why = type(why) == "string" and why:match("^%s*(.-)%s*$") or ""
@@ -2532,11 +2720,25 @@ function E.AwardNoSuicide(G, ctx, rid, key, note, to, answers)
 	return E.Record(G, ctx, "award-no-suicide", { raid = rid, key = key, item = up.item, note = note, to = to, answers = answers })
 end
 
-function E.ResetBids(G, ctx, rid, key, answers)
+-- on, was: called again on another List, with nobody's Need (decision 215): that List, and the name of the one before
+function E.ResetBids(G, ctx, rid, key, answers, on, was)
 	local r = G.raids[rid]
 	if not r or not E.IsRunning(G, rid, ctx.now) then return nil, "not-running" end
 	local q = queueItem(G, rid, key)
-	return E.Record(G, ctx, "bids-reset", { raid = rid, key = key, item = q and q.item, cleared = answers })
+	return E.Record(G, ctx, "bids-reset", { raid = rid, key = key, item = q and q.item, cleared = answers,
+		list = on, was = on and was or nil })
+end
+
+-- Has this Raid's item been called, awarded or reset before (decision 215)? Then a List picked for it is for this once.
+function E.WasCalled(G, rid, key)
+	local r = G.raids[rid]
+	local from = r and r.start and (r.start - 3600) or 0
+	for i = #G.log, 1, -1 do
+		local x = G.log[i]
+		if (x.t or 0) < from then break end
+		if x.raid == rid and x.key == key and (x.k == "award" or x.k == "award-no-suicide" or x.k == "bids-reset") then return true end
+	end
+	return false
 end
 
 -- Can this entry be undone? Returns true, or false and a reason (and the entry to undo first)
@@ -2566,7 +2768,7 @@ end
 -- Move a Player up (delta < 0) or down (delta > 0) by N places, with a reason
 function E.Move(G, ctx, lid, pid, delta, reason)
 	local l = G.lists[lid]
-	if not l then return nil, "no-list" end
+	if not l or l.deleted then return nil, "no-list" end
 	reason = reason and reason:match("^%s*(.-)%s*$") or ""
 	if reason == "" then return nil, "no-reason" end
 	local i = indexOf(l.order, pid)

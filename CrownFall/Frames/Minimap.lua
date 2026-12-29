@@ -123,7 +123,6 @@ end
 -- click closes the panel, so the next click opens it again (decision 141; Shweep, 8 Dec: "clicking the crown hides
 -- it, it should stay on screen and then clicking it again shows the mini panel again").
 function MM.CrownClick()
-	if ns.InFight() then return end
 	-- only where Show the crown button wouldn't show it now: Only in raids still puts it away after a raid
 	if ns.you and MM.PanelShown() and not settingWants() then ns.you.keepCrown = true end
 	MM.ShowPanel(not MM.PanelShown())
@@ -132,12 +131,12 @@ end
 
 -- Right-click on the crown (decisions 96 and 111): open the window, or put the crown away
 function MM.CrownMenu(anchor)
-	if ns.InFight() then return end
+	local locked = ns.InFight()
 	UI.Menu(anchor, {
 		{ text = L["Open the window"], fn = function() MM.ShowPanel(false); if ns.Main then ns.Main.Open() end end },
-		{ text = MM.Locked() and L["Unlock the crown"] or L["Lock the crown"], fn = function() MM.SetLocked(not MM.Locked()) end },
-		{ text = L["Hide the crown"], fn = function() MM.HideCrown() end },
-	}, 190)
+		{ text = MM.Locked() and L["Unlock the crown"] or L["Lock the crown"], disabled = locked, fn = function() MM.SetLocked(not MM.Locked()) end },
+		{ text = L["Hide the crown"], disabled = locked, fn = function() MM.HideCrown() end },
+	}, 190, nil, { fight = true })
 end
 
 -- Lock the crown (decision 152; Shweep, 9 Dec: "we should allow them to lock the crown tho, can add lock/unlock to the
@@ -292,8 +291,9 @@ function MM.PlacePanel()
 	panel:SetPoint(c[1], crown, c[2], c[3], c[4])
 end
 
+-- Opened by hand in a fight it's there at once, its buttons greyed, and closed by hand it stays closed (decision 212)
 function MM.ShowPanel(show)
-	if ns.InFight() then return end
+	if ns.InFight() then MM.byHand, MM.fadedPanel = show and true or nil, nil end
 	if ns.you then ns.you.mini = show and true or false end
 	if show then
 		crown = crown or makeCrown()
@@ -330,14 +330,13 @@ function MM.BellMenu(anchor)
 	UI.Menu(anchor, {
 		{ text = string.format(L["Attendance (%d)"], c.attendance or 0), fn = function() ns.Main.Open("attendance") end },
 		{ text = string.format(L["Log (%d)"], c.log or 0), fn = function() ns.Main.Open("log") end },
-	}, 180)
+	}, 180, nil, { fight = true })
 end
 
 function MM.Render()
 	if not panel or not panel:IsShown() then return end
 	-- in a fight: faded out, or drawn again with every button locked (In combat, in Player; self-audit C5)
 	local locked = ns.InFight()
-	if locked and ns.you.combat ~= "lock" then return end
 	MM.Bell()
 	-- the Loot Master's way to pop the bid panel out, or put it back (decision 172)
 	local lm = Raid.Mine() ~= nil
@@ -443,19 +442,20 @@ end
 ns.Listen("CallTick", function() if MM.PanelShown() then MM.Render() end end)
 -- A fight: the panel fades out, or is drawn again with its buttons locked
 local function fightStarts()
-	if panel and panel:IsShown() and ns.you.combat == "fade" then MM.fadedPanel = true; panel:Hide()
+	if panel and panel:IsShown() and ns.you.combat == "fade" and not MM.byHand then MM.fadedPanel = true; panel:Hide()
 	elseif panel and panel:IsShown() then MM.Render() end
 end
 -- After it: combat can end while the boss fight goes on, so the panel waits until both are over (self-audit C6)
 local lookAgain
 local function fightEnds()
 	if ns.InFight() then
-		if (MM.fadedPanel or MM.pending) and not lookAgain and not (InCombatLockdown and InCombatLockdown()) then
+		if (MM.fadedPanel or MM.pending or MM.byHand) and not lookAgain and not (InCombatLockdown and InCombatLockdown()) then
 			lookAgain = true
 			ns.After(1, function() lookAgain = false; fightEnds() end)
 		end
 		return
 	end
+	MM.byHand = nil
 	if MM.pending then MM.pending = false; MM.Refresh() end
 	if MM.fadedPanel then MM.fadedPanel = false; MM.ShowPanel(true)
 	elseif MM.PanelShown() then MM.Render() end

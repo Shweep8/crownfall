@@ -1,5 +1,42 @@
 # CrownFall changelog
 
+## 0.6.0 (29 Dec 2026)
+
+Most of this update comes from your feedback on CurseForge. Thank you, and keep it coming.
+
+*Before you update:*
+
+- *0.6.0 works with 0.5.0 and 0.5.1, so your raid doesn't have to update at the same time.*
+- *If your officers rename or delete a List, or change a List Set's raid, have every officer update. Until they do,
+  they still see a deleted List and the old raid. Everyone's Positions stay the same either way.*
+
+New:
+
+- **Open CrownFall in combat.** Type /cf or click the minimap button or the crown any time, even during a boss fight.
+  You can look at your Lists, the Log and everything else. Buttons that change something are gray until combat ends.
+- **One List Set for all your raids.** When you make a List Set, you can now pick All raids instead of one raid. If a
+  raid also has its own List Set, starting a Raid there still picks that one.
+- **Change a List Set's raid.** Go to List Sets and press Change raid. Any officer can move a List Set to another
+  raid, or to All raids. Its Lists, Positions and history stay as they are.
+- **Rename, delete and restore Lists.** Press Edit List at the bottom of the Lists tab. Deleting a List keeps
+  everyone's Positions on it, so an officer can restore it later. You can't do this while a Raid is running on that
+  List Set.
+- **Call an item on another List.** If nobody says Need, the Loot Master can press Call on another List and pick one,
+  like Off-spec. Everyone Present is asked again. It's only for that item that night, so next time the item starts on
+  its usual List.
+- **See who's bidding on every item.** Turn on Show who's bidding during every call in Settings, on the Player tab.
+  The bid window then opens even for items you can't use, stays open after you answer, and shows how it ended. It's
+  off by default.
+- **Post boss loot in raid chat.** The Loot Master can press Post loot to list what dropped. To do it automatically
+  for every boss, turn on Post boss loot in raid chat for me in Settings, on the Player tab. It's off by default.
+
+Changed:
+
+- **An item's List is locked once you've called it.** Before, picking another List after the call also changed where
+  that item starts next time. Now you use Call on another List, which doesn't.
+- **Clearer wording when you make a List.** It now says you can leave the kinds of items unchecked for a List like
+  Off-spec, and still call any item on it.
+
 ## 0.5.1 (28 Dec 2026)
 
 New:

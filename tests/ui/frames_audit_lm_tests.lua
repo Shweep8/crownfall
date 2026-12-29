@@ -316,7 +316,7 @@ check(ns.you.crown == "never", "C11: after the fight they change")
 M.Click(CrownFallMain, "^Only in raids$")
 M.Advance(0.2)
 
--- C19: no menu in a fight, and the menu never steers the keys in combat
+-- C19: in a fight only a menu for looking opens (decision 212), and it never steers the keys in combat
 ns.you.combat = "lock"
 local steered = 0
 local steer = M.FRAME.SetPropagateKeyboardInput
@@ -327,7 +327,10 @@ fightOn()
 local filter = M.Find(CrownFallMain, "^Filter", "Button")[1]
 check(filter, "C19: the Filter button is there")
 if filter then filter:Click() end
-check(not (CrownFallMenu and CrownFallMenu:IsShown()), "C19: no menu opens in a fight")
+check(CrownFallMenu and CrownFallMenu:IsShown(), "C19: the Filter opens in a fight (decision 212)")
+if CrownFallMenu then CrownFallMenu:Hide() end
+ns.UI.Menu(filter, { { text = "Change it", fn = function() end } }, 200)
+check(not (CrownFallMenu and CrownFallMenu:IsShown()), "C19: a menu that changes something doesn't")
 if CrownFallMenu then
 	CrownFallMenu:Show()
 	CrownFallMenu.scripts.OnKeyDown(CrownFallMenu, "W")
@@ -338,12 +341,15 @@ check(not (CrownFallMenu and CrownFallMenu:IsShown()), "C19: Escape still closes
 fightOff()
 if filter then filter:Click() end
 check(CrownFallMenu and CrownFallMenu:IsShown(), "C19: after the fight the menu opens")
--- a boss fight that starts with the menu open: a choice in it does nothing, and the game's notice closes it
-local our = ns.you.ourRaid
+-- a boss fight that starts with a menu open: a choice that changes something does nothing, and the game's notice closes it
+CrownFallMenu:Hide()
+local changed = false
+ns.UI.Menu(filter, { { text = "Tick it", checked = false, fn = function() changed = true end } }, 200)
+check(CrownFallMenu:IsShown(), "C19: and that menu opens out of a fight")
 fightOn(true)
-tap(CrownFallMenu, "^Only our raid$")
+tap(CrownFallMenu, "^Tick it$")
 M.Advance(0.2)
-check(ns.you.ourRaid == our, "C19: a menu choice in a boss fight does nothing")
+check(not changed, "C19: a choice that changes something does nothing in a boss fight")
 check(not CrownFallMenu:IsShown(), "C19: and the menu closes")
 fightOff()
 if filter then filter:Click() end
@@ -437,18 +443,18 @@ check(not CrownFallMain:IsShown(), "C6: faded again in a second boss fight")
 M.restricted.Encounter = false
 M.Advance(1.5)
 check(CrownFallMain:IsShown(), "C6: back once the boss fight is over, even with no event")
--- opening it during the boss fight waits for its end too
+-- opened by hand during the boss fight it's there at once, and stays (decision 212)
 Main.Close()
 M.restricted.Encounter = true
 Main.Open("log")
-check(not CrownFallMain:IsShown(), "C6: /cf in a boss fight waits")
+check(CrownFallMain:IsShown() and Main.tab == "log", "C6: /cf in a boss fight opens it at once")
 M.Fire("PLAYER_REGEN_ENABLED")
 M.Advance(2)
-check(not CrownFallMain:IsShown(), "C6: still waiting while it goes on")
+check(CrownFallMain:IsShown(), "C6: and it stays while the fight goes on")
 M.restricted.Encounter = false
 M.Fire("ADDON_RESTRICTION_STATE_CHANGED")
 M.Advance(0.5)
-check(CrownFallMain:IsShown() and Main.tab == "log", "C6: it opens, on the Log, once it's over")
+check(CrownFallMain:IsShown() and Main.tab == "log", "C6: and after it")
 -- the mini panel the same way
 Main.Minimize()
 M.Advance(0.3)

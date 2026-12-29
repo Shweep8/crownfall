@@ -1730,13 +1730,13 @@ function Sync.CallBusy()
 end
 
 -- The Loot Master calls for bids on the item up now
-function Sync.StartCall(again)
+function Sync.StartCall(again, on)
 	local G, r = ns.Guild(), ns.Raid.Mine()
 	if not (G and r) then return nil, "not-running" end
 	if ns.InFight() then return nil, "combat" end
 	local up = E.UpNow(G, r.id)
 	if not up then return nil, "no-item" end
-	local lid = ns.Main and ns.Main.ListFor(up) or E.UsualList(G, r.set, up.item)
+	local lid = on or ns.Main and ns.Main.ListFor(up) or E.UsualList(G, r.set, up.item)
 	if not lid then return nil, "no-list" end
 	local secs = E.Fixed(G, r, "answerTime") or 60
 	local call = Sync.call
@@ -1772,6 +1772,32 @@ function Sync.StartCall(again)
 	return call
 end
 
+-- Has anyone said Need: a bidder, someone the Loot Master pressed Need for, or someone not on the Lists yet?
+function Sync.AnyNeed(call)
+	for _, a in pairs(call.raw or {}) do if a.a == "N" then return true end end
+	return call.e ~= nil and next(call.e.pressed or {}) ~= nil
+end
+
+-- Bidding ended and nobody said Need: the item goes up again on another List of the List Set, such as Off-spec, and
+-- everyone Present is asked anew (decision 215; asked for on CurseForge). It's a call of its own, so every copy since
+-- 0.1.0 shows it as any other; the Log keeps the first one's answers, in the entry a reset makes. The List its next
+-- drop starts on stays as it was.
+function Sync.CallOn(lid)
+	local call, G, r = Sync.call, ns.Guild(), ns.Raid.Mine()
+	if not (call and call.e and G and r) then return nil, "no-call" end
+	if ns.InFight() then return nil, "combat" end
+	if call.open then return nil, "call-open" end
+	local up, l = E.UpNow(G, r.id), G.lists[lid]
+	if not up or up.key ~= call.key then return nil, "no-item" end
+	if not l or l.deleted or l.set ~= r.set or lid == call.e.list then return nil, "no-list" end
+	if Sync.AnyNeed(call) then return nil, "has-need" end
+	local was = G.lists[call.e.list]
+	local e, why = ns.Record("ResetBids", r.id, call.key, Sync.Summary(G, call), lid, was and was.name or call.list)
+	if not e then return nil, why end
+	if ns.Main then ns.Main.pick[up.key] = lid end
+	return Sync.StartCall(false, lid)
+end
+
 -- Everyone: a call arrived
 function Sync.OnCall(sender, p)
 	local c = C.ParseCall(p)
@@ -1793,7 +1819,7 @@ function Sync.OnCall(sender, p)
 	call.open, call.secs, call.paused, call.resetBy, call.timeUp = true, c.secs, nil, nil, nil
 	call.afterFight, call.held = nil, nil
 	call.deadline = GetTime() + c.secs
-	call.lid = G and r and E.ListByName(G, r.set, c.list)
+	call.lid = G and r and E.ListForName(G, r.set, c.list)
 	local me = E.Key(ns.Me())
 	-- tell the Loot Master I have CrownFall
 	if E.Key(sender) ~= me then Sync.Reply(C.Pack("K", c.cid)) end
@@ -1804,8 +1830,12 @@ function Sync.OnCall(sender, p)
 	local mine = G and E.PlayerOfChar(G, ns.Me())
 	local st = r and mine and r.status[mine]
 	call.myStatus = st
-	if r and st ~= "P" then ns.Signal("Call"); return end
-	if again and call.raw[me] then ns.Signal("Call"); return end
+	call.notAsked = r and st ~= "P" or nil
+	if call.notAsked or again and call.raw[me] then
+		Sync.Watch(call)
+		ns.Signal("Call")
+		return
+	end
 	call.again = again
 	-- the game may not have the item's details yet, such as a new tier token: they say which classes can use it, so
 	-- wait for them, at most ITEM_WAIT seconds, before asking or passing (0.4.2)
@@ -1835,6 +1865,7 @@ function Sync.Decide(call)
 	local ask = not G or E.Fixed(G, r, "askArmor") ~= false
 	if use == "cant" or (use == "armor" and not ask) then
 		Sync.Answer("P", use == "cant" and "cant" or "armor")
+		Sync.Watch(call)
 		return
 	end
 	call.myUse = use
@@ -1859,7 +1890,8 @@ function Sync.ItemsIn()
 		local it = Sync.CallItem(call)
 		if not (it and it.name) then return end
 		call.blind = nil
-		if not call.raw[E.Key(ns.Me())] and ns.Raid.MyUse(it) == "cant" and Sync.Answer("P", "cant") and ns.Dialogs then
+		if not call.raw[E.Key(ns.Me())] and ns.Raid.MyUse(it) == "cant" and Sync.Answer("P", "cant") and ns.Dialogs
+			and not Sync.ShouldWatch(call) then
 			ns.Dialogs.NeedOrPass(false)
 		end
 	end
@@ -1884,7 +1916,7 @@ end
 local READY_CHECK = 8960
 function Sync.PopUp(call)
 	call = call or Sync.call
-	if not (ns.Dialogs and Sync.ShouldAsk(call)) then return end
+	if not (ns.Dialogs and Sync.ShouldAsk(call)) then Sync.Watch(call); return end
 	ns.Dialogs.NeedOrPass(true)
 	if call.alerted or not ns.Dialogs.NeedOrPassShown() or E.Key(call.lm or "") == E.Key(ns.Me()) then return end
 	call.alerted = true
@@ -1892,6 +1924,23 @@ function Sync.PopUp(call)
 		pcall(PlaySound, SOUNDKIT and SOUNDKIT.READY_CHECK or READY_CHECK, "Master")
 	end
 	if FlashClientIcon then pcall(FlashClientIcon) end
+end
+
+-- Show who's bidding during every call (decision 214; asked for on CurseForge: "Option to always show the bid window
+-- when a call is open"): the window comes up without the buttons when I'm not asked or it passed for me, stays after I
+-- answer, and goes shortly after bidding ends (D.CallEnded). No sound: it isn't asking anything. Closed, it stays
+-- closed for that call.
+function Sync.ShouldWatch(call)
+	call = call or Sync.call
+	if not (ns.you and ns.you.watch and call and call.open) or call.timeUp or call.itemWait then return false end
+	local f = _G.CrownFallNeedOrPass
+	return not (f and f.closedByMe and f.closedByMe == call.id)
+end
+function Sync.Watch(call)
+	if not (ns.Dialogs and Sync.ShouldWatch(call)) then return end
+	-- its time left counts down, and it closes by itself, though I'm not asked
+	Sync.Tick()
+	ns.Dialogs.NeedOrPass(true)
 end
 
 -- Should the Need or Pass window come up by itself for me? Not once I've answered or it passed by itself, not after
@@ -2021,7 +2070,7 @@ function Sync.Close(how)
 		E.Close(call.e)
 		sendCall(call, C.Pack("X", call.id, how or ""))
 	end
-	if ns.Dialogs then ns.Dialogs.NeedOrPass(false) end
+	if ns.Dialogs then ns.Dialogs.CallEnded() end
 	ns.Signal("Call")
 end
 
@@ -2030,7 +2079,7 @@ function Sync.OnClose(sender, p)
 	if call and call.id == p[2] and E.Key(sender) == E.Key(call.lm) then
 		call.open = false
 		call.closedHow = p[3]
-		if ns.Dialogs then ns.Dialogs.NeedOrPass(false) end
+		if ns.Dialogs then ns.Dialogs.CallEnded() end
 		ns.Signal("Call")
 	end
 end
@@ -2183,7 +2232,7 @@ function Sync.Tick()
 		if GetTime() >= call.deadline then
 			if call.e then Sync.Close("time") else
 				call.timeUp = true
-				if ns.Dialogs then ns.Dialogs.NeedOrPass(false) end
+				if ns.Dialogs then ns.Dialogs.CallEnded() end
 				ns.Signal("Call")
 				if ticker then ticker:Cancel(); ticker = nil end
 			end
@@ -2287,7 +2336,7 @@ function Sync.FollowLM()
 	if E.Key(r.lm) == E.Key(ns.Me()) then
 		local up = E.UpNow(G, r.id)
 		if up and tostring(up.item.id) == tostring(call.item) then
-			local lid = call.lid or E.ListByName(G, r.set, call.list)
+			local lid = call.lid or E.ListForName(G, r.set, call.list)
 			call.key, call.lid = up.key, lid
 			call.e = E.NewCall(call.id, r.id, up.key, lid, up.item, call.secs or 60)
 			call.asked = Sync.Asked(G, r)

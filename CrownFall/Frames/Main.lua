@@ -27,6 +27,8 @@ local WHY = {
 	["no-item"] = L["No item is up now."],
 	["not-up"] = L["That item isn't up yet."],
 	["no-list"] = L["Pick a List first."],
+	["last-list"] = L["This is the List Set's only List."],
+	["no-instance"] = L["Pick a raid first."],
 	absent = L["They aren't Present or on the Waitlist."],
 	["not-on-list"] = L["They aren't on this List."],
 	["no-note"] = L["Add a note first."],
@@ -61,6 +63,7 @@ local WHY = {
 	["no-set"] = L["Pick a List Set first."],
 	["not-officer"] = L["Only officers can do that."],
 	["no-call"] = L["No call is open."],
+	["has-need"] = L["Someone has said Need for it by now."],
 	["already-lm"] = L["You're already the Loot Master."],
 	["no-player"] = L["No Player by that name."],
 	["no-char"] = L["No character by that name."],
@@ -562,11 +565,10 @@ end
 
 -- tab: lists, attendance, log, settings, sets, newset; sub: a Settings sub tab
 function M.Open(tab, sub)
-	if fight() and ns.you.combat == "fade" then
-		M.openAfterFight = { tab, sub }
-		ns.Print(L["CrownFall opens once combat ends."])
-		return
-	end
+	-- decision 212 (asked for on CurseForge: "Allow opening the addon in combat, just to look at things"): opened by
+	-- hand it's there at once, boss fights included, with everything that changes something greyed until the fight's
+	-- over. In combat (Player) is about a window that was open when the fight started.
+	if fight() then M.byHand, M.fadedInFight = true, false end
 	win = win or makeWindow()
 	if tab then M.tab = tab end
 	if sub then M.sub = sub; ns.you.settingsTab = sub end
@@ -578,8 +580,9 @@ function M.Open(tab, sub)
 	end
 	win:Show()
 	win:Raise()
-	if ns.Minimap and ns.Minimap.PanelShown and ns.Minimap.PanelShown() then ns.Minimap.ShowPanel(false) end
+	if ns.Minimap and ns.Minimap.PanelShown and (ns.Minimap.PanelShown() or ns.Minimap.fadedPanel) then ns.Minimap.ShowPanel(false) end
 	M.Render()
+	if fight() then M.RenderPop() end
 end
 
 function M.Close() if win then win:Hide() end end
@@ -607,7 +610,6 @@ end
 
 function M.Render()
 	if not win or not win:IsShown() then return end
-	if fight() and ns.you.combat == "fade" then return end
 	M.RaidBar()
 	-- what stays put above the page (Settings' sub tabs), drawn first so the page starts below it
 	local pinBefore = M.pinH or 0
@@ -815,7 +817,7 @@ function M.TasksMenu(anchor)
 	local items = { { title = true, text = M.TasksTitle() } }
 	for _, t in ipairs(M.Tasks()) do items[#items + 1] = { text = t.text, fn = t.fn } end
 	if #items == 1 then items[#items + 1] = { text = L["Nothing waiting for you."], fn = function() end, disabled = true } end
-	UI.Menu(anchor, items, 320)
+	UI.Menu(anchor, items, 320, nil, { fight = true })
 end
 
 -- An ask, where it's answered
@@ -965,7 +967,8 @@ local function fightStarts()
 			for _, e in ipairs(body.pools.edit or {}) do if e:HasFocus() then e:ClearFocus() end end
 		end
 	end
-	if win and win:IsShown() and ns.you.combat == "fade" then
+	-- (one opened by hand during this fight stays: a boss fight can start after combat did, decision 212)
+	if win and win:IsShown() and ns.you.combat == "fade" and not M.byHand then
 		M.fadedInFight = true
 		win:Hide()
 	elseif win and win:IsShown() then
@@ -980,14 +983,14 @@ end
 local lookAgain
 local function fightEnds()
 	if fight() then
-		if (M.fadedInFight or M.openAfterFight) and not lookAgain and not (InCombatLockdown and InCombatLockdown()) then
+		if (M.fadedInFight or M.byHand) and not lookAgain and not (InCombatLockdown and InCombatLockdown()) then
 			lookAgain = true
 			ns.After(1, function() lookAgain = false; fightEnds() end)
 		end
 		return
 	end
+	M.byHand = nil
 	if M.fadedInFight then M.fadedInFight = false; if win then win:Show() end end
-	if M.openAfterFight then local o = M.openAfterFight; M.openAfterFight = nil; M.Open(o[1], o[2]) end
 	M.Dirty()
 end
 ns.On("PLAYER_REGEN_DISABLED", fightStarts)
@@ -1006,7 +1009,7 @@ function M.SetMenu(anchor)
 		items[#items + 1] = { text = s.name, checked = s.id == M.sid, radio = true, fn = function() M.sid = s.id; M.lid = nil; if M.tab == "sets" or M.tab == "newset" then M.tab = "lists" end; M.Dirty() end }
 	end
 	items[#items + 1] = { text = L["List Sets..."], fn = function() M.Open("sets") end }
-	UI.Menu(anchor, items, 220)
+	UI.Menu(anchor, items, 220, nil, { fight = true })
 end
 
 local function raidButton(i, label, fn, opts)
@@ -1106,6 +1109,7 @@ function M.RaidBar()
 			raidButton(2, L["Start Raid"], function() M.StartRaid(sid) end, { disabled = locked, why = lockWhy, tip = L["Start your own Raid, for a second group on the same List Set."] })
 		end
 	end
+	if locked then second = { UI.Color(L["In combat. You can look around, but changes wait until combat ends."], T.amber) } end
 	win.raidLine2:SetText(table.concat(second, "   "))
 	-- the counts give way to the buttons on a narrow window
 	local room = win:GetWidth() - 60 - (win.raidText:GetStringWidth() or 0)
@@ -1202,6 +1206,7 @@ function M.StartRaid(sid)
 	local gf = inst and Raid.GFName(inst.id)
 	local here = inst and E.SetByInstance(g, inst.id, inst.name, gf)
 	local dungeon = Raid.Dungeon()
+	-- (a List Set for all raids is for this one too, unless the raid has its own: decision 213)
 	if inst and here and here ~= sid then
 		D.Confirm(L["Start Raid"], string.format(L["You're in %s, and %s is that raid's List Set. Start on %s anyway?"], inst.name or "?", g.listSets[here].name, set.name),
 			string.format(L["Start on %s"], set.name), function() go() end, L["Not now"])
@@ -1213,7 +1218,7 @@ function M.StartRaid(sid)
 				string.format(L["Start on %s"], set.name), function() go(true) end, L["Not now"])
 		else
 			-- decision 125: a List Set for another raid or dungeon (a test one tied to the Deadmines, say)
-			D.Confirm(L["Start Raid"], string.format(L["You're in %s, and %s is for %s. Start on %s anyway?"], dungeon.name or "?", set.name, set.inst.name or "?", set.name),
+			D.Confirm(L["Start Raid"], string.format(L["You're in %s, and %s is for %s. Start on %s anyway?"], dungeon.name or "?", set.name, C.InstName(set.inst), set.name),
 				string.format(L["Start on %s"], set.name), function() go() end, L["Not now"])
 		end
 	else
@@ -1229,11 +1234,11 @@ function M.ListFor(up)
 	if not (g and up) then return nil end
 	local sid = r and r.set or M.Set()
 	local picked = M.pick[up.key]
-	if picked and g.lists[picked] and g.lists[picked].set == sid then return picked end
+	if picked and g.lists[picked] and g.lists[picked].set == sid and not g.lists[picked].deleted then return picked end
 	local lid = E.UsualList(g, sid, up.item)
 	if lid then return lid end
-	local set = g.listSets[sid]
-	return set and set.lists[1]
+	local first = E.SetLists(g, sid)[1]
+	return first and first.id
 end
 
 -- The item the Filter's Only who can use it looks at: the item up now in my Raid, or the call's
@@ -1306,7 +1311,7 @@ function M.FilterMenu(anchor)
 				checked = M.filter.guests, keep = true, disabled = away == 0, why = L["No Guests are away"],
 				fn = function(on) M.filter.guests = on; M.Dirty() end },
 		}
-	end, 260)
+	end, 260, { fight = true })
 end
 
 -- A row on a List: Position, the name and its tags, the status pill, Missed. One pooled button each.
@@ -1483,7 +1488,7 @@ function M.Lists(b, g, sid)
 	elseif not officer() then hint = L["Read-only. Only officers can change these Lists."]
 	elseif canAct() and Raid.Current() then hint = L["Bidders come from the call for bids. Change anyone's status in Attendance."] end
 	local lists = E.SetLists(g, sid)
-	if not (M.lid and g.lists[M.lid] and g.lists[M.lid].set == sid) then
+	if not (M.lid and g.lists[M.lid] and g.lists[M.lid].set == sid and not g.lists[M.lid].deleted) then
 		local up = Raid.Mine() and E.UpNow(g, Raid.Mine().id)
 		M.lid = (up and Raid.Mine().set == sid and M.ListFor(up)) or (lists[1] and lists[1].id)
 	end
@@ -1613,6 +1618,12 @@ function M.Lists(b, g, sid)
 		foot:Button(L["Shuffle"], function() M.ShuffleList(g, l.id) end, { disabled = fight() or not canShuffle,
 			why = fight() and WHY.combat or not canShuffle and WHY["after-raid"] or nil })
 		foot:Button(L["New List"], function() M.NewList(g, sid) end, { disabled = fight(), icon = UI.ICON.plus, iconSize = 12 })
+		-- decision 217: rename, delete and restore, in one menu, so Delete isn't a click away (Shweep okayed the mockup)
+		local busy = false
+		for _, o in ipairs(E.Running(g, ns.Now())) do if o.set == sid then busy = true end end
+		foot:Button(L["Edit List"], function(self) M.ListMenu(self, g, sid, l.id) end, { disabled = fight() or busy, icon = UI.ICON.down, iconSize = 10,
+			tip = L["Rename or delete this List, or restore one that was deleted."],
+			why = fight() and WHY.combat or L["Not while a Raid is running on this List Set."] })
 	end
 	foot:EndRow()
 	foot:End()
@@ -1632,6 +1643,31 @@ function M.ShuffleList(g, lid)
 	} })
 end
 
+-- Rename or delete the List on screen, or bring back a deleted one (decision 217; asked for on CurseForge)
+function M.ListMenu(anchor, g, sid, lid)
+	local l = g.lists[lid]
+	if not l then return end
+	local items = { { title = true, text = string.format(L["%s List"], l.name) } }
+	items[#items + 1] = { text = L["Rename..."], fn = function()
+		D.Ask(L["Rename"], string.format(L["A new name for the %s List. Everyone keeps their Position, and items that start on it still will."], l.name),
+			l.name, L["Rename"], function(t) return not act("RenameList", lid, t) end)
+	end }
+	items[#items + 1] = { text = L["Delete..."], disabled = #E.SetLists(g, sid) <= 1, why = WHY["last-list"], fn = function()
+		D.Confirm(L["Delete"], string.format(L["Delete the %s List? Items set to start on it go back to their usual List. Everyone's Positions on it are kept, and an officer can restore it from Edit List."], l.name),
+			L["Delete"], function() act("DeleteList", lid) end, L["Keep it"])
+	end }
+	local deleted = E.DeletedLists(g, sid)
+	if #deleted > 0 then
+		items[#items + 1] = { rule = true }
+		items[#items + 1] = { title = true, text = L["Deleted Lists"] }
+		for _, x in ipairs(deleted) do
+			items[#items + 1] = { text = string.format(L["Restore %s"], x.name), tip = string.format(L["Deleted by %s, %s."], x.deleted.rec or "?", ns.Day(x.deleted.t)),
+				fn = function() if act("RestoreList", x.id) then M.lid = x.id; M.Dirty() end end }
+		end
+	end
+	UI.Menu(anchor, items, 220, nil, { maxH = 320 })
+end
+
 -- The List each kind of item goes to in a List Set now, by name (decision 108)
 function M.KindNow(g, sid, kind)
 	local lid = E.KindList(g, sid, kind)
@@ -1649,7 +1685,7 @@ function M.KindsMoving(g, sid, from, picked)
 			byFrom[was][#byFrom[was] + 1] = C.ItemKindName(k[1])
 		end
 	end
-	if #order == 0 then return UI.Color(L["Check the kinds of items it's for. An item you moved to a List by hand stays there."], T.dim) end
+	if #order == 0 then return UI.Color(L["Leave these unchecked for a List like Off-spec. You can still call any item on it."], T.dim) end
 	local parts = {}
 	for _, was in ipairs(order) do
 		local n = byFrom[was]
@@ -1674,7 +1710,7 @@ function M.NewList(g, sid)
 	end
 	D.Show({ title = L["New List"], text = L["Every Player in the List Set goes on it."],
 		fields = { { L["Name"], "" } }, fieldsFirst = true, choices = choices, choicesLabel = L["How it starts:"], width = 560,
-		checksLabel = L["Kinds of items it's for:"], checks = checks, checkCols = 3, checksSummary = function(picked) return M.KindsMoving(g, sid, from, picked) end, buttons = {
+		checksLabel = L["Kinds of items that start on this List:"], checks = checks, checkCols = 3, checksSummary = function(picked) return M.KindsMoving(g, sid, from, picked) end, buttons = {
 			{ L["Make the List"], function(name, choice, _, picked)
 				name = name and name:match("^%s*(.-)%s*$")
 				local e = act("CreateList", sid, name, choice or nil)
@@ -1837,6 +1873,83 @@ function M.PostWinner(g, e)
 	end
 	M.winner = w
 	M.Dirty()
+end
+
+-- ---------------------------------------------------------------- the loot line (decision 218)
+
+-- What dropped, for raid chat (asked for on CurseForge: "Announce the loot in raid chat when the boss dies"), from
+-- groups = { { boss = name, trash = true, items = { ... } } } in drop order: "CrownFall: Barrow Warden dropped [..] [..]",
+-- on as many lines as it takes, each short enough for the game
+M.CHAT_MAX = 255
+function M.LootLines(groups)
+	local out = {}
+	for _, gr in ipairs(groups) do
+		local words, n, order = {}, {}, {}
+		for _, it in ipairs(gr.items) do
+			local t = itemText(it)
+			if not n[t] then n[t] = 0; order[#order + 1] = t end
+			n[t] = n[t] + 1
+		end
+		for _, t in ipairs(order) do words[#words + 1] = n[t] > 1 and (t .. " x" .. n[t]) or t end
+		local line = gr.boss and string.format(L["CrownFall: %s dropped"], gr.boss) or gr.trash and L["CrownFall: trash dropped"] or L["CrownFall: also up for bids"]
+		local first = true
+		for _, w in ipairs(words) do
+			if not first and #line + 1 + #w > M.CHAT_MAX then
+				out[#out + 1] = line
+				line = L["CrownFall: and"]
+			end
+			line = line .. " " .. w
+			first = false
+		end
+		if not first then out[#out + 1] = line end
+	end
+	return out
+end
+
+-- Everything still waiting in the loot queue, by what dropped it
+function M.LootWaiting(g, rid)
+	local out = {}
+	for _, q in ipairs(E.Queue(g, rid)) do
+		if not q.settled then
+			local boss = type(q.boss) == "table" and q.boss or q.boss and { name = q.boss } or {}
+			local last = out[#out]
+			if not last or last.boss ~= boss.name or (last.trash or false) ~= (boss.trash or false) then
+				last = { boss = not boss.trash and boss.name or nil, trash = boss.trash or nil, items = {} }
+				out[#out + 1] = last
+			end
+			last.items[#last.items + 1] = q.item
+		end
+	end
+	return out
+end
+
+-- Posts it, or keeps the line to copy and says why, as with the winner line
+function M.PostLoot(groups)
+	local lines = M.LootLines(groups)
+	if #lines == 0 then return nil end
+	local r, ch = Raid.Mine(), Raid.ChatChannel()
+	local w = { lines = lines, raid = r and r.id }
+	if not ch then w.why = L["You're not in a group, so there's no chat to post in. You can still copy the line."]
+	elseif not ns.CanSend() then w.why = L["The game is holding group chat back right now. Copy the line into chat yourself."]
+	else
+		local send = (C_ChatInfo and C_ChatInfo.SendChatMessage) or SendChatMessage
+		for i, line in ipairs(lines) do
+			local ok, err = pcall(send, line, ch)
+			if not ok then
+				w.why = L["The game didn't let CrownFall post it. Copy the line into chat yourself."]
+				w.err = tostring(err)
+				-- what did go out isn't kept to copy again
+				w.lines = {}
+				for j = i, #lines do w.lines[#w.lines + 1] = lines[j] end
+				break
+			end
+		end
+		w.posted = not w.why
+	end
+	ns.Check("loot line posted", w.posted or false, w.posted and ch or w.err or "held")
+	M.lootPost = w
+	M.Dirty()
+	return w
 end
 
 -- ---------------------------------------------------------------- Undo asks first (decision 78)
@@ -2062,13 +2175,14 @@ function M.PoppedOut() return ns.you ~= nil and ns.you.popOut == true and Raid.M
 function M.PopShown() return pop ~= nil and pop:IsShown() end
 function M.PopOut(on)
 	ns.you.popOut = on and true or nil
+	if fight() then M.byHand = true end
 	M.RenderPop()
 	M.Dirty()
 	if ns.Minimap then ns.Minimap.Render() end
 end
 function M.RenderPop()
 	local g = G()
-	if not (g and M.PoppedOut()) or (fight() and ns.you.combat == "fade") then
+	if not (g and M.PoppedOut()) or (fight() and ns.you.combat == "fade" and not M.byHand) then
 		if pop then pop:Hide() end
 		return
 	end
@@ -2189,7 +2303,25 @@ function M.LMPanel(b, g, r)
 		b:BoxEnd()
 	end
 	-- the loot queue in drop order (decision 54): a card for each item, under its boss
-	b:Heading(L["Loot"], { tip = L["Items are awarded one at a time, in the order they dropped."] })
+	-- decision 218: what's waiting, in raid chat, by the button or by itself (Player); a line the game held back can be
+	-- copied, as the winner line can
+	local queue = E.Queue(g, r.id)
+	local waiting = false
+	for _, q in ipairs(queue) do if not q.settled then waiting = true; break end end
+	b:Heading(L["Loot"], { tip = L["Items are awarded one at a time, in the order they dropped."],
+		button = { L["Post loot"], function() M.PostLoot(M.LootWaiting(g, r.id)) end, { h = 24, disabled = locked or not waiting,
+			why = locked and WHY.combat or L["No loot is waiting."], tip = L["Posts the loot below in raid chat, so everyone sees what dropped."] } } })
+	local lp = M.lootPost
+	if lp and lp.raid == r.id and not lp.posted and waiting then
+		b:BoxStart("notice", { gap = 6 })
+		b:Row(18)
+		b:Text(L["Not posted"], { font = "smallBold", color = T.amber })
+		b:Button("", function() M.lootPost = nil; M.Dirty() end, { h = 18, w = 18, style = "bare", icon = UI.ICON.close, iconSize = 9, right = true, tipTitle = L["Hide"] })
+		b:EndRow()
+		b:Dim(lp.why, { after = 2 })
+		b:Button(L["Copy the loot line"], function() D.ShowText(L["Boss loot"], table.concat(lp.lines, "\n")) end, { style = "link", h = 18 })
+		b:BoxEnd()
+	end
 	-- the group's threshold above the guild's lowest quality (decision 102): say what slips past
 	-- decision 184 (Shweep, 9 Dec: "this should be able to be dismissed until the raid ends - then it shows up next
 	-- time"): its X hides it for this Raid, remembered on the character so a reload keeps it hidden
@@ -2205,7 +2337,6 @@ function M.LMPanel(b, g, r)
 			C.QualityName(thr), C.QualityName(min), C.QualityName(thr), C.QualityName(min)), { font = "small", color = T.no })
 		b:BoxEnd()
 	end
-	local queue = E.Queue(g, r.id)
 	local up = E.UpNow(g, r.id)
 	local settled = 0
 	local lastBoss
@@ -2281,21 +2412,26 @@ function M.LMPanel(b, g, r)
 			  tip = L["LC means loot council: officers decide who gets it. It's added to LC items on the Loot tab, so it's LC next time too."] })
 	end
 	local lid = M.ListFor(up)
+	-- once called it stays on its List: with no Need, Call on another List moves it (decision 215)
+	local before = E.WasCalled(g, r.id, up.key)
 	b:Row(26)
 	b:Text(L["List:"], { color = T.dim, font = "small" })
 	for _, l in ipairs(E.SetLists(g, r.set)) do
 		b:Button(l.name, function()
 			M.pick[up.key] = l.id
 			M.lid = l.id
-			if E.UsualList(g, r.set, up.item) ~= l.id and up.item.id then
+			-- a re-roll's List is for this once, though: the item's next drop starts where it always does (decision 215)
+			if not before and E.UsualList(g, r.set, up.item) ~= l.id and up.item.id then
 				-- remembered for the item, for the whole guild; the List its kind goes to anyway needs no remembering. Chat
 				-- says so, since a guild asked for it without knowing it was there (decision 210)
 				local e = ns.Record("SetItemList", up.item, E.UsualList(g, r.set, up.item, true) ~= l.id and l.name or nil)
 				if e then ns.Print(C.Describe(g, e)) end
 			end
 			M.Dirty()
-		end, { h = 24, style = "pill", selected = l.id == lid, minW = 50, gap = 6, wrap = true, disabled = Sync.call and Sync.call.key == up.key and Sync.call.open,
-			tipTitle = l.name, tip = L["CrownFall remembers the List you pick for this item, for the whole guild. You can change it on the Loot tab in Settings."] })
+		end, { h = 24, style = "pill", selected = l.id == lid, minW = 50, gap = 6, wrap = true, disabled = locked or called,
+			why = locked and WHY.combat or L["It's been called on a List already. If nobody says Need, you can call it on another List."],
+			tipTitle = l.name, tip = before and L["Only for this item tonight. Next time, it starts on its usual List."]
+				or L["CrownFall remembers the List you pick for this item, for the whole guild. You can change it on the Loot tab in Settings."] })
 	end
 	b:EndRow()
 	local call = Sync.call
@@ -2354,6 +2490,20 @@ end
 
 -- how tall the call box's raiders get before they scroll by themselves (decision 167)
 M.CALL_LIST_H = 320
+
+-- The Lists an item nobody said Need for can be called on next (decision 215)
+function M.CallOnMenu(anchor, g, r, up, call)
+	local items = { { title = true, text = string.format(L["Call %s on"], C.ItemName(up.item) or "?") } }
+	for _, l in ipairs(E.SetLists(g, r.set)) do
+		if l.id ~= call.e.list then
+			items[#items + 1] = { text = l.name, fn = function()
+				local c, why = Sync.CallOn(l.id)
+				if c then M.lid = l.id; M.Dirty() else ns.Print(M.Why(why)) end
+			end }
+		end
+	end
+	UI.Menu(anchor, items, 220)
+end
 
 -- The call box, then the bidders and their warnings (decisions 52, 66, 73)
 function M.CallBox(b, g, r, up, call, locked)
@@ -2454,6 +2604,8 @@ function M.CallBox(b, g, r, up, call, locked)
 		end
 	end
 	if any or waitlist then b:Nested(M.CALL_LIST_H, drawLists) end
+	-- nobody said Need: it can go up on another List (decision 215)
+	local elsewhere = not call.open and not Sync.AnyNeed(call) and #E.SetLists(g, r.set) > 1
 	-- a line between the raiders above and the call's own buttons (decision 166), when anything is above
 	if any then
 		b:Gap(2)
@@ -2469,6 +2621,11 @@ function M.CallBox(b, g, r, up, call, locked)
 	else
 		b:Button(L["Call again"], function() local c, why = Sync.StartCall(true); if not c then ns.Print(M.Why(why)) end end,
 			{ h = 26, disabled = locked, tip = L["Asks only those who didn't answer."] })
+		if elsewhere then
+			b:Button(L["Call on another List"], function(self) M.CallOnMenu(self, g, r, up, call) end, { h = 26, style = "primary", wrap = true,
+				disabled = locked, why = WHY.combat, icon = UI.ICON.down, iconSize = 10,
+				tip = L["Asks everyone Present again, on the List you pick. The Log keeps the answers so far."] })
+		end
 	end
 	b:EndRow()
 	b:BoxEnd()
@@ -2479,6 +2636,7 @@ function M.CallBox(b, g, r, up, call, locked)
 	b:Text(string.format(L["Bidders on the %s List"], UI.Color(l and l.name or call.list or "?", T.white)), { font = "section", color = T.no })
 	if #bidders == 0 then
 		if call.open then b:Dim(L["No Needs yet."])
+		elseif elsewhere then b:Text(L["Nobody said Need. If someone without CrownFall says it in raid chat, press Need beside their name. You can also call it on another List, or use Award Without Suicide."], { color = T.amber, font = "small" })
 		else b:Text(L["Nobody said Need. If someone without CrownFall says it in raid chat, press Need beside their name. Or use Award Without Suicide."], { color = T.amber, font = "small" }) end
 	end
 	local inRaid = Raid.Group()
@@ -3131,7 +3289,7 @@ local KINDS = {
 		["main-swap"] = true, note = true, ["guest-joined-guild"] = true },
 	raids = { ["raid-start"] = true, ["raid-end"] = true, ["raid-take-over"] = true },
 	settings = { setting = true, ["lc-mark"] = true, ["loot-rule"] = true, ["create-set"] = true, ["copy-set"] = true, ["create-list"] = true, rename = true,
-		["delete-set"] = true, ["restore-set"] = true, shuffle = true, import = true, ["take-copy"] = true },
+		["change-raid"] = true, ["delete-list"] = true, ["restore-list"] = true, ["delete-set"] = true, ["restore-set"] = true, shuffle = true, import = true, ["take-copy"] = true },
 }
 local KIND_NAMES = { { "all", L["Everything"] }, { "awards", L["Awards"] }, { "loot", L["Loot"] }, { "attendance", L["Attendance and characters"] },
 	{ "raids", L["Raid starts and ends"] }, { "settings", L["Settings and List Sets"] } }
@@ -3240,7 +3398,7 @@ function M.LogMenu(anchor)
 	-- a tad taller than other menus, so it doesn't scroll with the usual Lists, Clear filters and one more List
 	-- included (decision 148; Shweep, 9 Dec: "can filter drop down be just a tad taller so it doesn't need to scroll");
 	-- 520 since Worth a look joined Show (decision 168)
-	end, 240, { maxH = LOG_MENU_TALL })
+	end, 240, { maxH = LOG_MENU_TALL, fight = true })
 end
 
 -- Decision 182 (Shweep, 9 Dec: "log should have a record of all needs and what position they were when they needed so
@@ -3259,7 +3417,7 @@ function M.LogNeeds(b, g, e, startOpen)
 	if open == nil then open = startOpen and true or false end
 	local n = nd and #nd.rows or 0
 	local label = open and L["Hide the answers"] or n == 0 and L["Nobody said Need"]
-		or string.format(e.k == "bids-reset" and L["%d said Need before the reset"] or L["%d said Need"], n)
+		or string.format(e.k == "bids-reset" and not e.list and L["%d said Need before the reset"] or L["%d said Need"], n)
 	b:Button(label, function() M.needsOpen[e.id] = not open; M.Dirty() end, { style = "link", h = 18 })
 	if not open then return end
 	local lc = e.item and E.IsLC(g, e.item)
@@ -3322,7 +3480,11 @@ function M.LogMatch(g, e, ctx)
 		local listName = e.list and g.lists[e.list] and g.lists[e.list].name
 		if k == "loot" then
 			local any = false
-			for _, it in ipairs(e.items or {}) do if E.UsualListName(g, it) == f.list then any = true end end
+			local r = e.raid and g.raids[e.raid]
+			for _, it in ipairs(e.items or {}) do
+				local lid = r and E.UsualList(g, r.set, it)
+				if (lid and g.lists[lid].name or E.UsualListName(g, it)) == f.list then any = true end
+			end
 			if not any then return false end
 		elseif k ~= "roll-in" and listName ~= f.list then return false end
 	end
@@ -4366,7 +4528,7 @@ function M.SetItemList(item, list)
 	return e
 end
 function M.ItemListMenu(anchor, g, item, pick)
-	local now = g.settings.usual[tostring(item.id)]
+	local now = E.NameNow(g, g.settings.usual[tostring(item.id)])
 	local items = { { title = true, text = C.ItemName(item) } }
 	for _, n in ipairs(listNames(g)) do
 		local isNow = type(now) == "string" and now:lower() == n:lower()
@@ -4382,7 +4544,9 @@ function M.ItemLists(b, g)
 	local rows = {}
 	for id, list in pairs(g.settings.usual) do
 		local item = Raid.Item(tonumber(id)) or { id = tonumber(id) or id }
-		local kind = E.UsualListName(g, item, true)
+		local kind = E.NameNow(g, E.UsualListName(g, item, true))
+		-- (one whose List is deleted goes by its kind until it's restored: decision 217)
+		list = list ~= "" and E.NameNow(g, list) or nil
 		if type(list) == "string" and list ~= "" and not (kind and kind:lower() == list:lower()) then
 			rows[#rows + 1] = { id = id, item = item, list = list, name = C.ItemName(item) or id }
 		end
@@ -4475,9 +4639,12 @@ function M.KindSettings(b, g)
 		if i > 1 then b:Rule({ color = T.sep }) end
 		b:Row(24)
 		for j = i, math.min(i + cols - 1, #kinds) do
-			local kind, usual = kinds[j][1], kinds[j][2]
+			local kind, usual = kinds[j][1], E.NameNow(g, kinds[j][2]) or kinds[j][2]
+			-- the List it was sent to, by its name now; while that one is deleted, the kind's own (decision 217)
 			local cur = g.settings.kinds[kind]
-			local now = cur and cur.list or usual
+			local to = cur and E.NameNow(g, cur.list)
+			if not to then cur = nil end
+			local now = to or usual
 			local last = j == i + cols - 1
 			b:Text(C.ItemKindName(kind), { width = nameW })
 			local tip = cur and string.format(L["Its usual List is %s. %s moved it here, %s."], usual, cur.rec or "?", cur.t and ns.Day(cur.t) or "?") or nil
@@ -4492,7 +4659,7 @@ function M.KindSettings(b, g)
 						fn = function() if cur then pick(nil) end end }
 					for _, n in ipairs(names) do
 						if n:lower() ~= usual:lower() then
-							local isNow = cur ~= nil and cur.list:lower() == n:lower()
+							local isNow = cur ~= nil and to:lower() == n:lower()
 							items[#items + 1] = { text = n, checked = isNow, radio = true, fn = function() if not isNow then pick(n) end end }
 						end
 					end
@@ -4578,6 +4745,8 @@ function M.YouSettings(b, g)
 	radio(b, L["Fade the window out"], ns.you.combat == "fade", yours(function() ns.you.combat = "fade" end), locked)
 	radio(b, L["Keep it on screen, locked"], ns.you.combat == "lock", yours(function() ns.you.combat = "lock" end), locked)
 	b:EndRow()
+	-- decision 212
+	b:Dim(L["This is for a window that's already open when combat starts. You can always open it in combat to look around."])
 	b:BoxEnd()
 	b:Section(L["Show the crown button"])
 	b:BoxStart("group", { gap = 12 })
@@ -4644,6 +4813,12 @@ function M.YouSettings(b, g)
 	b:Section(L["Other"])
 	b:BoxStart("group", { gap = 12 })
 	b:Check(L["Post the winner in raid chat for me"], ns.you.post and true or false, yours(function(on) ns.you.post = on; M.Dirty() end), { disabled = locked })
+	-- decision 218: off unless picked, so nobody's raid chat gets lines they didn't ask for
+	b:Check(L["Post boss loot in raid chat for me"], ns.you.postLoot and true or false, yours(function(on) ns.you.postLoot = on; M.Dirty() end), { disabled = locked })
+	b:Dim(L["When you're the Loot Master, it posts what a boss dropped when you open it."])
+	-- decision 214
+	b:Check(L["Show who's bidding during every call"], ns.you.watch and true or false, yours(function(on) ns.you.watch = on; M.Dirty() end), { disabled = locked })
+	b:Dim(L["The bid window opens even for items you can't use, and stays open after you answer. It closes shortly after bidding ends."])
 	-- decision 150: the sound when Need or Pass comes up by itself; the taskbar flash has no switch, it only shows when
 	-- you're in another window
 	b:Check(L["Play a sound when Need or Pass comes up"], ns.you.callSound ~= false, yours(function(on) ns.you.callSound = on; M.Dirty() end),
@@ -4914,6 +5089,17 @@ function M.SetsPage(b, g)
 		end
 		b:EndRow()
 	end
+	-- decision 213: the raid it's for, or all raids, any time no Raid is using it
+	local function changeRaid(s)
+		b:Button(L["Change raid"], function(self)
+			M.InstanceMenu(self, g, { inst = s.inst or false, change = function(inst)
+				local e = act("ChangeRaid", s.id, inst)
+				if e then ns.Print(C.Describe(G(), e)) end
+			end })
+		end, { style = "link", h = 20, right = true, disabled = fight() or inUse[s.id],
+			tip = L["Pick another raid for this List Set, or All raids. Its Lists and Positions stay as they are."],
+			why = inUse[s.id] and string.format(L["%s is in use tonight. You can change its raid once no Raid is using it."], s.name) or nil })
+	end
 	local function setRow(s, first, archived)
 		if not first then b:Rule({ color = T.sep }) end
 		b:Row(24)
@@ -4936,6 +5122,7 @@ function M.SetsPage(b, g)
 			b:Button(L["Rename"], function()
 				D.Ask(L["Rename"], string.format(L["A new name for %s."], s.name), s.name, L["Rename"], function(t) return not act("RenameSet", s.id, t) end)
 			end, { style = "link", h = 20, right = true, disabled = fight() })
+			changeRaid(s)
 		elseif canAct() then
 			b:Button(L["Archive"], function()
 				D.Confirm(L["Archive"], string.format(L["Archive %s? It moves to Archived List Sets, which only officers see. Its Lists, Positions and Log are kept, and an officer can restore it."], s.name), L["Archive"], function() act("DeleteSet", s.id) end, L["Keep it"])
@@ -4944,6 +5131,7 @@ function M.SetsPage(b, g)
 			b:Button(L["Rename"], function()
 				D.Ask(L["Rename"], string.format(L["A new name for %s."], s.name), s.name, L["Rename"], function(t) return not act("RenameSet", s.id, t) end)
 			end, { style = "link", h = 20, right = true, disabled = fight() })
+			changeRaid(s)
 		end
 		b:EndRow()
 		local names, n = {}, 0
@@ -4951,7 +5139,7 @@ function M.SetsPage(b, g)
 		for _ in pairs(s.members) do n = n + 1 end
 		local last = E.LastRaidOf(g, s.id)
 		local line = string.format(L["%s. %d Players. %s"], table.concat(names, ", "), n, last and string.format(L["Last Raid %s."], ns.Day(last)) or L["No Raids yet."])
-		if s.inst and s.inst.name then line = (E.IsTestSet(s) and string.format(L["%s (test)"], s.inst.name) or s.inst.name) .. ". " .. line end
+		if s.inst and s.inst.name then line = (E.IsTestSet(s) and string.format(L["%s (test)"], s.inst.name) or C.InstName(s.inst)) .. ". " .. line end
 		if archived then line = line .. " " .. string.format(L["Archived by %s, %s."], s.deleted.rec or "?", ns.Day(s.deleted.t)) end
 		b:Dim(line)
 		if archived then askLine(s) end
@@ -5103,7 +5291,7 @@ function M.RaidChoices(g, st)
 	end
 	local here = Raid.Dungeon()
 	if here and here.type == "raid" then merge({ id = here.id, name = Raid.GFName(here.id) or here.name }) end
-	if cur and not M.IsDungeon(cur) then merge(cur) end
+	if cur and not E.IsAllRaids(cur) and not M.IsDungeon(cur) then merge(cur) end
 	table.sort(raids, function(a, b) return a.name:lower() < b.name:lower() end)
 	return raids, cur
 end
@@ -5117,13 +5305,25 @@ function M.InstanceItems(anchor, g, st)
 	end
 	-- one of a group, so round with a dot (decision 142; Shweep, 8 Dec: "shouldn't these be radio buttons, you can
 	-- only pick one"), as every one-pick menu is
-	local items = { { title = true, text = L["Raids"] } }
+	local items = { { title = true, text = L["Raid"] } }
+	-- st.change: another raid for a List Set there already (decision 213), not a pick for a new one
+	local function pick(inst)
+		if st.change then st.change(inst) else st.inst = inst end
+		M.Dirty()
+	end
+	-- one List Set for every raid, first (decision 213; asked for on CurseForge)
+	if matches(L["All raids"], st.findRaid) then
+		items[#items + 1] = { text = L["All raids"], checked = E.IsAllRaids(cur), radio = true, fn = function() pick(E.AllRaids()) end,
+			tip = L["For every raid that doesn't have a List Set of its own."] }
+	end
 	for _, c in ipairs(raids) do
 		if matches(c.name, st.findRaid) then
-			items[#items + 1] = { text = c.name, checked = isCur(c), radio = true, fn = function() st.inst = { id = c.id, name = c.name }; M.Dirty() end }
+			items[#items + 1] = { text = c.name, checked = isCur(c), radio = true, fn = function() pick({ id = c.id, name = c.name }) end }
 		end
 	end
 	if #items == 1 then items[#items + 1] = { note = true, text = L["No raid matches."] } end
+	-- one officer can delete a List Set for testing, so a guild's own never turns into one
+	if st.change then return items, #raids end
 	items[#items + 1] = { rule = true }
 	if curTest then
 		items[#items + 1] = { text = string.format(L["%s (test)"], cur.name), checked = true, radio = true, fn = function() st.inst = { id = cur.id, name = cur.name }; M.Dirty() end }
@@ -5189,14 +5389,16 @@ function M.NewSetPage(b, g)
 	-- follows the raid until you type your own. What the pick does is in the button's tooltip, not a line under it
 	local inst = M.SetInstance(g, st)
 	if inst and (st.name == nil or st.name == "" or st.name == st.autoName) then
-		st.name = E.FreeSetName(g, inst.name) or ""
+		st.name = E.FreeSetName(g, C.InstName(inst)) or ""
 		st.autoName = st.name
 	end
 	b:Label(L["Raid"], T.dim, { after = 3 })
 	b:Row(28)
 	local test = M.IsDungeon(inst)
-	b:Button(inst and (test and string.format(L["%s (test)"], inst.name) or inst.name) or L["Pick a raid"], function(self) M.InstanceMenu(self, g, st) end,
+	local iname = inst and C.InstName(inst)
+	b:Button(inst and (test and string.format(L["%s (test)"], iname) or iname) or L["Pick a raid"], function(self) M.InstanceMenu(self, g, st) end,
 		{ w = 260, h = 26, tip = inst and (test and string.format(L["This List Set is for testing. Starting a Raid in %s picks it."], inst.name)
+			or E.IsAllRaids(inst) and L["Starting a Raid in any raid picks this List Set, unless that raid has its own."]
 			or string.format(L["Starting a Raid in %s picks this List Set."], inst.name))
 			or L["The raid it's for. Starting a Raid there picks this List Set."] })
 	b:EndRow()

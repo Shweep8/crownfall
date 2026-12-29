@@ -174,7 +174,7 @@ function Raid.SetForInstance()
 	if not G then return nil end
 	local inst = Raid.Instance()
 	if inst then
-		local sid = E.SetByInstance(G, inst.id, inst.name, Raid.GFName(inst.id))
+		local sid = E.SetByInstance(G, inst.id, inst.name, Raid.GFName(inst.id), inst.type == "raid")
 		if sid then return sid end
 	end
 	return nil
@@ -288,7 +288,9 @@ function Raid.Start(sid, link)
 	if not G then return nil, "no-guild" end
 	local inst = Raid.Instance()
 	local set = G.listSets[sid]
-	local instRec = inst and Raid.InstanceRecord(inst, link) or (set and type(set.inst) == "table" and set.inst.id ~= nil and set.inst or nil)
+	-- (a List Set for all raids doesn't say which one this is: the Raid takes it once its Loot Master is inside, 213)
+	local instRec = inst and Raid.InstanceRecord(inst, link)
+		or (set and type(set.inst) == "table" and set.inst.id ~= nil and not E.IsAllRaids(set.inst) and set.inst or nil)
 	local e, why = ns.Record("StartRaid", sid, instRec)
 	if not e then return nil, why end
 	-- is where we are in the Group Finder's list, by the same ID (decision 125): /cf checks says, for the next beta
@@ -663,6 +665,8 @@ local function flushKill(k)
 	local e = ns.Record("AddLoot", r.id, k.trash and { trash = true } or { name = k.name, id = k.id }, k.items)
 	if e then
 		k.recorded = true
+		-- decision 218: what a boss dropped, in raid chat, for a Loot Master who picked that; each item once
+		if not k.trash and ns.you and ns.you.postLoot and ns.Main then ns.Main.PostLoot({ { boss = k.name, items = k.items } }) end
 		k.items = {}
 	end
 end

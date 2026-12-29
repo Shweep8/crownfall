@@ -668,6 +668,18 @@ local function listName(G, lid)
 	return l and l.name or "?"
 end
 
+-- Was this List deleted when an entry was made (decision 217)? Its Positions carry on, but no line speaks of them
+local function gone(G, lid, t)
+	local l = G.lists[lid]
+	return l ~= nil and l.deleted ~= nil and (tonumber(l.deleted.t) or 0) <= (t or 0)
+end
+
+-- An instance by name, as a line or a page shows it; a List Set for every raid says so (decision 213)
+function C.InstName(inst)
+	if E.IsAllRaids(inst) then return L["All raids"] end
+	return type(inst) == "table" and inst.name or "?"
+end
+
 local function ordinal(n)
 	if type(n) ~= "number" then return tostring(n) end
 	local s = (n % 100 >= 11 and n % 100 <= 13) and "th" or ({ "st", "nd", "rd" })[n % 10] or "th"
@@ -681,6 +693,7 @@ local KIND = {
 	["roll-in"] = L["Roll in"], remove = L["Removed"], link = L["Alt linked"], unlink = L["Alt unlinked"],
 	["main-swap"] = L["New main"], rename = L["Renamed"], note = L["Note"], shuffle = L["Shuffle"],
 	["create-list"] = L["New List"], ["create-set"] = L["New List Set"], ["copy-set"] = L["List Set copied"],
+	["change-raid"] = L["Raid changed"], ["delete-list"] = L["List deleted"], ["restore-list"] = L["List restored"],
 	["delete-set"] = L["List Set archived"], ["restore-set"] = L["List Set restored"], ["raid-start"] = L["Raid started"],
 	["raid-inst"] = L["Raid's instance"],
 	["raid-end"] = L["Raid ended"], ["raid-take-over"] = L["Take over"], attendance = L["Attendance"],
@@ -757,6 +770,8 @@ local function describe(G, e)
 		return boss and format(L["%s dropped %s."], boss, concat(names, ", ")) or format(L["Added by hand: %s."], concat(names, ", "))
 	elseif k == "nothing-to-bid" then
 		return format(L["%s dropped nothing to bid on."], e.boss and e.boss.name or "?")
+	elseif k == "bids-reset" and type(e.list) == "string" then
+		return format(L["Nobody said Need for %s on the %s List, so it was called on the %s List."], it or "?", e.was or "?", listName(G, e.list))
 	elseif k == "bids-reset" then
 		return format(L["Bids on %s reset before the Award, so everyone could answer again. Nobody moved."], it or "?")
 	elseif k == "undo" then
@@ -768,7 +783,9 @@ local function describe(G, e)
 	elseif k == "roll-in" then
 		local p = e.p and (e.p.name or pname(G, e.p.id)) or "?"
 		local spots = {}
-		for lid, c in pairs(e.ch or {}) do spots[#spots + 1] = listName(G, lid) .. " " .. ordinal(c.at and c.at[e.p.id]) end
+		for lid, c in pairs(e.ch or {}) do
+			if not gone(G, lid, e.t) then spots[#spots + 1] = listName(G, lid) .. " " .. ordinal(c.at and c.at[e.p.id]) end
+		end
 		sort(spots)
 		local who = e.p and e.p.guest and L["Guest"] or L["new member"]
 		return format(L["%s rolled in as a %s: %s."], p, who, concat(spots, ", "))
@@ -786,7 +803,20 @@ local function describe(G, e)
 		if e.note and e.note ~= "" then return format(L["Note for %s: %s"], pname(G, e.pid), e.note) end
 		return format(L["Note for %s cleared."], pname(G, e.pid))
 	elseif k == "rename" then
+		if e.list then return format(L["The %s List is called %s now."], e.was or "?", e.name or "?") end
 		return format(L["%s renamed to %s."], e.was or "?", e.name or "?")
+	elseif k == "delete-list" or k == "restore-list" then
+		-- the List Set too, since more than one can have a List by this name
+		local l = type(e.list) == "string" and G.lists[e.list]
+		local set = l and G.listSets[l.set]
+		local sname = set and set.name or "?"
+		if k == "delete-list" then return format(L["The %s List deleted from %s. Officers can restore it."], e.was or listName(G, e.list), sname) end
+		if e.name then return format(L["The %s List restored in %s, as %s."], e.was or "?", sname, e.name) end
+		return format(L["The %s List restored in %s."], e.was or listName(G, e.list), sname)
+	elseif k == "change-raid" then
+		local set = G.listSets[e.set]
+		if E.IsAllRaids(e.inst) then return format(L["%s is for all raids now."], set and set.name or e.name or "?") end
+		return format(L["%s is for %s now."], set and set.name or e.name or "?", C.InstName(e.inst))
 	elseif k == "shuffle" then
 		local s = e.pair and format(L["The %s List shuffled, and %s is its reverse."], listName(G, e.list), listName(G, e.pair))
 			or format(L["The %s List shuffled."], listName(G, e.list))
@@ -970,7 +1000,7 @@ end
 local function offSpots(G, a)
 	local spots = {}
 	for lid, c in pairs(type(a.off) == "table" and a.off or {}) do
-		spots[#spots + 1] = listName(G, lid) .. " " .. ordinal(c.from and c.from[a.pid])
+		if not gone(G, lid, a.t) then spots[#spots + 1] = listName(G, lid) .. " " .. ordinal(c.from and c.from[a.pid]) end
 	end
 	sort(spots)
 	return #spots > 0 and (" " .. format(L["They were %s."], concat(spots, ", "))) or ""
@@ -1130,6 +1160,12 @@ local function notAppliedWords(G, a, e)
 		return L["Not applied: it needs a request from the guild master and enough sign-offs."]
 	elseif why == "after-raid" then
 		return L["Not applied: a Raid on this List Set had already started. You can only shuffle Lists before the first Raid."]
+	elseif why == "set-in-use" then
+		return L["Not applied: a Raid was running on this List Set."]
+	elseif why == "last-list" then
+		return L["Not applied: it was the List Set's last List by then."]
+	elseif why == "name-taken" then
+		return L["Not applied: another List had that name by then."]
 	end
 	return L["Not applied: the entry it undoes isn't in your Log."]
 end
