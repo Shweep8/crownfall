@@ -114,13 +114,13 @@ local function who(...) return setOf({ ... }) end
 -- The class table: who can wear or wield each type at max level. Checked as officers use it (decision 38).
 E.ARMOR_OWN = { [W] = 4, [P] = 4, [H] = 3, [S] = 3, [R] = 2, [D] = 2, [PR] = 1, [M] = 1, [WL] = 1 }
 E.WEAPON = {
-	[0] = who(W, P, H, S),                 -- one-handed axes
+	[0] = who(W, P, H, R, S),              -- one-handed axes (Rogues too in Forever, decision 209)
 	[1] = who(W, P, H, S),                 -- two-handed axes
 	[2] = who(W, H, R),                    -- bows
 	[3] = who(W, H, R),                    -- guns
 	[4] = who(W, P, R, PR, S, D),          -- one-handed maces
 	[5] = who(W, P, S, D),                 -- two-handed maces
-	[6] = who(W, P, H),                    -- polearms
+	[6] = who(W, P, H, D),                 -- polearms (Druids too in Forever, decision 209)
 	[7] = who(W, P, H, R, M, WL),          -- one-handed swords
 	[8] = who(W, P, H),                    -- two-handed swords
 	[10] = who(W, H, PR, S, M, WL, D),     -- staves
@@ -182,12 +182,13 @@ end
 
 -- The Lists an item goes to, by name, first choice first (decisions 34 and 108): the one remembered for its item ID,
 -- then the one its kind was sent to, then weapons Weapon, armor Armor, tokens Tier. A List Set takes the first it has.
-function E.UsualListNames(G, item)
+-- byKind: as if the item had no List of its own
+function E.UsualListNames(G, item, byKind)
 	local r = {}
 	if type(item) ~= "table" then return r end
 	local s = G.settings or {}
 	local u = s.usual and item.id and s.usual[tostring(item.id)]
-	if u then r[#r + 1] = u end
+	if type(u) == "string" and u ~= "" and not byKind then r[#r + 1] = u end
 	local kind = E.ItemKind(item)
 	local k = kind and s.kinds and s.kinds[kind]
 	if type(k) == "table" and k.list then r[#r + 1] = k.list end
@@ -196,9 +197,9 @@ function E.UsualListNames(G, item)
 	elseif type(item.classes) == "table" and next(item.classes) then r[#r + 1] = "Tier" end
 	return r
 end
-function E.UsualListName(G, item) return E.UsualListNames(G, item)[1] end
-function E.UsualList(G, sid, item)
-	for _, name in ipairs(E.UsualListNames(G, item)) do
+function E.UsualListName(G, item, byKind) return E.UsualListNames(G, item, byKind)[1] end
+function E.UsualList(G, sid, item, byKind)
+	for _, name in ipairs(E.UsualListNames(G, item, byKind)) do
 		local lid = E.ListByName(G, sid, name)
 		if lid then return lid end
 	end
@@ -217,6 +218,20 @@ function E.ListByName(G, sid, name)
 		if l and l.name:lower() == name:lower() then return lid end
 	end
 	return nil
+end
+
+-- A Player's place on a List among those whose class can use an item with a Classes line, like a tier token (decision
+-- 211), by each Player's main. nil for any other item, and for someone who isn't on the List.
+function E.PlaceAmongClasses(G, lid, pid, item)
+	if type(item) ~= "table" or type(item.classes) ~= "table" or not next(item.classes) then return nil end
+	local l = G.lists[lid]
+	local pos = l and pid and E.IndexOf(l.order, pid)
+	if not pos then return nil end
+	local n = 1
+	for i = 1, pos - 1 do
+		if E.CanUse(E.PlayerClass(G, l.order[i]), item) ~= "cant" then n = n + 1 end
+	end
+	return n
 end
 
 -- Equipped slots an item would replace, for Need (decision 52): both for rings, trinkets and one-handed weapons.
@@ -490,8 +505,10 @@ applySetting = function(G, e, force)
 		if skip then
 			-- left as it is
 		elseif key == "usual" then
-			-- val = { item = id, list = name }
-			if type(val) == "table" and val.item then G.settings.usual[tostring(val.item)] = cleanName(val.list) end
+			-- val = { item = id, list = its List's name, or "" to go by its kind again; name = the item's, for the Log }
+			if type(val) == "table" and val.item then
+				G.settings.usual[tostring(val.item)] = type(val.list) == "string" and E.CleanName(val.list) or nil
+			end
 		elseif key == "kind" then
 			-- val = { list = name, or "" for each kind's own List; kinds = { "ring", ... }; from = { ring = name } }
 			-- (decision 108); a kind this copy doesn't know is kept, for a later CrownFall that does
@@ -2696,6 +2713,16 @@ function E.SetLootRule(G, ctx, item, mode)
 	local cur = G.lootRules[tostring(item.id)]
 	if (cur and cur.mode) == mode then return nil, "no-change" end
 	return E.Record(G, ctx, "loot-rule", { item = { id = item.id, link = item.link, name = item.name }, mode = mode or "off" })
+end
+
+-- An item's own List, by the List's name (decisions 34 and 210), whatever kind of item it is; list nil or "" takes it
+-- away. It's a setting entry, as every copy has read since 0.1.0; one before 0.5.1 keeps "" and goes by the kind too.
+function E.SetItemList(G, ctx, item, list)
+	if type(item) ~= "table" or not item.id then return nil, "no-item" end
+	list = E.CleanName(list)
+	local cur = G.settings.usual[tostring(item.id)]
+	if (cur ~= "" and cur or nil) == list then return nil, "no-change" end
+	return E.Record(G, ctx, "setting", { key = "usual", val = { item = item.id, list = list or "", name = item.name } })
 end
 
 -- Does an item join the loot queue (decisions 102 to 104)? Its exception first, Always or Never; else its quality

@@ -306,6 +306,20 @@ SCENES.items = function()
 	tall(ns)
 	return CrownFallMain
 end
+-- The same page with Items with their own List (decision 210), and an item's ID typed in the box
+SCENES.itemlists = function()
+	local ns = S.Night({ loot = false })
+	M.Item(18422, "Head of Onyxia", 4, 12, 0, "")
+	M.Item(17075, "Vis'kag the Bloodletter", 4, 2, 7, "INVTYPE_WEAPON")
+	M.Item(17078, "Sapphiron Drape", 4, 4, 1, "INVTYPE_CLOAK")
+	ns.Main.SetItemList({ id = 18422, name = "Head of Onyxia" }, "Armor")
+	ns.Main.SetItemList({ id = 17078, name = "Sapphiron Drape" }, "Tier")
+	ns.Main.itemText = "17075"
+	ns.Main.Open("settings", "lc")
+	M.Advance(0.2)
+	tall(ns)
+	return CrownFallMain
+end
 -- Lists during a Raid with boss loot and trash loot, and the group's loot threshold above the guild's quality
 SCENES.trash = function()
 	M.threshold = 4
@@ -523,7 +537,8 @@ SCENES.minibell = function()
 end
 
 -- A raider's view: the Loot Master's entries arrive over the guild channel, then a call for an item
-local function raider()
+local function raider(item)
+	item = item or { id = 17075, name = "Vis'kag the Bloodletter", q = 4, class = 2, sub = 7, loc = "INVTYPE_WEAPON", list = "Weapon" }
 	M.guild = "Example Guild"
 	M.me, M.myClass, M.rank = { "Varra", "Quillfeather" }, "MAGE", 2
 	local roster = guildRoster()
@@ -547,7 +562,7 @@ local function raider()
 	for _, m in ipairs(WAIT) do st[E.PlayerOfChar(BG, m[1] .. " " .. m[2])] = "W" end
 	E.SetStatus(BG, lm(), start.raid, st)
 	M.Item(17075, "Vis'kag the Bloodletter", 4, 2, 7, "INVTYPE_WEAPON")
-	E.AddLoot(BG, lm(), start.raid, { name = raid.boss }, { { id = 17075, name = "Vis'kag the Bloodletter", q = 4, class = 2, sub = 7, loc = "INVTYPE_WEAPON" } })
+	E.AddLoot(BG, lm(), start.raid, { name = raid.boss }, { { id = item.id, name = item.name, q = item.q, class = item.class, sub = item.sub, loc = item.loc, classes = item.classes } })
 	M.sent = {}
 	ns.Sync:SendCommMessage("CrownFall", "E|-|" .. C.PackEntries(BG.log), "GUILD")
 	M.Advance(10)
@@ -555,9 +570,26 @@ local function raider()
 	M.sent = {}
 	for _, x in ipairs(pieces) do M.Fire("CHAT_MSG_ADDON", x.prefix, x.text, "GUILD", "Thalos-Brightward") end
 	M.Advance(1)
-	ns.Sync:OnComm("CrownFall", C.Call("c1", start.raid, 17075, "Weapon", 60) .. "|", "RAID", "Thalos-Brightward")
+	ns.Sync:OnComm("CrownFall", C.Call("c1", start.raid, item.id, item.list, 60) .. "|", "RAID", "Thalos-Brightward")
 	M.Advance(0.3)
 	return ns
+end
+-- a tier token: the raider's place among the classes that can use it (decision 211)
+local function tokenRaider()
+	M.Item(99103, "Warden Helm", 4, 15, 0, "", "Hunter, Mage, Druid")
+	return raider({ id = 99103, name = "Warden Helm", q = 4, class = 15, sub = 0, loc = "", list = "Tier",
+		classes = { HUNTER = true, MAGE = true, DRUID = true } })
+end
+SCENES.tokennp = function()
+	tokenRaider()
+	return CrownFallNeedOrPass
+end
+SCENES.token = function()
+	local ns = tokenRaider()
+	if CrownFallNeedOrPass then CrownFallNeedOrPass:Hide() end
+	ns.Main.Open("lists")
+	M.Advance(0.2)
+	return CrownFallMain
 end
 SCENES.raider = function()
 	local ns = raider()

@@ -866,8 +866,11 @@ local function describe(G, e)
 			return L["The guild's settings reset to the defaults."] .. (parts ~= "" and (" " .. parts .. ".") or "")
 		end
 		if e.key == "usual" then
-			local v = e.val or {}
-			return format(L["Usual List for %s: %s."], tostring(v.name or v.item), tostring(v.list))
+			-- entries from before 0.5.1 name the item by its ID alone
+			local v = type(e.val) == "table" and e.val or {}
+			local name = itemName({ id = v.item, name = type(v.name) == "string" and v.name or C.NameOfItem and C.NameOfItem(v.item) }) or "?"
+			if type(v.list) ~= "string" or v.list == "" then return format(L["%s goes to its usual List again."], name) end
+			return format(L["%s goes to the %s List from now on."], name, v.list)
 		end
 		if e.key == "kind" then return C.KindLine(e.val) end
 		return C.SettingLine(G, e.key, e.val, e.was)

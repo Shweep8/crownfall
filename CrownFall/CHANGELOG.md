@@ -1,5 +1,26 @@
 # CrownFall changelog
 
+## 0.5.1 (28 Dec 2026)
+
+New:
+
+- **Pick a List for any item.** Some items end up on the wrong List, like Head of Onyxia, which is a quest item. Go to
+  Settings, then Loot, enter the item's ID or link, or drag it in, and press Send to a List. Every item you've set is
+  listed there, and you can change or remove it any time.
+- **Your place among the classes that can use a tier token.** The Need or Pass window now shows both, like "You're
+  45th, 7th among this item's classes."
+
+Changed:
+
+- **CrownFall tells you when it remembers an item's List.** If you pick a different List for an item during a raid, it
+  goes there next time too. It always did, but nothing said so. Now you'll see it in chat.
+
+Fixed:
+
+- **Rogues and one-handed axes.** Rogues can use them in Forever, but CrownFall passed for them. They're asked now.
+  Each Rogue needs this update.
+- **Druids and polearms.** The same problem and the same fix, so each Druid needs this update too.
+
 ## 0.5.0 (28 Dec 2026)
 
 This update is all about syncing. Everyone in the guild should now see the same Lists, even after someone misses a

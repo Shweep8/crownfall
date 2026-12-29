@@ -1836,6 +1836,16 @@ local function answersText(open)
 	return #parts > 0 and table.concat(parts, "\n") or L["No answers yet."], hidden, #need > UI.MORE_AT or #passed > UI.MORE_AT
 end
 
+-- My place on the call's List among the classes that can use its item (decision 211; asked for on GitHub, issue 9), when
+-- that says something my Position doesn't: some above me can't use it, and I can
+function D.AmongClasses(G, call)
+	if not (G and call and call.lid) or call.myUse == "cant" then return nil end
+	local item, me = ns.Sync.CallItem(call), E.PlayerOfChar(G, ns.Me())
+	if not me or ns.Raid.MyUse(item) == "cant" then return nil end
+	local n, l = E.PlaceAmongClasses(G, call.lid, me, item), G.lists[call.lid]
+	return n and n ~= E.IndexOf(l.order, me) and n or nil
+end
+
 function D.NeedOrPassRefresh()
 	if not np or not np:IsShown() then return end
 	local call = ns.Sync.call
@@ -1852,7 +1862,9 @@ function D.NeedOrPassRefresh()
 		local l = G.lists[call.lid]
 		pos = me and l and E.IndexOf(l.order, me)
 	end
-	np.where:SetText(pos and string.format(L["%s List. You're %s."], call.list or "?", C.Ordinal(pos)) or string.format(L["%s List."], call.list or "?"))
+	local among = pos and D.AmongClasses(G, call)
+	np.where:SetText(among and string.format(L["%s List. You're %s, %s among this item's classes."], call.list or "?", C.Ordinal(pos), C.Ordinal(among))
+		or pos and string.format(L["%s List. You're %s."], call.list or "?", C.Ordinal(pos)) or string.format(L["%s List."], call.list or "?"))
 	-- what kind of item it is, in the game's words (decision 179)
 	np.kind:SetText(item and ns.Raid.ItemKind(item) or "")
 	-- a long item name or List line wraps: the armor line and the buttons go below it, not under it (self-audit C12)
