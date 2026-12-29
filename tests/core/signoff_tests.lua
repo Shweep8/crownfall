@@ -29,7 +29,10 @@ local function copyOf(e)
 	for k, v in pairs(e) do c[k] = v end
 	return c
 end
-local function officers(name) return name == ADA or name == BRAM or name == CORA or name == DREN end
+local function officers(name)
+	for _, n in ipairs({ ADA, BRAM, CORA, DREN }) do if E.Key(n) == E.Key(name) then return true end end
+	return false
+end
 
 check(E.SIGNOFFS == 3, "three officers in all, the asker included")
 
@@ -182,11 +185,13 @@ do
 	local H = guild()
 	for _, e in ipairs(G.log) do if e.id ~= ask.id then E.Add(H, copyOf(e), T0 + 3) end end
 	local v, why = E.Judge(H, copyOf(ask), BRAM, officers, T0 + 3)
-	check(v == "check" and why == "signoff-carried", "an ask carried by another officer is checked, not taken")
+	check(v == "apply", "an ask another officer's copy passes on is taken (decision 195)")
 	v = E.Judge(H, copyOf(ask), ADA, officers, T0 + 3)
 	check(v == "apply", "from the asker's own copy it's taken")
 	v = E.Judge(H, copyOf(ask), "Mallory", function(n) return n == "Mallory" and false or officers(n) end, T0 + 3)
 	check(v ~= "apply", "a non-officer's copy can't send someone else's ask")
+	v, why = E.Judge(H, copyOf(ask), "Mallory", function(n) return n ~= "Mallory" and officers(n) end, T0 + 3)
+	check(v == "check" and why == "signoff-carried", "it waits for an officer's word")
 end
 
 do -- a Start over reaching a copy that was offline
@@ -200,14 +205,19 @@ do -- a Start over reaching a copy that was offline
 	local rankOf = function(n) return n == ADA and 0 or 1 end
 	local v, why = E.Judge(H, copyOf(so), CORA, officers, T0 + 50, nil, rankOf, DREN)
 	check(v == "hold" and why == "sign-offs", "it waits until the signers' own copies vouch for it")
-	H.eraVouch = { [so.id] = { [E.Key(ADA)] = true, [E.Key(BRAM)] = true } }
+	-- their word is for this very one, by its fingerprint (decision 196)
+	local f = so.h:sub(1, 12)
+	H.eraVouch = { [so.id] = { [E.Key(ADA)] = false, [E.Key(BRAM)] = "0123456789ab" } }
+	v = E.Judge(H, copyOf(so), CORA, officers, T0 + 50, nil, rankOf, DREN)
+	check(v == "hold", "hellos that name its id alone, or another fingerprint, are no word for it")
+	H.eraVouch = { [so.id] = { [E.Key(ADA)] = f, [E.Key(BRAM)] = f } }
 	v = E.Judge(H, copyOf(so), CORA, officers, T0 + 50, nil, rankOf, DREN)
 	check(v == "apply", "Ada's and Bram's hellos carry the start; Cora sent it herself")
 	H.eraVouch = nil
 	E.Add(H, copyOf(ask), T0 + 50)
 	E.Add(H, copyOf(sign), T0 + 50)
-	v = E.Judge(H, copyOf(so), DREN, officers, T0 + 50, nil, rankOf, DREN)
-	check(v == "hold", "relayed by someone else, Cora's own part still needs her copy")
+	v = E.Judge(H, copyOf(so), "Mallory", function(n) return n ~= "Mallory" and officers(n) end, T0 + 50, nil, rankOf, DREN)
+	check(v == "hold", "relayed by a raider, Cora's own part still needs an officer's word")
 	v = E.Judge(H, copyOf(so), CORA, officers, T0 + 50, nil, rankOf, DREN)
 	check(v == "apply", "with the ask and sign-off in the Log, from Cora's copy, it's taken")
 	-- naming me when I never signed
@@ -217,7 +227,7 @@ do -- a Start over reaching a copy that was offline
 	v, why = E.Judge(I, copyOf(so), CORA, officers, T0 + 50, nil, rankOf, BRAM)
 	check(v == "refuse" and why == "not-signed", "a copy it says signed off, that never did, refuses it")
 	local J = guild()
-	J.eraVouch = { [so.id] = { [E.Key(ADA)] = true } }
+	J.eraVouch = { [so.id] = { [E.Key(ADA)] = f } }
 	v = E.Judge(J, copyOf(so), CORA, officers, T0 + 50, nil, rankOf, BRAM)
 	check(v == "apply", "a copy with an empty Log (a fresh install) can't know, and takes it")
 end
@@ -250,7 +260,7 @@ do
 	_, why = E.AskImport(H, ctx(ADA, T0 + 300), src.log, BRAM)
 	check(why == "no-change", "a string with nothing new needs no ask")
 	local text, new = C.ImportSummary(H, src.log)
-	check(new == 0 and text:find("0 new", 1, true), "the summary says nothing's new")
+	check(new == 0 and text:find("with 0 new to you", 1, true), "the summary says nothing's new")
 	text, new = C.ImportSummary(guild(), src.log)
 	check(new == #src.log and text:find("Zul'Farrak", 1, true) and text:find("Maraudon", 1, true), "the summary names the new List Sets")
 end

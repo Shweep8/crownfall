@@ -58,7 +58,7 @@ end
 local copy = M.Find(CrownFallMain, "^Copy a backup$", "Button")[1]
 local erase = M.Find(CrownFallMain, "^Erase%.%.%.$", "Button")[1]
 check(copy and erase and math.abs(top(copy) - top(erase)) <= 1 and copy.points[1][4] < erase.points[1][4], "Copy a backup sits just left of Erase")
-check(words:find("Each one takes 3 officers' sign-offs, the officer who asks included.", 1, true), "the section says what each takes, once")
+check(words:find("Each one needs 3 officers to sign off, including the one who asks.", 1, true), "the section says what each takes, once")
 
 -- ---------------------------------------------------------------- the Sign-offs needed help line
 check(not words:find("something that can't be undone happens:", 1, true), "the old help line is gone")
@@ -68,7 +68,7 @@ check(words:find("CrownFall waits for this many officers to agree before doing a
 	"the line says what the number does")
 check(not words:find("How many officers must agree", 1, true) and not words:find("keep the number they started with", 1, true),
 	"beta12's two lines are gone")
-local COVERS = { "Deleting a List Set", "Taking a Player off a List Set", "Importing a CrownFall string",
+local COVERS = { "Deleting a List Set", "Removing a Player from a List Set", "Importing a CrownFall string",
 	"Resetting the guild's settings", "Trimming the Log", "Erasing all Lists and history" }
 for _, w in ipairs(COVERS) do check(textAt(w) ~= nil, "it names " .. w) end
 local function x(f) local p = f and f.points[1]; return p and p[4] or nil end
@@ -76,7 +76,7 @@ local dl, tk, im, rs = textAt(COVERS[1]), textAt(COVERS[2]), textAt(COVERS[3]), 
 check(math.abs(y(dl) - y(tk)) <= 1 and math.abs(y(dl) - y(im)) <= 1 and x(dl) < x(tk) and x(tk) < x(im),
 	"three across at the usual size")
 check(y(rs) < y(dl) - 10 and math.abs(x(rs) - x(dl)) <= 1, "the next three under them, lined up")
-check(words:find("Changing this number doesn't change asks already waiting.", 1, true), "and says what an open ask keeps")
+check(words:find("Changing this number doesn't affect requests already waiting.", 1, true), "and says what an open ask keeps")
 local function marks()
 	local n, seen = 0, {}
 	local function walk(f)
@@ -120,7 +120,7 @@ words = M.Texts(CrownFallMain)
 
 -- ---------------------------------------------------------------- Check again on its heading's line
 local again = M.Find(CrownFallMain, "^Check again$", "Button")[1]
-local heading = textAt("Officers' copies")
+local heading = textAt("Officer sync")
 check(again and heading and math.abs(top(again) - top(heading)) <= 1 and again.points[1][4] > 600, "Check again sits at the right of Officers' copies, not on a line of its own")
 
 -- ---------------------------------------------------------------- a setting nobody changed says nothing
@@ -150,7 +150,7 @@ M.Advance(0.2)
 Main.Render()
 words = M.Texts(CrownFallMain)
 check(words:find("1 of 3 sign-offs", 1, true) and words:find("Ada Brightwater asked to trim the Log. Signed by Ada Brightwater.", 1, true), "the Trim row shows the ask")
-local wd = M.Find(CrownFallMain, "^Withdraw$", "Button")[1]
+local wd = M.Find(CrownFallMain, "^Cancel request$", "Button")[1]
 local name = textAt("Trim the Log")
 check(wd and name and math.abs(top(wd) - top(name)) <= 1, "with Withdraw on its line")
 Main.TasksMenu(CrownFallMain.tasks)
@@ -178,7 +178,7 @@ words = M.Texts(CrownFallMain)
 local _, times = words:gsub("Times in the Log", "")
 check(times == 1 and words:find("Realm time, 24-hour", 1, true), "Times in the Log is said once, then which: " .. times)
 local resetMine = M.Find(CrownFallMain, "^Reset my settings$", "Button")[1]
-local also = textAt("This also puts the window back to its standard size and place, and the crown back where it started.")
+local also = textAt("This also resets the window's size and position, and puts the crown back where it started.")
 check(resetMine and also and math.abs(top(resetMine) - top(also)) <= 1, "Reset my settings and what else it puts back share a line")
 
 for _, x in ipairs(M.errors) do print("error: " .. x) end

@@ -149,7 +149,7 @@ Main.Render()
 M.Advance(0.1)
 t = M.Texts(CrownFallMain)
 check(t:find("Last 3 Suicides", 1, true), "the next Award brings the box back")
-check(t:find("Not posted", 1, true) and t:find("Post the winner in raid chat for me is off", 1, true), "it says the line wasn't posted, and why")
+check(t:find("Not posted", 1, true) and t:find("Post the winner in raid chat for me is turned off in Settings", 1, true), "it says the line wasn't posted, and why")
 rs = rows()
 check(rs[1] and rs[1].item:find("Fourth", 1, true) and rs[1].sub:find(R.raiders[7], 1, true), "the newest is first: "
 	.. tostring(rs[1] and rs[1].item))

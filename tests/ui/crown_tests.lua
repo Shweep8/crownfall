@@ -118,7 +118,7 @@ check(not under(forYou, CrownFallMain.left.content), "not on the page that scrol
 check(M.Texts(CrownFallMain):find("Never hides the crown, the same as Hide the crown on its right-click menu.", 1, true), "For you says Never hides the crown")
 M.Click(CrownFallMain, "^Guild$")
 M.Advance(0.2)
-check(M.Texts(CrownFallMain):find("Officers' copies", 1, true) and CrownFallMain.pin.scroll:IsShown(), "another sub tab, the strip still there")
+check(M.Texts(CrownFallMain):find("Officer sync", 1, true) and CrownFallMain.pin.scroll:IsShown(), "another sub tab, the strip still there")
 Main.Open("lists")
 M.Advance(0.2)
 check(not CrownFallMain.pin.scroll:IsShown(), "other tabs have no strip")

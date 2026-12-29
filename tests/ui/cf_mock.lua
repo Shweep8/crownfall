@@ -454,6 +454,8 @@ _G.IsShiftKeyDown = function() return M.shift and true or false end
 _G.DEFAULT_CHAT_FRAME = { AddMessage = function(_, msg) M.printed[#M.printed + 1] = msg end }
 _G.SlashCmdList = {}
 _G.tinsert, _G.tremove, _G.wipe = table.insert, table.remove, function(t) for k in pairs(t) do t[k] = nil end return t end
+-- the game has it under both names; ChatThrottleLib takes this one, to empty a queue it uses again
+table.wipe = _G.wipe
 _G.strsplit = function(sep, s)
 	local out = {}
 	for part in (s .. sep):gmatch("(.-)" .. sep:gsub("%p", "%%%0")) do out[#out + 1] = part end
@@ -687,6 +689,15 @@ _G.C_ChatInfo = {
 	-- M.refuse: a result code the game gives instead of sending (11 is AddOnMessageLockdown); nothing goes out
 	SendAddonMessage = function(prefix, text, channel, target)
 		if M.refuse then M.refused[#M.refused + 1] = { prefix = prefix, text = text, channel = channel, target = target }; return M.refuse end
+		-- M.limit: the game's own limit, ten messages at once from an addon and then one a second, on every channel together
+		-- (3 is AddonMessageThrottle: it didn't go out). M.limit = {} turns it on, full.
+		if M.limit then
+			local l = M.limit
+			l.room = math.min(10, (l.room or 10) + (M.clock - (l.at or M.clock)))
+			l.at = M.clock
+			if l.room < 1 then l.over = (l.over or 0) + 1; return 3 end
+			l.room = l.room - 1
+		end
 		M.sent[#M.sent + 1] = { prefix = prefix, text = text, channel = channel, target = target }
 		return true
 	end,

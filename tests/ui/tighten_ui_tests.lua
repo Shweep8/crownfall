@@ -158,7 +158,7 @@ M.Click(CrownFallDialog, "^Cancel$")
 -- with a call open, why Award waits stays on the page
 M.Click(CrownFallMain, "^Call for bids$")
 M.Advance(0.3)
-check(texts():find("Award waits until the call closes.", 1, true), "Award waits says why it's greyed")
+check(texts():find("You can award once the call closes.", 1, true), "Award waits says why it's greyed")
 M.Click(CrownFallMain, "^Close now$")
 M.Advance(0.3)
 

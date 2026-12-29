@@ -25,8 +25,8 @@ in progress. Finished versions go under this repository's Releases and on CurseF
   their name.
 - Undo that puts every position back exactly.
 - A Log of every change, one raid night at a time, with a summary to copy into Discord. Each Award shows who said
-  Need and where they stood. Anything that left the usual path is marked Worth a look.
-- Officers' copies share everything over the guild channel, and raiders get a read-only view.
+  Need and where they stood. Anything unusual is marked Worth a look.
+- Officers sync automatically over the guild channel, and raiders get a read-only view.
 - What can't be undone waits for the guild's officers to sign off.
 - A small crown button with a mini panel for the item up for bids, which you can lock in place and make bigger or
   smaller.

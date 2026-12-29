@@ -203,10 +203,10 @@ check(nGrey == undoneMarked and undoneMarked == 1 and nAmber == marked - undoneM
 local tips = {}
 for _, f in ipairs(tags) do tips[#tips + 1] = f.tipText end
 tips = table.concat(tips, "\n")
-check(tips:find(words(a1) .. "\n\nIt may be fine. CrownFall marks anything that left the usual path.", 1, true) ~= nil,
+check(tips:find(words(a1) .. "\n\nIt may be fine. CrownFall marks anything unusual.", 1, true) ~= nil,
 	"hovering the tag gives the reasons, then that it may be fine")
 check(tips:find(words(a7) .. "\n\n", 1, true) ~= nil and tips:find(words(own) .. "\n\n", 1, true) ~= nil, "for each kind of mark")
-check(select(2, tips:gsub("It may be fine%. CrownFall marks anything that left the usual path%.", "")) == marked, "every tag says it may be fine")
+check(select(2, tips:gsub("It may be fine%. CrownFall marks anything unusual%.", "")) == marked, "every tag says it may be fine")
 
 -- the Filter: Worth a look under Show, with its tip
 Main.LogMenu(CrownFallMain)
@@ -215,7 +215,7 @@ local opt = M.Find(CrownFallMenu, "^Worth a look$", "CheckButton")[1]
 local hide = M.Find(CrownFallMenu, "^Hide undone entries$", "CheckButton")[1]
 local function y(f) local pt = f and f.points[1]; return pt and pt[#pt] or 0 end
 check(opt and hide and y(hide) > y(opt), "Worth a look is under Show, after Hide undone entries")
-check(M.Tips(CrownFallMenu):find("Show only entries that left the usual path.", 1, true) ~= nil, "with the tip")
+check(M.Tips(CrownFallMenu):find("Show only entries that CrownFall marked as unusual.", 1, true) ~= nil, "with the tip")
 opt:Click()
 M.Advance(0.2)
 UI.HideMenu()

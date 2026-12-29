@@ -51,25 +51,25 @@ local t = texts()
 
 -- the states, each once, the ones to keep an eye on first
 local at = {}
-for _, w in ipairs({ "Behind yours", "Different newest change", "Has more than yours", "Same as yours" }) do
+for _, w in ipairs({ "Missing changes", "Out of sync", "Ahead of you", "In sync" }) do
 	check(count(w) == 1, w .. " shows once, as a group (" .. count(w) .. ")")
 	at[w] = t:find(w, 1, true) or 0
 end
-check(at["Behind yours"] < at["Different newest change"] and at["Different newest change"] < at["Has more than yours"]
-	and at["Has more than yours"] < at["Same as yours"], "Behind first, then Different, then Has more, Same as yours last")
+check(at["Missing changes"] < at["Out of sync"] and at["Out of sync"] < at["Ahead of you"]
+	and at["Ahead of you"] < at["In sync"], "Behind first, then Different, then Has more, Same as yours last")
 check(count("2 officers") == 1 and count("1 officer\n") + (t:match("1 officer$") and 1 or 0) == 2 and count("20 officers") == 1,
 	"each group says how many officers")
 
 -- a row each, with when it was heard, only for the four to keep an eye on
-check(count("heard at ") == 4, "four rows say when they were heard, not 24 (" .. count("heard at ") .. ")")
+check(count("as of ") == 4, "four rows say when they were heard, not 24 (" .. count("as of ") .. ")")
 check(t:find("Abel Testa\n", 1, true) and t:find("Bree Testa\n", 1, true), "the two behind have rows of their own")
 -- the note once per group, in the plural for two
-check(count("They catch up by themselves once those officers are online and out of combat.") == 1, "Behind's note once, for both")
-check(count("It catches up by itself once that officer is online and out of combat.") == 0, "not once per officer")
+check(count("These officers sync automatically once they're online and out of combat.") == 1, "Behind's note once, for both")
+check(count("This officer syncs automatically once they're online and out of combat.") == 0, "not once per officer")
 
 -- Same as yours: one line of names, 10 of 20, then +10 more
 local line = t:match("(Fynn Testa[^\n]*)")
-check(line ~= nil and select(2, line:gsub(" Testa", "")) == 10, "Same as yours is one line of 10 names (" .. tostring(line) .. ")")
+check(line ~= nil and select(2, line:gsub(" Testa", "")) == 10, "In sync is one line of 10 names (" .. tostring(line) .. ")")
 check(#M.Find(CrownFallMain, "^%+10 more$", "Button") == 1, "and +10 more")
 M.Click(CrownFallMain, "^%+10 more$")
 M.Advance(0.2)
@@ -87,8 +87,8 @@ for k, c in pairs(Sync.copies) do if not (c.name == "Abel Testa" or c.name:find(
 Main.Render()
 t = texts()
 check(#M.Find(CrownFallMain, "more$", "Button") == 0, "seven officers: no +N more")
-check(count("It catches up by itself once that officer is online and out of combat.") == 1, "one behind: the note in the singular")
-check(count("heard at ") == 1, "only the one behind has a row with a time")
+check(count("This officer syncs automatically once they're online and out of combat.") == 1, "one behind: the note in the singular")
+check(count("as of ") == 1, "only the one behind has a row with a time")
 
 -- ---------------------------------------------------------------- alts (decision 181)
 for k in pairs(Sync.copies) do Sync.copies[k] = nil end
@@ -108,13 +108,13 @@ check(count("2 officers") == 1 and (t:match("(Fynn Testa[^\n]*)") or ""):find("^
 	"Fynn's alt's older hello doesn't make Fynn behind: Fynn's newest hello counts")
 check(t:find("Gale Testa", 1, true) ~= nil, "Gale shows by the main's name, though only the alt said hello")
 check(#M.Find(CrownFallMain, "^1 alt$", "Button") == 1, "Abel's row has 1 alt")
-check(#M.Find(CrownFallMain, "^2 alts$", "Button") == 1, "Same as yours has 2 alts, Fynn's and Gale's")
-check(count("heard at ") == 4, "still four rows with a time while the alts are closed")
+check(#M.Find(CrownFallMain, "^2 alts$", "Button") == 1, "In sync has 2 alts, Fynn's and Gale's")
+check(count("as of ") == 4, "still four rows with a time while the alts are closed")
 
 M.Click(CrownFallMain, "^1 alt$")
 M.Advance(0.2)
 t = texts()
-check(t:find("Abelard Testa", 1, true) ~= nil and count("heard at ") == 5, "1 alt opens Abelard's row with when it was heard")
+check(t:find("Abelard Testa", 1, true) ~= nil and count("as of ") == 5, "1 alt opens Abelard's row with when it was heard")
 check(#M.Find(CrownFallMain, "^Hide alts$", "Button") == 1, "and Hide alts")
 M.Click(CrownFallMain, "^2 alts$")
 M.Advance(0.2)

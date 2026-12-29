@@ -65,7 +65,7 @@ do
 	check(#G.settings.officerRanks == 3, "who counts as an officer stays")
 	check(G.asks[ask.id].done == done.id, "the ask is done")
 	check(C.SignOffLine(G, G.byId[ask.id]):find("asked to reset the guild's settings", 1, true), "the Log says what was asked")
-	check(C.SignOffLine(G, done):find("back to how CrownFall starts", 1, true), "and what the third sign-off did")
+	check(C.SignOffLine(G, done):find("the guild's settings are back to default", 1, true), "and what the third sign-off did")
 	E.Rebuild(G, T0 + 50)
 	check(G.settings.topN == E.DEFAULTS.topN and #G.settings.officerRanks == 3, "a rebuild gives the same")
 	-- a setting changed while the ask was open is reset too: the defaults the ask named
@@ -110,7 +110,7 @@ do
 	check(not G.listSets[sid].members[pid] and not onAnyList(G, sid, pid), "three officers: off every List of the set")
 	check(G.players[pid] ~= nil, "the Player stays known")
 	local line = C.SignOffLine(G, done)
-	check(line:find("is off every List of Deadmines", 1, true) and line:find("They were", 1, true), "the Log says so, and where they stood")
+	check(line:find("is removed from every List in Deadmines", 1, true) and line:find("They were", 1, true), "the Log says so, and where they stood")
 	check(C.SignOffLine(G, G.byId[ask.id]):find("Reason: left the guild", 1, true), "the ask carries the reason")
 	local before = orders(G, sid)
 	E.Rebuild(G, T0 + 30)
@@ -162,6 +162,8 @@ do -- a sign-off counts only from its own officer's copy, as every sign-off does
 	for _, e in ipairs(G.log) do if e.id ~= ask.id then E.Add(H, copyOf(e), T0 + 2) end end
 	local officers = function(n) return n == ADA or n == BRAM or n == CORA end
 	local v, why = E.Judge(H, copyOf(ask), BRAM, officers, T0 + 2)
-	check(v == "check" and why == "signoff-carried", "carried by another officer, it's checked, not taken")
+	check(v == "apply", "another officer's copy passing it on is enough (decision 195)")
+	v, why = E.Judge(H, copyOf(ask), "Mallory", officers, T0 + 2)
+	check(v == "check" and why == "signoff-carried", "carried by a raider, it's checked, not taken")
 	check(E.Judge(H, copyOf(ask), ADA, officers, T0 + 2) == "apply", "from the asker's own copy it's taken")
 end

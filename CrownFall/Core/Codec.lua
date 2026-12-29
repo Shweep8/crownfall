@@ -77,11 +77,12 @@ function C.ToJSON(v)
 	return concat(out)
 end
 
+C.MAX_DEPTH = 40
 function C.FromJSON(s)
 	if type(s) ~= "string" then return nil, "not text" end
 	local pos = 1
 	local function ws() pos = s:find("[^ \t\r\n]", pos) or (#s + 1) end
-	local value
+	local value, nested, plain
 	local function str()
 		local out = {}
 		pos = pos + 1
@@ -108,9 +109,19 @@ function C.FromJSON(s)
 		end
 		return concat(out)
 	end
+	-- nothing CrownFall makes is nested anywhere near this deep, so nothing that is gets read (decision 196)
+	local depth = 0
 	value = function()
 		ws()
 		local c = s:sub(pos, pos)
+		if c ~= "{" and c ~= "[" then return plain(c) end
+		depth = depth + 1
+		if depth > C.MAX_DEPTH then error("nested too deep") end
+		local t = nested(c)
+		depth = depth - 1
+		return t
+	end
+	nested = function(c)
 		if c == "{" then
 			local t = {}
 			pos = pos + 1; ws()
@@ -129,7 +140,7 @@ function C.FromJSON(s)
 				if d == "}" then return t end
 				if d ~= "," then error("expected , or }") end
 			end
-		elseif c == "[" then
+		else
 			local t = {}
 			pos = pos + 1; ws()
 			if s:sub(pos, pos) == "]" then pos = pos + 1; return t end
@@ -141,7 +152,10 @@ function C.FromJSON(s)
 				if d == "]" then return t end
 				if d ~= "," then error("expected , or ]") end
 			end
-		elseif c == '"' then return str()
+		end
+	end
+	plain = function(c)
+		if c == '"' then return str()
 		elseif s:sub(pos, pos + 3) == "true" then pos = pos + 4; return true
 		elseif s:sub(pos, pos + 4) == "false" then pos = pos + 5; return false
 		elseif s:sub(pos, pos + 3) == "null" then pos = pos + 4; return nil
@@ -149,7 +163,9 @@ function C.FromJSON(s)
 			local num = s:match("^-?%d+%.?%d*[eE]?[-+]?%d*", pos)
 			if not num or num == "" then error("unexpected character") end
 			pos = pos + #num
-			return tonumber(num)
+			-- a fraction as finely as CrownFall writes one, so what's worked out from it is what its fingerprint says
+			local n = tonumber(num)
+			return n and n % 1 ~= 0 and tonumber(format("%.14g", n)) or n
 		end
 	end
 	local ok, v = pcall(value)
@@ -312,20 +328,212 @@ function C.PackEntries(entries)
 	return "D" .. lib:EncodeForWoWAddonChannel(lib:CompressDeflate(json))
 end
 
+-- A catch-up's entries packed tighter (decision 203), for copies that say they read it (0.5.0 on). An Award names every
+-- raider up to four times over: who answered, who said Need, the List before and the List after. So each name is written
+-- once for the part and stands for one character where it's used; an answer beyond its name likewise. The List after is
+-- left out when it's the winner gone to the bottom, the time and the number when they're the ones in the ID, and of the
+-- fingerprint the first 12 characters go along: the copy that gets it works the rest out and checks them (E.Judge).
+C.SHORT_PRINT = 12
+local CHARS, CHAR_AT = {}, {} -- printable, without the two JSON writes in two characters and ~, which adds #CHARS
+for b = 35, 125 do if b ~= 92 then CHARS[#CHARS + 1] = string.char(b); CHAR_AT[string.char(b)] = #CHARS end end
+local function charFor(i)
+	i = i - 1
+	return string.rep("~", floor(i / #CHARS)) .. CHARS[i % #CHARS + 1]
+end
+-- The places a text of those characters stands for, each looked up in list
+local function placesIn(text, list)
+	local r, more = {}, 0
+	for c in text:gmatch(".") do
+		if c == "~" then more = more + #CHARS
+		else
+			local v = list[CHAR_AT[c] + more]
+			if v == nil then error("not in the list") end
+			r[#r + 1], more = v, 0
+		end
+	end
+	return r
+end
+local function isRotated(b, a)
+	if #a ~= #b or #b < 2 or a[#a] ~= b[1] then return false end
+	for i = 2, #b do if a[i - 1] ~= b[i] then return false end end
+	return true
+end
+local ANSWERS = { "answers", "cleared" }
+
+local function tighten(entries)
+	local names, nameAt, rests, restAt = {}, {}, {}, {}
+	local function name(v)
+		if not nameAt[v] then names[#names + 1] = v; nameAt[v] = 0 end
+	end
+	local function listOfText(t)
+		if type(t) ~= "table" or #t == 0 then return false end
+		local n = 0
+		for _, v in pairs(t) do n = n + 1; if type(v) ~= "string" then return false end end
+		return n == #t
+	end
+	local function answerList(t)
+		if type(t) ~= "table" or #t == 0 then return false end
+		local n = 0
+		for _, v in pairs(t) do n = n + 1; if type(v) ~= "table" or type(v.p) ~= "string" then return false end end
+		return n == #t
+	end
+	local function statusMap(t)
+		if type(t) ~= "table" or next(t) == nil then return false end
+		for k, v in pairs(t) do if type(k) ~= "string" or type(v) ~= "string" or #v ~= 1 then return false end end
+		return true
+	end
+	-- the names first, in order, so the same people make the same text in every entry
+	for _, e in ipairs(entries) do
+		if listOfText(e.bidders) then for _, v in ipairs(e.bidders) do name(v) end end
+		for _, f in ipairs(ANSWERS) do if answerList(e[f]) then for _, v in ipairs(e[f]) do name(v.p) end end end
+		if statusMap(e.st) then for k in pairs(e.st) do name(k) end end
+		for _, c in pairs(type(e.ch) == "table" and e.ch or {}) do
+			for _, f in ipairs({ "b", "a" }) do if listOfText(c[f]) then for _, v in ipairs(c[f]) do name(v) end end end
+		end
+	end
+	sort(names)
+	for i, v in ipairs(names) do nameAt[v] = i end
+	local function text(t)
+		local r = {}
+		for i, v in ipairs(t) do r[i] = charFor(nameAt[v]) end
+		return concat(r)
+	end
+	local out = {}
+	for i, e in ipairs(entries) do
+		local x = {}
+		for k, v in pairs(e) do x[k] = v end
+		if type(x.h) == "string" then x.h = x.h:sub(1, C.SHORT_PRINT) end
+		if type(e.t) == "number" and type(e.s) == "number" and e.t % 1 == 0 and e.id == format("%s@%d.%d", tostring(e.rec), e.t, e.s) then x.t, x.s = nil, nil end
+		if listOfText(e.bidders) then x.bidders = text(e.bidders) end
+		for _, f in ipairs(ANSWERS) do
+			if answerList(e[f]) then
+				local who, what = {}, {}
+				for j, v in ipairs(e[f]) do
+					local rest = {}
+					for k, y in pairs(v) do if k ~= "p" then rest[k] = y end end
+					local key = C.ToJSON(rest)
+					if not restAt[key] then rests[#rests + 1] = rest; restAt[key] = #rests end
+					who[j], what[j] = v.p, charFor(restAt[key])
+				end
+				x[f] = { text(who), concat(what) }
+			end
+		end
+		if statusMap(e.st) then
+			local who, what = {}, {}
+			for k in pairs(e.st) do who[#who + 1] = k end
+			sort(who)
+			for j, k in ipairs(who) do what[j] = e.st[k] end
+			x.st = { text(who), concat(what) }
+		end
+		if type(e.ch) == "table" then
+			x.ch = {}
+			for lid, c in pairs(e.ch) do
+				local y = {}
+				for k, v in pairs(c) do y[k] = v end
+				if listOfText(c.b) and listOfText(c.a) then
+					y.b, y.a = text(c.b), not isRotated(c.b, c.a) and text(c.a) or nil
+				end
+				x.ch[lid] = y
+			end
+		end
+		out[i] = x
+	end
+	return { n = names, r = rests, e = out }
+end
+
+C.MAX_LOOSE = 200000 -- values in one part, once it's as it was: nothing CrownFall sends comes near
+local function loosen(t)
+	local names, rests, left = t.n, t.r, C.MAX_LOOSE
+	for _, v in ipairs(names) do if type(v) ~= "string" then error("not a name") end end
+	local function copyOf(v)
+		left = left - 1
+		if left < 0 then error("too much in it") end
+		if type(v) ~= "table" then return v end
+		local r = {}
+		for k, x in pairs(v) do r[k] = copyOf(x) end
+		return r
+	end
+	local function people(text)
+		local r = placesIn(text, names)
+		left = left - #r
+		if left < 0 then error("too much in it") end
+		return r
+	end
+	for _, e in ipairs(t.e) do
+		if e.t == nil and e.s == nil and type(e.id) == "string" then
+			local at, n = e.id:match("@(%-?%d+)%.(%-?%d+)$")
+			e.t, e.s = tonumber(at), tonumber(n)
+		end
+		if type(e.bidders) == "string" then e.bidders = people(e.bidders) end
+		for _, f in ipairs(ANSWERS) do
+			local x = e[f]
+			if type(x) == "table" and type(x[1]) == "string" then
+				local who, what, r = people(x[1]), placesIn(x[2], rests), {}
+				if #who ~= #what then error("answers don't match") end
+				for i, p in ipairs(who) do r[i] = copyOf(what[i]); r[i].p = p end
+				e[f] = r
+			end
+		end
+		if type(e.st) == "table" and type(e.st[1]) == "string" then
+			local who, r = people(e.st[1]), {}
+			if #who ~= #e.st[2] then error("statuses don't match") end
+			for i, p in ipairs(who) do r[p] = e.st[2]:sub(i, i) end
+			e.st = r
+		end
+		for _, c in pairs(type(e.ch) == "table" and e.ch or {}) do
+			if type(c.b) == "string" then
+				c.b = people(c.b)
+				if type(c.a) == "string" then c.a = people(c.a)
+				else
+					c.a = {}
+					for i = 2, #c.b do c.a[i - 1] = c.b[i] end
+					c.a[#c.b] = c.b[1]
+				end
+			end
+		end
+	end
+	return t.e
+end
+
+-- The same entries, packed tight; nil when they wouldn't come out as they went in, so they go the usual way
+function C.PackTight(entries)
+	local lib = LD()
+	if not lib then return nil end
+	local ok, json = pcall(function()
+		local text = C.ToJSON(tighten(entries))
+		local back = loosen(C.FromJSON(text))
+		for i, e in ipairs(entries) do
+			local h, b = e.h, back[i]
+			if type(h) ~= "string" or b.h ~= h:sub(1, C.SHORT_PRINT) then error("fingerprint") end
+			b.h = h
+			if C.ToJSON(b) ~= C.ToJSON(e) then error("changed") end
+		end
+		return text
+	end)
+	if not ok then return nil end
+	return "T" .. lib:EncodeForWoWAddonChannel(lib:CompressDeflate(json, { level = 9 }))
+end
+
+C.MAX_JSON, C.MAX_RATIO = 65536, 25
 function C.UnpackEntries(s)
 	if type(s) ~= "string" then return nil end
 	local kind, body = s:sub(1, 1), s:sub(2)
 	local json
 	if kind == "J" then json = body
-	elseif kind == "D" then
+	elseif kind == "D" or kind == "T" then
 		local lib = LD()
 		if not lib then return nil end
 		local raw = lib:DecodeForWoWAddonChannel(body)
 		json = raw and lib:DecompressDeflate(raw)
 	end
 	if not json then return nil end
+	-- CrownFall never packs anything near this tightly: read no further (decision 196)
+	if #json > C.MAX_JSON and #json > C.MAX_RATIO * #body then return nil end
 	local t = C.FromJSON(json)
-	return type(t) == "table" and t or nil
+	if type(t) ~= "table" then return nil end
+	if kind ~= "T" then return t end
+	local ok, list = pcall(loosen, t)
+	return ok and list or nil
 end
 
 -- Small messages: kind letter, then fields separated by "|" (a "|" in a field is never sent: names and ids have none)
@@ -470,15 +678,15 @@ C.Ordinal = ordinal
 local KIND = {
 	award = L["Award"], ["award-no-suicide"] = L["Award Without Suicide"], loot = L["Loot"],
 	["nothing-to-bid"] = L["Nothing to bid"], ["bids-reset"] = L["Bids reset"], undo = L["Undo"], move = L["Move"],
-	["roll-in"] = L["Roll in"], remove = L["Taken off"], link = L["Alt linked"], unlink = L["Alt unlinked"],
+	["roll-in"] = L["Roll in"], remove = L["Removed"], link = L["Alt linked"], unlink = L["Alt unlinked"],
 	["main-swap"] = L["New main"], rename = L["Renamed"], note = L["Note"], shuffle = L["Shuffle"],
 	["create-list"] = L["New List"], ["create-set"] = L["New List Set"], ["copy-set"] = L["List Set copied"],
 	["delete-set"] = L["List Set archived"], ["restore-set"] = L["List Set restored"], ["raid-start"] = L["Raid started"],
 	["raid-inst"] = L["Raid's instance"],
 	["raid-end"] = L["Raid ended"], ["raid-take-over"] = L["Take over"], attendance = L["Attendance"],
-	["guest-joined-guild"] = L["Joined the guild"], ["guest-removed"] = L["Guest taken off"], ["lc-mark"] = L["LC item"],
+	["guest-joined-guild"] = L["Joined the guild"], ["guest-removed"] = L["Guest removed"], ["lc-mark"] = L["LC item"],
 	setting = L["Setting changed"], import = L["Import"], ["take-copy"] = L["Took a copy"], ["loot-rule"] = L["Loot exception"],
-	ask = L["Sign-offs asked"], sign = L["Signed off"], ["ask-close"] = L["Ask withdrawn"], ["start-over"] = L["Lists and history erased"],
+	ask = L["Sign-offs requested"], sign = L["Signed off"], ["ask-close"] = L["Request canceled"], ["start-over"] = L["Lists and history erased"],
 }
 C.KIND = KIND
 -- An entry's kind in words: one kind of entry does both of decision 114's and 122's starts (decision 132)
@@ -565,9 +773,9 @@ local function describe(G, e)
 		local who = e.p and e.p.guest and L["Guest"] or L["new member"]
 		return format(L["%s rolled in as a %s: %s."], p, who, concat(spots, ", "))
 	elseif k == "remove" then
-		return format(L["%s taken off the Lists. Reason: %s"], e.name or pname(G, e.pid), e.note or "")
+		return format(L["%s removed from the Lists. Reason: %s"], e.name or pname(G, e.pid), e.note or "")
 	elseif k == "guest-removed" then
-		return format(L["%s taken off after their weeks away as a Guest."], e.name or pname(G, e.pid))
+		return format(L["%s removed after too many weeks away as a Guest."], e.name or pname(G, e.pid))
 	elseif k == "link" then
 		return format(L["%s linked as an alt of %s."], e.char and e.char.name or "?", e.main or pname(G, e.pid))
 	elseif k == "unlink" then
@@ -622,7 +830,7 @@ local function describe(G, e)
 		if s and s.learned == e.id and s.inst then line = line .. " " .. format(L["From now on, starting a Raid in %s picks %s."], s.inst.name or "?", s.name) end
 		return line
 	elseif k == "raid-end" then
-		return e.how == "auto" and L["The Raid ended by itself at its last entry."] or L["Raid ended."]
+		return e.how == "auto" and L["The Raid ended automatically, as of its last entry."] or L["Raid ended."]
 	elseif k == "raid-take-over" then
 		return format(L["%s took over the Raid from %s."], e.rec or "?", e.from or "?")
 	elseif k == "attendance" then
@@ -737,7 +945,7 @@ local function askWhat(G, a)
 	elseif a.what == "start-over" then return L["erase all Lists and history"]
 	elseif a.what == "fresh-start" then return L["trim the Log"]
 	elseif a.what == "reset-settings" then return L["reset the guild's settings"]
-	elseif a.what == "remove-player" then return format(L["take %s off %s"], tostring(a.name or "?"), tostring(a.sname or "?")) end
+	elseif a.what == "remove-player" then return format(L["remove %s from %s"], tostring(a.name or "?"), tostring(a.sname or "?")) end
 	return tostring(a.what)
 end
 C.AskWhat = askWhat
@@ -748,7 +956,7 @@ function C.AskDoing(G, a)
 	elseif a.what == "start-over" then return L["erasing all Lists and history"]
 	elseif a.what == "fresh-start" then return L["trimming the Log"]
 	elseif a.what == "reset-settings" then return L["resetting the guild's settings"]
-	elseif a.what == "remove-player" then return format(L["taking %s off %s"], tostring(a.name or "?"), tostring(a.sname or "?")) end
+	elseif a.what == "remove-player" then return format(L["removing %s from %s"], tostring(a.name or "?"), tostring(a.sname or "?")) end
 	return tostring(a.what)
 end
 -- words with a capital first letter, for the start of a line
@@ -771,8 +979,8 @@ function C.SignOffLine(G, e)
 		local N = a and E.AskNeed(a) or E.AskNeed(E.STARTS[e.what] and e or { need = E.Need(G) })
 		local takes
 		if N <= 1 then takes = L["The guild needs one sign-off, so that's done."]
-		elseif e.what == "import" then takes = format(L["It takes %d officers' sign-offs, each pasting the same string."], N)
-		else takes = format(L["It takes %d officers' sign-offs, theirs included."], N) end
+		elseif e.what == "import" then takes = format(L["%d officers need to sign off, and each one pastes the same string."], N)
+		else takes = format(L["%d officers need to sign off, including the one who asked."], N) end
 		local s
 		if e.what == "delete-set" and a and a.test then
 			-- a List Set for testing goes on one officer's word (decision 127)
@@ -780,17 +988,17 @@ function C.SignOffLine(G, e)
 		elseif e.what == "delete-set" then
 			s = format(L["%s asked to delete the archived List Set %s for good."], e.rec, tostring(e.name or "?")) .. " " .. takes
 		elseif e.what == "start-over" then
-			s = format(L["%s asked to erase all Lists and history. Everything in CrownFall goes, on every copy, except the guild's settings and Loot lists."], e.rec) .. " " .. takes
+			s = format(L["%s asked to erase all Lists and history. This deletes everything in CrownFall for everyone, except the guild's settings and Loot lists."], e.rec) .. " " .. takes
 		elseif e.what == "fresh-start" then
-			s = format(L["%s asked to trim the Log. Every List Set, List, Position and Player stays, with the guild's settings, Loot lists and the last year's attendance. The rest of the Log, %s, goes from every copy."], e.rec, C.Entries(e.n)) .. " " .. takes
+			s = format(L["%s asked to trim the Log. Every List Set, List, Position and Player stays, along with the guild's settings, Loot lists and the last year of attendance. The rest of the Log, %s, is deleted for everyone."], e.rec, C.Entries(e.n)) .. " " .. takes
 		elseif e.what == "import" then
-			s = format(L["%s asked to import %s's string, with %s new to their Log."], e.rec, tostring(e.from or "?"), C.Entries(e.n)) .. " " .. takes
+			s = format(L["%s asked to import %s's string, with %s they didn't have."], e.rec, tostring(e.from or "?"), C.Entries(e.n)) .. " " .. takes
 		elseif e.what == "reset-settings" then
-			s = format(L["%s asked to reset the guild's settings. Every setting but Who counts as an officer and Sign-offs needed goes back to how CrownFall starts."], e.rec) .. " " .. takes
+			s = format(L["%s asked to reset the guild's settings. Every setting goes back to default, except Who counts as an officer and Sign-offs needed."], e.rec) .. " " .. takes
 			local parts = C.ResetParts(e)
-			if parts ~= "" then s = s .. " " .. format(L["What goes back: %s."], parts) end
+			if parts ~= "" then s = s .. " " .. format(L["Back to default: %s."], parts) end
 		elseif e.what == "remove-player" then
-			s = format(L["%s asked to take %s off every List of %s."], e.rec, tostring(e.name or "?"), tostring(e.sname or "?")) .. " " .. takes
+			s = format(L["%s asked to remove %s from every List in %s."], e.rec, tostring(e.name or "?"), tostring(e.sname or "?")) .. " " .. takes
 			if a and a.done == e.id then s = s .. offSpots(G, a) end
 			if type(e.note) == "string" and e.note ~= "" then s = s .. " " .. format(L["Reason: %s"], e.note) end
 		else
@@ -808,29 +1016,29 @@ function C.SignOffLine(G, e)
 		elseif a.done == e.id and a.what == "import" then
 			return format(L["%s signed off, so %s's string joins the Log (%d of %d)."], e.rec, tostring(a.from or "?"), i, N)
 		elseif a.done == e.id and a.what == "reset-settings" then
-			return format(L["%s signed off, so the guild's settings are back to how CrownFall starts (%d of %d)."], e.rec, i, N)
+			return format(L["%s signed off, so the guild's settings are back to default (%d of %d)."], e.rec, i, N)
 		elseif a.done == e.id and a.what == "remove-player" then
-			return format(L["%s signed off, so %s is off every List of %s (%d of %d)."], e.rec, tostring(a.name or "?"), tostring(a.sname or "?"), i, N) .. offSpots(G, a)
+			return format(L["%s signed off, so %s is removed from every List in %s (%d of %d)."], e.rec, tostring(a.name or "?"), tostring(a.sname or "?"), i, N) .. offSpots(G, a)
 		end
 		-- decision 164: in the tasks list's words
 		if i == 0 then return format(L["%s signed off on %s."], e.rec, C.AskDoing(G, a)) end
 		return format(L["%s signed off on %s (%d of %d)."], e.rec, C.AskDoing(G, a), i, N)
 	elseif e.k == "ask-close" then
 		local a = G.asks and G.asks[e.ask] or { what = e.what, name = e.name }
-		return format(L["%s withdrew the ask to %s."], e.rec, askWhat(G, a))
+		return format(L["%s canceled the request to %s."], e.rec, askWhat(G, a))
 	end
 	local names = {}
 	for _, s in ipairs(E.StartSigners(e)) do names[#names + 1] = s.rec end
 	if e.mode == "keep" then
-		return format(L["CrownFall trimmed the Log, signed off by %s. Every List Set, List, Position and Player stays, with the guild's settings, Loot lists and the last year's attendance. The Log before this is gone from every copy. A backup string keeps it."], C.AndList(names))
+		return format(L["CrownFall trimmed the Log, signed off by %s. Every List Set, List, Position and Player stays, along with the guild's settings, Loot lists and the last year of attendance. The Log before this was deleted for everyone. Only a backup string still has it."], C.AndList(names))
 	end
-	return format(L["CrownFall erased all Lists and history, signed off by %s. The guild's settings and Loot lists stay. Everything before this is gone from every copy."], C.AndList(names))
+	return format(L["CrownFall erased all Lists and history, signed off by %s. The guild's settings and Loot lists stay. Everything before this was deleted for everyone."], C.AndList(names))
 end
 
 -- What a pasted string would add, for the officer about to ask or sign off (decision 114: "paste + summary and confirm")
 function C.ImportSummary(G, log, offset)
 	local new, by, kinds, sets, lo, hi, old = 0, {}, {}, {}, nil, nil, 0
-	local start = E.StartOf(G)
+	local start, over = E.StartOf(G), nil
 	for _, e in ipairs(type(log) == "table" and log or {}) do
 		if type(e) == "table" and not (G.byId and G.byId[e.id]) then
 			if start and E.Before(e, start) then old = old + 1
@@ -839,12 +1047,24 @@ function C.ImportSummary(G, log, offset)
 				by[tostring(e.rec)] = (by[tostring(e.rec)] or 0) + 1
 				local k = KIND[e.k] or tostring(e.k)
 				kinds[k] = (kinds[k] or 0) + 1
+				if e.k == "start-over" and type(e.t) == "number" and (not over or e.t > over.t) then over = e end
 				if e.k == "create-set" and type(e.set) == "table" then sets[#sets + 1] = tostring(e.set.name) end
 				if type(e.t) == "number" then lo = math.min(lo or e.t, e.t); hi = math.max(hi or e.t, e.t) end
 			end
 		end
 	end
-	local lines = { format(L["%s in it, and %d new to your Log."], C.Entries(#(log or {})), new) }
+	local lines = { format(L["It has %s, with %d new to you."], C.Entries(#(log or {})), new) }
+	-- decision 197: an erase or a trim in it takes everything of this guild's from before it, so that's said first, on
+	-- its own, and never folded into "2 more"
+	local careful = false
+	for _, e in ipairs(over and G.log or {}) do if e.t < over.t then careful = true; break end end
+	if careful then
+		local names = {}
+		for _, x in ipairs(E.StartSigners(over)) do names[#names + 1] = tostring(x.rec) end
+		table.insert(lines, 1, format(over.mode == "keep" and L["Careful: this string includes a trim of the Log from %s, signed off by %s. Importing it replaces your Lists with the ones in the string, and deletes everything in the Log from before then for everyone."]
+			or L["Careful: this string includes an erase of all Lists and history from %s, signed off by %s. Importing it replaces your Lists with the ones in the string, and deletes everything in the Log from before then for everyone."],
+			C.NightName(over.t, offset), C.AndList(names)) .. "\n")
+	end
 	if lo then lines[#lines + 1] = format(L["From %s to %s."], C.NightName(lo, offset), C.NightName(hi, offset)) end
 	local function top(t, max)
 		local list = {}
@@ -862,7 +1082,7 @@ function C.ImportSummary(G, log, offset)
 	if #sets > 0 then sort(sets); lines[#lines + 1] = format(L["New List Sets: %s."], concat(sets, ", ")) end
 	if old == 1 then lines[#lines + 1] = L["1 is from before your guild erased all Lists and history, or trimmed the Log, and is left out."]
 	elseif old > 1 then lines[#lines + 1] = format(L["%d are from before your guild erased all Lists and history, or trimmed the Log, and are left out."], old) end
-	return concat(lines, "\n"), new
+	return concat(lines, "\n"), new, careful
 end
 
 -- Why an entry in the Log was set aside, as every copy works it out from the Log (self-audit A3, A7, A8)
@@ -885,11 +1105,11 @@ local function notAppliedWords(G, a, e)
 		return format(L["Not applied: List Set %s was copied from these Lists after it, and undoing it would change the copy too."], type(by.set) == "table" and by.set.name or "?")
 	elseif why == "used-later" and by then
 		local set = by.k == "create-set" and type(by.set) == "table" and by.set.name or (G.listSets[by.set] and G.listSets[by.set].name) or "?"
-		return format(L["Not applied: the Player it rolled in was put on %s after it, and undoing it would take them off there too."], set)
+		return format(L["Not applied: the Player it rolled in was added to %s after it, and undoing it would remove them there too."], set)
 	elseif why == "kind" then
 		return L["Not applied: that kind of entry can't be undone."]
 	elseif why == "no-ask" or why == "closed" or why == "done" or why == "expired" then
-		return L["Not applied: its ask was already closed, done or more than a week old."]
+		return L["Not applied: the request was already closed, finished or more than a week old."]
 	elseif why == "signed" then
 		return L["Not applied: that officer had signed off already. Each sign-off is a different officer."]
 	elseif why == "moot" then
@@ -897,22 +1117,24 @@ local function notAppliedWords(G, a, e)
 	elseif why == "asked" then
 		return L["Not applied: another officer had already asked for the same thing."]
 	elseif why == "not-asker" then
-		return L["Not applied: only the officer who asked can withdraw it."]
+		return L["Not applied: only the officer who asked can cancel it."]
 	elseif why == "different" then
-		return L["Not applied: the string that officer pasted isn't the one asked about."]
+		return L["Not applied: that officer pasted a different string."]
 	elseif why == "gm-ask" then
 		return e and e.what == "fresh-start" and L["Not applied: only the guild master can ask to trim the Log."]
 			or L["Not applied: only the guild master can ask to erase all Lists and history."]
 	elseif why == "start-over-bad" then
-		return L["Not applied: it doesn't have the guild master's ask and enough sign-offs."]
+		return L["Not applied: it needs a request from the guild master and enough sign-offs."]
 	elseif why == "after-raid" then
-		return L["Not applied: a Raid on this List Set had already started, and Lists shuffle only until the first Raid."]
+		return L["Not applied: a Raid on this List Set had already started. You can only shuffle Lists before the first Raid."]
 	end
-	return L["Not applied: the entry it undoes isn't in this copy of the Log."]
+	return L["Not applied: the entry it undoes isn't in your Log."]
 end
 
 function C.Describe(G, e)
-	local s = describe(G, e)
+	-- an entry with a field it can't read: the page it's on still opens (decision 197)
+	local ok, s = pcall(describe, G, e)
+	if not ok or type(s) ~= "string" then s = format(L["%s. The rest of it can't be read."], KIND[e.k] or tostring(e.k)) end
 	local a = G.notApplied and e.id and G.notApplied[e.id]
 	if a then s = s .. " " .. notAppliedWords(G, a, e) end
 	return s
@@ -1199,7 +1421,7 @@ function C.Readable(G, opts)
 						r.inst and r.inst.name or "", r.lm or "", E.PlayerName(G, pid), word,
 						G.players[pid] and G.players[pid].guest and L["yes"] or "",
 						G.anchor and E.Missed(G, r.set, pid, E.Week(r.start, G.anchor)) or "",
-						r.ended and (C.ISODate(r.ended, off) .. " " .. C.Time24(r.ended, off) .. (r.how == "auto" and (" " .. L["(by itself)"]) or "")) or "" })
+						r.ended and (C.ISODate(r.ended, off) .. " " .. C.Time24(r.ended, off) .. (r.how == "auto" and (" " .. L["(automatically)"]) or "")) or "" })
 				end
 			end
 		end

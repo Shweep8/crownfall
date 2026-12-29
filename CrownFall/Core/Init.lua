@@ -186,6 +186,7 @@ function ns.Guild()
 	G.log = G.log or {}
 	G.held, G.unverified, G.heard = G.held or {}, G.unverified or {}, G.heard or {}
 	G.waiting, G.from = G.waiting or {}, G.from or {}
+	G.eraVouch = nil -- whose copies said they started over: this session's word only (decision 196)
 	ns.SetAside(G, ns.Now())
 	G.anchor = ns.WeekAnchor() or G.anchor
 	E.Rebuild(G, ns.Now())
@@ -220,8 +221,8 @@ function ns.SetAside(G, now)
 	if n + dropped > 0 then ns.Check("saved entries readable", false, n .. " set aside, " .. dropped .. " dropped") end
 	if n > 0 then
 		ns.After(10, function()
-			ns.Print(n == 1 and L["A damaged entry in the saved data was set aside so the rest could load. Nothing else changed."]
-				or string.format(L["%d damaged entries in the saved data were set aside so the rest could load. Nothing else changed."], n))
+			ns.Print(n == 1 and L["CrownFall skipped a damaged entry in your save file so the rest could load. Nothing else changed."]
+				or string.format(L["CrownFall skipped %d damaged entries in your save file so the rest could load. Nothing else changed."], n))
 		end)
 	end
 	return n
@@ -280,8 +281,8 @@ local function finishCheck(job)
 	for i = #G.log, j + 1, -1 do G.log[i] = nil end
 	E.Rebuild(G, ns.Now())
 	ns.Check("saved file check", false, string.format("%d of %d checked didn't match, set aside", #ids, job.checked))
-	ns.Print(#ids == 1 and L["Your saved file was changed outside the game, so 1 entry was set aside. CrownFall is asking the other copies for the real one."]
-		or string.format(L["Your saved file was changed outside the game, so %d entries were set aside. CrownFall is asking the other copies for the real ones."], #ids))
+	ns.Print(#ids == 1 and L["Your save file was edited outside the game, so CrownFall skipped 1 entry. It's asking your guild for the original."]
+		or string.format(L["Your save file was edited outside the game, so CrownFall skipped %d entries. It's asking your guild for the originals."], #ids))
 	-- twelve to a message (Sync.Fetch), a couple of seconds apart
 	for k = 0, math.ceil(#ids / 12) - 1 do
 		ns.After(k * 2, function() if ns.Sync and ns.Guild() == G then ns.Sync.Fetch(ids) end end)
@@ -469,6 +470,8 @@ function ns.AddEntries(list, quiet)
 	local n = 0
 	E.Batch(G, ns.Now(), function()
 		for _, e in ipairs(list) do
+			-- its fingerprint is worked out here, whatever the string says (decision 196)
+			if type(e) == "table" then e.h = C.Fingerprint(e) or e.h end
 			if E.Add(G, e, ns.Now()) then
 				n = n + 1
 				E.Vouch(G, e)
@@ -497,7 +500,7 @@ function ns.FlushImports()
 		if a and a.done then
 			G.imports[hash] = nil
 			n = n + ns.AddEntries(log, true)
-			ns.Print(string.format(L["Every sign-off is in, so %s's string joined the Log, with %s new to your copy."], tostring(a.from or "?"), ns.Codec.Entries(n)))
+			ns.Print(string.format(L["Every sign-off is in, so %s's string was imported, with %s you didn't have."], tostring(a.from or "?"), ns.Codec.Entries(n)))
 		elseif not a or not E.AskOpen(a, ns.Now()) then
 			if a then G.imports[hash] = nil end
 		end
@@ -626,10 +629,27 @@ ns.On("ADDON_LOADED", function(_, name)
 	ns.Signal("Loaded")
 end)
 
+-- The game sends the guild's roster only when asked. It says when there's news (someone's rank changed, someone joined):
+-- then it's asked again, at most once a minute and not in a fight, so who counts as an officer is today's (decision 196)
+ns.ROSTER_EVERY = 60
+local rosterAsked, rosterSoon
+local rosterOf -- the guild this session's roster is of
+local function askRoster()
+	rosterAsked, rosterSoon = GetTime(), false
+	if C_GuildInfo and C_GuildInfo.GuildRoster then C_GuildInfo.GuildRoster() elseif GuildRoster then GuildRoster() end
+end
+local function rosterNews()
+	if rosterSoon then return end
+	rosterSoon = true
+	local function go() if ns.InFight() then ns.After(10, go) else askRoster() end end
+	ns.After(math.max(1, ns.ROSTER_EVERY - (GetTime() - (rosterAsked or -1e9))), go)
+end
+
 ns.On("PLAYER_LOGIN", function()
 	ns.Me()
 	ns.RealmOffset()
-	if C_GuildInfo and C_GuildInfo.GuildRoster then C_GuildInfo.GuildRoster() elseif GuildRoster then GuildRoster() end
+	askRoster()
+	rosterOf = ns.GuildKey()
 	-- the load check: each file marks itself loaded; a missing one means the game needs a full restart
 	local missing = {}
 	for _, f in ipairs(ns.FILES) do if not ns.loaded[f] then missing[#missing + 1] = f end end
@@ -639,10 +659,24 @@ ns.On("PLAYER_LOGIN", function()
 	ns.Signal("Login")
 end)
 
-ns.On("GUILD_ROSTER_UPDATE", function() ns.ReadRoster() end)
-ns.On("PLAYER_GUILD_UPDATE", function()
+ns.On("GUILD_ROSTER_UPDATE", function(_, news)
+	ns.ReadRoster()
+	if ns.Plain(news) then rosterNews() end
+end)
+ns.On("PLAYER_GUILD_UPDATE", function(_, unit)
+	-- it comes for anyone in sight whose guild changes: only mine matters here
+	unit = ns.Plain(unit)
+	if unit and unit ~= "player" then return end
 	current, currentKey = nil, nil
-	ns.GuildKey()
+	local key = ns.GuildKey()
+	if key then
+		-- another guild's officers aren't this one's (decision 198)
+		if rosterOf and rosterOf ~= key then
+			ns.roster, ns.rosterRead = {}, false
+			askRoster()
+		end
+		rosterOf = key
+	end
 	ns.Signal("GuildChanged")
 end)
 

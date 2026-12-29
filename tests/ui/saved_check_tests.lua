@@ -55,8 +55,8 @@ local function fetched(id)
 	return nil
 end
 -- Bram's copy answers with the real ones
-local function answer(rid, list)
-	Sync:OnComm("CrownFall", "E|" .. rid .. "|" .. C.PackEntries(list), "GUILD", "Bram-Oakhart")
+local function answer(rid, list, who)
+	Sync:OnComm("CrownFall", "E|" .. rid .. "|" .. C.PackEntries(list), "GUILD", who or "Bram-Oakhart")
 	M.Advance(1)
 end
 local function tamper(e)
@@ -85,7 +85,7 @@ X.anchor = G.anchor
 for _, e in ipairs(G.log) do X.log[#X.log + 1] = E.Copy(e) end
 E.Rebuild(X, ns.Now())
 check(table.concat(X.lists[lid].order, ",") == order(), "as the Log without it gives")
-check(lastPrinted("Your saved file was changed outside the game, so 1 entry was set aside. CrownFall is asking the other copies for the real one.") ~= nil,
+check(lastPrinted("Your save file was edited outside the game, so CrownFall skipped 1 entry. It's asking your guild for the original.") ~= nil,
 	"chat says one entry was set aside, and that it's asking for the real one")
 check(#G.log < 20, "one alone is set aside in a Log of fewer than 20, the 1 in 20 rule notwithstanding")
 local rid = fetched(target.id)
@@ -93,8 +93,8 @@ check(rid ~= nil, "the other copies are asked for it by id")
 local other = E.Copy(real)
 other.note = "Another version"
 other.h = C.Fingerprint(other)
-answer(rid, { other })
-check(G.byId[target.id] == nil, "another version of it, with a fingerprint of its own, doesn't count")
+answer(rid, { other }, "Cora-Vell")
+check(G.byId[target.id] == nil, "another version of it from a raider's copy, with a fingerprint of its own, doesn't count")
 answer(rid, { real })
 check(G.byId[target.id] and G.byId[target.id].note == real.note and #G.log == n0, "an officer's copy sends the real one, and it's back")
 check(order() == sure, "the Lists are as they were")
@@ -117,7 +117,7 @@ local a, b = G.log[n - 3], G.log[n - 10]
 local ra, rb = tamper(a), tamper(b)
 job = runCheck()
 check(G.byId[a.id] == nil and G.byId[b.id] == nil and #G.log == n - 2, "two changed: both set aside")
-check(lastPrinted("Your saved file was changed outside the game, so 2 entries were set aside. CrownFall is asking the other copies for the real ones.") ~= nil,
+check(lastPrinted("Your save file was edited outside the game, so CrownFall skipped 2 entries. It's asking your guild for the originals.") ~= nil,
 	"chat says two, and the real ones")
 rid = fetched(a.id)
 check(rid and fetched(b.id) == rid, "both asked for in one message")

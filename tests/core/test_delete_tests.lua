@@ -67,7 +67,7 @@ assert(E.DeleteSet(G, at(), raid))
 local ask2 = assert(E.AskDelete(G, at(), raid))
 check(not G.listSets[raid].gone and E.AskNeed(G.asks[ask2.id]) == 3 and not G.asks[ask2.id].done,
 	"an archived raid's List Set still waits for three sign-offs")
-check(C.Describe(G, ask2):find("asked to delete the archived List Set Barrow for good. It takes 3 officers' sign-offs", 1, true),
+check(C.Describe(G, ask2):find("asked to delete the archived List Set Barrow for good. 3 officers need to sign off, including the one who asked.", 1, true),
 	"and its Log line is as before")
 
 -- every copy agrees: the Log rebuilt gives the same

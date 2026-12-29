@@ -61,7 +61,7 @@ local gap = discard and (discard.points[1][4] - wordsRight) or 999
 check(line and gap >= 0 and gap <= 12, "the words end right beside Discard (" .. math.floor(gap) .. " apart)")
 check(line and math.abs(line.points[1][5] - discard.points[1][5]) <= 10, "on the buttons' line")
 check(settingsDot(), "the Settings tab has a dot")
-check(words():find("Not saved yet", 1, true) and words():find("In force now: 5.", 1, true), "a changed line says what's in force until it's saved")
+check(words():find("Not saved yet", 1, true) and words():find("Current setting: 5.", 1, true), "a changed line says what's in force until it's saved")
 
 -- ---------------------------------------------------------------- putting one back drops it
 M.Click(CrownFallMain, "^Rare$")
