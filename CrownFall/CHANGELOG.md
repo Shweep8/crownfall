@@ -62,6 +62,8 @@ Fixed:
 - **Stutter while syncing.** Getting a lot of changes at once could freeze the game for a few seconds.
 - **Switching guilds.** CrownFall could keep counting officers from your old guild until you logged in again.
 - **Log page not opening.** One damaged entry could stop the whole page from loading.
+- **Officer Tasks opening the wrong page.** The task about two changes made at the same time now opens the Log, where
+  the details are.
 
 ## 0.4.2 (10 Dec 2026)
 

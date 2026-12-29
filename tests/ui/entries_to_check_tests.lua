@@ -45,7 +45,7 @@ local cs = assert(E.CreateSet(B, ctx(GM, 0), "Onyxia", nil, nil, names(ADA, GM, 
 send(GM, cs)
 local eve = E.PlayerOfChar(G, EVE)
 check(#G.log == 1 and eve ~= nil, "Ada's copy has the List Set")
-check(not page():find("for an officer to confirm", 1, true), "nothing waits: the Log page says nothing about it")
+check(not page():find("an officer to confirm", 1, true), "nothing waits: the Log page says nothing about it")
 
 -- ---------------------------------------------------------------- entries, eight at a time
 local list = {}
@@ -69,7 +69,7 @@ text = page()
 has(text, "2 entries need an officer to confirm them", "then the other two show")
 M.Click(win, "^Skip them$")
 M.Advance(0.5)
-check(#Sync.Unverified() == 0 and not page():find("for an officer to confirm", 1, true), "Leave them out: nothing waits any more")
+check(#Sync.Unverified() == 0 and not page():find("an officer to confirm", 1, true), "Skip them: nothing waits any more")
 inLog = 0
 for _, e in ipairs(list) do if G.byId[e.id] then inLog = inLog + 1 end end
 check(inLog == 8, "and the eight stay")
@@ -84,7 +84,7 @@ M.Advance(Sync.START_SHOWN + 1)
 text = page()
 has(text, "An erase of all Lists and history needs an officer's okay", "then Ada is asked")
 has(text, "signed off by Bram Oakhart, Cora Vell and Dain Holt. Eve Stone's CrownFall sent it to you.", "with who signed it off and whose copy sent it")
-check(not text:find("has never known", 1, true), "she knows all three as officers, so there's no warning about them")
+check(not text:find("no record of", 1, true), "she knows all three as officers, so there's no warning about them")
 M.Click(win, "^Accept the erase$")
 M.Advance(0.3)
 text = M.Texts(UIParent)

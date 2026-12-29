@@ -797,7 +797,7 @@ function M.Tasks(counts)
 		local wait = #Sync.Unverified() + #Sync.StartsToCheck()
 		if wait > 0 then out[#out + 1] = { text = string.format(L["Entries to check (%d)"], wait), fn = function() M.Open("log") end } end
 		local forks = #Sync.Forks()
-		if forks > 0 then out[#out + 1] = { text = string.format(L["Changes made at the same time (%d)"], forks), fn = function() M.Open("settings", "guild") end } end
+		if forks > 0 then out[#out + 1] = { text = string.format(L["Changes made at the same time (%d)"], forks), fn = function() M.Open("log") end } end
 	end
 	if Sync.newer then
 		out[#out + 1] = { text = string.format(L["Update to CrownFall %s"], Sync.newer), fn = function()
