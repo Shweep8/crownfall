@@ -705,6 +705,9 @@ C.KIND = KIND
 -- An entry's kind in words: one kind of entry does both of decision 114's and 122's starts (decision 132)
 function C.KindOf(e)
 	if e.k == "start-over" and e.mode == "keep" then return L["Log trimmed"] end
+	-- decision 219: this link did more than a link, so it says so
+	local took, removed = E.TookSpots(e)
+	if took then return removed and L["Alt linked, their own spots removed"] or L["Alt linked, their spots moved to the main"] end
 	return KIND[e.k] or tostring(e.k)
 end
 
@@ -743,6 +746,53 @@ function C.SettingLine(G, key, new, old)
 	local n, w = settingWords(key, new)
 	local _, was = settingWords(key, old)
 	return format(L["%s: %s (was %s)."], n, w, was)
+end
+
+-- A List Set's spots in words, in its Lists' order: "Weapon 12th, Armor 3rd, Tier 7th". spots: { { name = , at = } }
+function C.SpotWords(spots)
+	local t = {}
+	for _, s in ipairs(spots) do t[#t + 1] = s.name .. " " .. ordinal(s.at) end
+	return concat(t, ", ")
+end
+
+-- What a link did to an alt who was their own Player (decision 219): a sentence for each List Set they had spots on,
+-- which the main took if they weren't on it
+local function linkedSpots(G, e)
+	local own, main = e.own.name or pname(G, e.own.id), e.main or pname(G, e.pid)
+	local bySet, sets, other = {}, {}, {}
+	for lid, c in pairs(e.ch) do
+		local l = G.lists[lid]
+		local set = l and G.listSets[l.set]
+		if set and type(c) == "table" then
+			local s = bySet[l.set]
+			if not s then
+				s = { name = set.name, takes = type(c.a) == "table" and #c.a > 0, spots = {} }
+				bySet[l.set] = s
+				sets[#sets + 1] = s
+				for i, x in ipairs(set.lists) do other[x] = i end
+			end
+			local at = type(c.from) == "table" and tonumber(c.from[e.own.id])
+			if at and not gone(G, lid, e.t) then s.spots[#s.spots + 1] = { name = l.name, at = at, i = other[lid] or 0 } end
+		end
+	end
+	sort(sets, function(a, b) return a.name < b.name end)
+	local out = {}
+	for _, s in ipairs(sets) do
+		sort(s.spots, function(a, b) return a.i < b.i end)
+		if #s.spots > 0 then
+			out[#out + 1] = s.takes and format(L["%s took %s's spots on %s: %s."], main, own, s.name, C.SpotWords(s.spots))
+				or format(L["%s's own spots on %s were removed: %s."], own, s.name, C.SpotWords(s.spots))
+		end
+	end
+	local alts = {}
+	for _, c in ipairs(type(e.own.alts) == "table" and e.own.alts or {}) do if type(c) == "table" and c.name then alts[#alts + 1] = c.name end end
+	if #alts > 0 then out[#out + 1] = format(L["%s's alts were linked too: %s."], own, C.AndList(alts)) end
+	return #out > 0 and concat(out, " ") or nil
+end
+
+-- A link in two parts: the link, and what it did to the alt's own spots or nil. The Log shows the second in amber.
+function C.LinkWords(G, e)
+	return format(L["%s linked as an alt of %s."], e.char and e.char.name or "?", e.main or pname(G, e.pid)), E.TookSpots(e) and linkedSpots(G, e) or nil
 end
 
 -- One line in plain words for a Log entry
@@ -794,7 +844,8 @@ local function describe(G, e)
 	elseif k == "guest-removed" then
 		return format(L["%s removed after too many weeks away as a Guest."], e.name or pname(G, e.pid))
 	elseif k == "link" then
-		return format(L["%s linked as an alt of %s."], e.char and e.char.name or "?", e.main or pname(G, e.pid))
+		local s, spots = C.LinkWords(G, e)
+		return spots and (s .. " " .. spots) or s
 	elseif k == "unlink" then
 		return format(L["%s unlinked from %s."], e.char and e.char.name or "?", e.main or pname(G, e.pid))
 	elseif k == "main-swap" then
@@ -1233,6 +1284,9 @@ function C.MarkWords(G, marks)
 		elseif m.k == "up" then s = format(L["Moved up by hand, with the reason \"%s\"."], tostring(m.note or ""))
 		elseif m.k == "late-ended" then s = L["Taken back after the Raid ended."]
 		elseif m.k == "late-award" then s = format(L["Taken back after a later Award on the %s List."], listName(G, m.list))
+		elseif m.k == "spots" then
+			s = format(m.moved and L["%s had their own spots on the Lists. One officer's link moved them to the main."]
+				or L["%s had their own spots on the Lists. One officer's link removed them."], markNames(G, m.who))
 		elseif m.k == "reset" then s = format(L["Reset after %s said Need."], markNames(G, m.who)) end
 		if s then out[#out + 1] = s end
 	end

@@ -76,12 +76,13 @@ end
 M.FontOf = fontOf
 -- the addon's fonts are sized per character from their measured widths; the game's own fonts are a little wider
 local WIDTHS = require("cf_fontwidths")
-local function textSize(s, r)
+-- wrap: the width its lines wrap at, each on its own as the game does, or nil
+local function textSize(s, r, wrap)
 	s = tostring(s or ""):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""):gsub("|T.-|t", "  ")
 	local size, file = 12, ""
 	if r then size, file = fontOf(r) end
 	local table_ = file:find("Condensed") and (file:find("Bold") and WIDTHS.bold or WIDTHS.regular) or (file:find("Marcellus") and WIDTHS.marcellus)
-	local lines, longest = 1, 0
+	local lines, longest = 0, 0
 	for line in (s .. "\n"):gmatch("(.-)\n") do
 		local w = 0
 		if table_ then
@@ -90,8 +91,9 @@ local function textSize(s, r)
 			w = #line * 0.55
 		end
 		longest = math.max(longest, w)
+		w = math.floor(w * size + 0.5)
+		lines = lines + (wrap and w > wrap and math.ceil(w / wrap) or 1)
 	end
-	for _ in s:gmatch("\n") do lines = lines + 1 end
 	return math.floor(longest * size + 0.5), math.floor(lines * size * 1.25 + 0.5)
 end
 
@@ -153,10 +155,9 @@ function REGION.SetNonSpaceWrap() end
 function REGION.GetStringWidth(self) local w = textSize(self.text, self); return w end
 function REGION.GetUnboundedStringWidth(self) local w = textSize(self.text, self); return w end
 function REGION.GetStringHeight(self)
-	local w, h = textSize(self.text, self)
-	local width = self.w or 0
 	-- it wraps onto more lines, unless word wrap is off (then the game cuts it short with "...", on one line)
-	if width > 0 and w > width and self.wordWrap ~= false then h = h * math.ceil(w / width) end
+	local width = self.w or 0
+	local _, h = textSize(self.text, self, width > 0 and self.wordWrap ~= false and width or nil)
 	return h
 end
 

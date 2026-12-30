@@ -1,5 +1,30 @@
 # CrownFall changelog
 
+## 0.6.1 (30 Dec 2026)
+
+Thank you to the player on CurseForge who told us about this one.
+
+*Before you update:*
+
+- *0.6.1 works with 0.5.0, 0.5.1 and 0.6.0, so your raid doesn't have to update at the same time.*
+- *If you link an alt who had their own spots, have every officer update. Until they do, they still see the alt's
+  old spots, and a new member they roll in can be one spot off on their screen. It all matches once they update.*
+
+Fixed:
+
+- **Linking alts who are already on your Lists.** CrownFall used to refuse any alt who had their own spots, and there
+  was no good way around it. Now you can link them. It shows which spots the alt has and asks you first, then they
+  count as their main.
+
+How it works:
+
+- **The main keeps their spots, and the alt's own spots are removed.** If the main isn't on one of the alt's List Sets
+  yet, they take the alt's spots there instead.
+- **One officer is enough, and everyone can see it.** The Log lists every spot that was removed, in orange, and marks
+  it Worth a look. An officer can press Undo there to bring the spots back.
+- **Raids the alt came to count for the main.** They won't get a missed week for a week they raided on that alt.
+- **Not during a Raid.** If a Raid is running on one of the alt's List Sets, link them once it ends.
+
 ## 0.6.0 (29 Dec 2026)
 
 Most of this update comes from your feedback on CurseForge. Thank you, and keep it coming.
