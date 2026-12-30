@@ -354,7 +354,9 @@ do
 	ctx.now = ctx.now + 1
 	assert(E.Unlink(G, ctx, k, "Varrin Quill"))
 	check(not E.FindPlayer(G, "Varrin Quill"), "unlinked")
-	check(select(2, E.Link(G, ctx, pid(G, "Pell Harrow"), "Kaelith Ashveil")) == "linked-elsewhere", "a character belongs to one Player")
+	assert(E.Link(G, ctx, k, "Varrin Quill", "MAGE"))
+	check(select(2, E.Link(G, ctx, pid(G, "Pell Harrow"), "Varrin Quill")) == "linked-elsewhere", "a character belongs to one Player")
+	check(select(2, E.Link(G, ctx, pid(G, "Pell Harrow"), "Kaelith Ashveil")) == "own-spots", "someone with their own spots isn't linked unasked (219)")
 end
 
 -- Calls for bids (decisions 52, 62, 73, 83, 86)

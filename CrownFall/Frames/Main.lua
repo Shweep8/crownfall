@@ -45,7 +45,9 @@ local WHY = {
 	locked = L["Locked while a Raid is running."],
 	["call-open"] = L["This item is up for bids, so you can't change it until it's awarded."],
 	["already-on"] = L["They're already on this List Set."],
-	["linked-elsewhere"] = L["That character is linked to another Player."],
+	["linked-elsewhere"] = L["That character is another Player's alt. Unlink them there first."],
+	["spots-in-use"] = L["They have their own spots on a List Set with a Raid running. Link them once the Raid ends."],
+	["linked-later"] = L["You can't undo this anymore. That character was added or linked again after it."],
 	["already-linked"] = L["That character is already linked."],
 	["is-main"] = L["That's already their main."],
 	["other-group"] = L["That's from the other group. Their Loot Master can undo it."],
@@ -1792,6 +1794,72 @@ end
 -- Characters: a Player's main and alts (decision 87: alts bold in their class colour)
 local function callOpen() return Sync.call and Sync.call.e and Sync.call.open end
 
+-- Decision 219 (Shweep, 30 Dec: "one officer able to link them and make it very obvious in the log"): linking an alt who's
+-- on the Lists as their own Player takes their own spots off, so it says which ones first
+M.LINK_SETS = 5
+function M.LinkText(g, pid, plan)
+	local main = E.PlayerName(g, pid)
+	local off, takes, keeps = {}, {}, false
+	for _, s in ipairs(plan.sets) do
+		local name = s.archived and string.format(L["%s (archived)"], s.name) or s.name
+		local t = s.takes and takes or off
+		t[#t + 1] = #s.spots > 0 and string.format("%s: %s", UI.Color(name, T.white), C.SpotWords(s.spots)) or UI.Color(name, T.white)
+		if not s.takes then keeps = true end
+	end
+	local function some(t)
+		if #t <= M.LINK_SETS then return table.concat(t, "\n") end
+		return table.concat(t, "\n", 1, M.LINK_SETS) .. "\n" .. string.format(L["and %d more List Sets"], #t - M.LINK_SETS)
+	end
+	local out = { string.format(L["%s is on your Lists as their own Player. Link them to %s?"], plan.name, main) }
+	if #off > 0 then
+		out[#out + 1] = UI.Color(string.format(L["This removes %s's own spots:"], plan.name), T.amber) .. "\n" .. some(off)
+	end
+	if #takes > 0 then
+		out[#out + 1] = string.format(L["%s isn't on these Lists, so they take %s's spots:"], main, plan.name) .. "\n" .. some(takes)
+	end
+	if keeps then out[#out + 1] = string.format(L["%s keeps their own spots."], main) end
+	if #plan.alts > 0 then out[#out + 1] = string.format(L["%s's alts are linked too: %s."], plan.name, C.AndList(plan.alts)) end
+	out[#out + 1] = L["Everyone can see this in the Log, and an officer can undo it there."]
+	return table.concat(out, "\n\n"), #off > 0
+end
+
+-- Link a character to a Player; done runs once it happened. Returns true when it did, or when it asks first.
+local function linkChar(g, pid, name, class, done)
+	local e, why, plan = ns.Record("Link", pid, name, class)
+	M.Dirty()
+	if e then
+		if done then done() end
+		return true
+	end
+	if why == "own-spots" then
+		-- after this click, so the form it came from has closed
+		ns.After(0, function()
+			local text, removes = M.LinkText(g, pid, plan)
+			D.Confirm(L["Link as an alt"], text, removes and L["Link and remove spots"] or L["Link"], function()
+				if act("Link", pid, name, class, true) and done then done() end
+			end, L["Cancel"])
+		end)
+		return true
+	end
+	local other = why == "linked-elsewhere" and E.PlayerOfChar(g, name)
+	local c = other and g.players[other].chars[E.Key(name)]
+	ns.Print(other and string.format(L["%s is linked to %s. Unlink them there first."], c and c.name or E.Display(name), E.PlayerName(g, other)) or M.Why(why))
+	return false
+end
+M.LinkChar = linkChar
+
+-- The link that took an alt's own spots, while it can still be undone: Unlink doesn't bring them back
+local function spotsLink(g, name)
+	local key = E.Key(name)
+	for i = #g.log, 1, -1 do
+		local e = g.log[i]
+		if E.TookSpots(e) and E.Key(type(e.char) == "table" and e.char.name) == key and not g.undone[e.id] then
+			return E.CanUndo(g, e.id, ns.Ctx()) and e or nil
+		end
+	end
+	return nil
+end
+
 function M.Characters(g, pid)
 	local pl = g.players[pid]
 	if not pl then return end
@@ -1808,7 +1876,7 @@ function M.Characters(g, pid)
 			{ L["Link"], function(t)
 				if not t or t:match("^%s*$") then ns.Print(M.Why("no-name")); return true end
 				local m = ns.roster[E.Key(t) or ""]
-				act("Link", pid, t, m and m.class)
+				if not linkChar(g, pid, m and m.name or t, m and m.class) then return true end
 			end },
 			{ L["Make main"], function(_, choice)
 				if not choice then ns.Print(L["Pick an alt first."]); return true end
@@ -1820,7 +1888,8 @@ function M.Characters(g, pid)
 				if callOpen() then ns.Print(L["Close the call for bids first, then change characters."]); return true end
 				local mainName = E.PlayerName(g, pid)
 				ns.After(0, function()
-					D.Confirm(L["Unlink"], string.format(L["Unlink %s from %s? %s's Need won't count for %s anymore."], choice, mainName, choice, mainName),
+					D.Confirm(L["Unlink"], string.format(L["Unlink %s from %s? %s's Need won't count for %s anymore."], choice, mainName, choice, mainName)
+						.. (spotsLink(g, choice) and "\n\n" .. string.format(L["This doesn't bring back %s's own spots. To do that, undo the link in the Log instead."], choice) or ""),
 						L["Unlink"], function() act("Unlink", pid, choice) end, L["Keep it"])
 				end)
 			end, disabled = #choices == 0 },
@@ -1966,6 +2035,11 @@ function M.UndoText(g, e)
 		return string.format(L["Please confirm you want to undo #%d. This will take %s off the Lists again, and nobody else moves."], g.index[e.id] or 0, e.p and e.p.name or "?")
 	elseif e.k == "move" then
 		return string.format(L["Please confirm you want to undo this move. This will put %s back at %s on the %s List."], E.PlayerName(g, e.pid), C.Ordinal(e.from or 0), l and l.name or "?")
+	end
+	if E.TookSpots(e) then
+		local own = e.own.name or "?"
+		return string.format(L["Please confirm you want to undo this link. This will unlink %s from %s and give %s their own spots on the Lists back."],
+			own, E.PlayerName(g, e.pid), own)
 	end
 	return L["Please confirm you want to undo this."]
 end
@@ -3017,15 +3091,14 @@ end
 
 -- Link a character in the group to a Player as their alt; false if it didn't happen
 local function linkAlt(g, r, m, pid)
-	local e = act("Link", pid, m.name, m.class)
-	if not e then return false end
-	-- decision 62: no status changes by itself; an Absent main gets the usual Mark Present prompt, on their alt
-	local st = r.status[pid]
-	if g.listSets[r.set].members[pid] and st ~= "P" and st ~= "W" then
-		Raid.joined[E.Key(m.name)] = Raid.joined[E.Key(m.name)] or { name = m.name, t = ns.Now() }
-	end
-	M.Dirty()
-	return true
+	return linkChar(g, pid, m.name, m.class, function()
+		-- decision 62: no status changes by itself; an Absent main gets the usual Mark Present prompt, on their alt
+		local st = r.status[pid]
+		if g.listSets[r.set].members[pid] and st ~= "P" and st ~= "W" then
+			Raid.joined[E.Key(m.name)] = Raid.joined[E.Key(m.name)] or { name = m.name, t = ns.Now() }
+		end
+		M.Dirty()
+	end)
 end
 
 function M.LinkAsAlt(g, r, m)
@@ -3486,6 +3559,11 @@ function M.LogMatch(g, e, ctx)
 				if (lid and g.lists[lid].name or E.UsualListName(g, it)) == f.list then any = true end
 			end
 			if not any then return false end
+		elseif k == "link" and e.k == "link" and E.TookSpots(e) then
+			-- a link that took spots shows under each List it took them from (decision 219)
+			local any = false
+			for lid in pairs(e.ch) do if g.lists[lid] and g.lists[lid].name == f.list then any = true end end
+			if not any then return false end
 		elseif k ~= "roll-in" and listName ~= f.list then return false end
 	end
 	if f.just then
@@ -3742,6 +3820,11 @@ function M.Log(b, g)
 		if n > limit then break end
 		local undone = g.undone[e.id]
 		local desc = C.Describe(g, e)
+		if E.TookSpots(e) and not undone then
+			-- decision 219: the spots one officer's link took are on their own line, in amber
+			local s, spots = C.LinkWords(g, e)
+			desc = spots and (s .. "\n" .. UI.Color(spots, T.amber)) or s
+		end
 		desc = desc .. M.HeldNote(g, e)
 		if undone then desc = UI.Color(desc .. " (" .. L["undone"] .. ")", CO.dim) end
 		if e.id == f.highlight then desc = UI.Color("> ", CO.gold) .. desc end
@@ -3772,7 +3855,7 @@ function M.Log(b, g)
 			b:Tag(L["Worth a look"], undone and "grey" or "amber", { gap = 10, tipTitle = L["Worth a look"],
 				tip = table.concat(C.MarkWords(g, marks), "\n") .. "\n\n" .. L["It may be fine. CrownFall marks anything unusual."] })
 		end
-		if canAct() and E.UNDOABLE[e.k] and not undone and E.CanUndo(g, e.id, ctxU) then
+		if canAct() and E.CanBeUndone(e) and not undone and E.CanUndo(g, e.id, ctxU) then
 			b:Button(L["Undo"], function() M.Undo(e.id) end, { h = 26, right = true, disabled = fight(), icon = UI.ICON.undo, iconSize = 12 })
 		end
 		b:EndRow()

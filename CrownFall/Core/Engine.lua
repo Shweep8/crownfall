@@ -28,6 +28,14 @@ E.LOCKED = { officerRanks = true, topN = true, legendaryLC = true, askArmor = tr
 E.CLASH_WINDOW = 900
 E.SETTING_ORDER = { "officerRanks", "signoffs", "topN", "minQuality", "legendaryLC", "answerTime", "askArmor", "missedOn", "flagAt", "guestWeeks" }
 E.UNDOABLE = { award = true, ["award-no-suicide"] = true, move = true, ["roll-in"] = true }
+-- An alt who was their own Player with their own spots, linked to their main (decision 219): the one link that has an
+-- Undo, since Unlink doesn't bring the spots back. Second result: were any removed, not just taken over by the main.
+function E.TookSpots(e)
+	if type(e) ~= "table" or e.k ~= "link" or type(e.own) ~= "table" or type(e.ch) ~= "table" or next(e.ch) == nil then return false end
+	for _, c in pairs(e.ch) do if type(c) == "table" and not (type(c.a) == "table" and c.a[1]) then return true, true end end
+	return true, false
+end
+function E.CanBeUndone(e) return E.UNDOABLE[e.k] or E.TookSpots(e) or false end
 E.WEEK, E.AUTO_END = WEEK, AUTO_END
 
 -- ---------------------------------------------------------------- small helpers
@@ -426,9 +434,60 @@ local function addPlayer(G, p, t)
 	return pl
 end
 
+-- Decision 219: an alt who was their own Player joins their main (pl). On each List Set the alt was on, their spots go;
+-- where the main isn't on it, the main takes them. The Raids they came to on that alt count for the main. The old Player
+-- stays, with their names and "into", so the Log still names them on what they won before. Worked out from where they
+-- stand when it applies, like a sign-off's removal, so an entry its officer hadn't seen leaves nobody behind.
+local CAME = { A = 1, W = 2, P = 3 }
+local function joinMain(G, own, pl)
+	for _, set in pairs(G.listSets) do
+		local m = set.members[own.id]
+		if m then
+			local takes = not set.members[pl.id]
+			for _, lid in ipairs(set.lists) do
+				local l = G.lists[lid]
+				local i = l and indexOf(l.order, own.id)
+				if i then
+					if takes and not indexOf(l.order, pl.id) then l.order[i] = pl.id else remove(l.order, i) end
+				end
+			end
+			if takes then set.members[pl.id] = m end
+			set.members[own.id] = nil
+		end
+	end
+	for _, raid in pairs(G.raids) do
+		for _, f in ipairs({ "status", "ever" }) do
+			local st, had = raid[f][own.id], raid[f][pl.id]
+			if st then
+				if (CAME[st] or 0) > (CAME[had] or 0) then raid[f][pl.id] = st end
+				raid[f][own.id] = nil
+			end
+		end
+		raid.guests[own.id] = nil
+	end
+	for key, c in pairs(own.chars) do
+		if G.charIndex[key] == own.id then addChar(G, pl, c.name, c.class) end
+	end
+	own.into, pl.into = pl.id, nil
+end
+-- ... and is their own Player again when a later entry puts that old Player on a List Set, from an officer who hadn't
+-- heard of the link: they'd stand on the Lists as nobody's character otherwise. They can be linked again.
+local function ownAgain(G, pid)
+	local pl = G.players[pid]
+	if not pl or not pl.into then return end
+	pl.into = nil
+	for key in pairs(pl.chars) do
+		local o = G.charIndex[key] and G.players[G.charIndex[key]]
+		if not o or o == pl or o.main ~= key then
+			if o and o ~= pl then o.chars[key] = nil end
+			G.charIndex[key] = pid
+		end
+	end
+end
+
 local function setMember(G, sid, pid, t)
 	local set = G.listSets[sid]
-	if set and not set.members[pid] then set.members[pid] = { t = t } end
+	if set and not set.members[pid] then set.members[pid] = { t = t }; ownAgain(G, pid) end
 end
 
 -- A Raid's week is the one its start entry names, the same on every copy; it runs until that week's reset passes,
@@ -665,7 +724,7 @@ K["copy-set"] = function(G, e)
 		-- beta4 and later: the copy carries its Players and orders as they were, so nothing done to the List Set it
 		-- came from, before or after, changes it (self-audit A3)
 		standIn(G, e.players, e.t)
-		for _, pid in ipairs(e.members) do if G.players[pid] then set.members[pid] = { t = e.t } end end
+		for _, pid in ipairs(e.members) do if G.players[pid] then setMember(G, s.id, pid, e.t) end end
 		for _, l in ipairs(e.lists or {}) do
 			local order, seen = {}, {}
 			for _, pid in ipairs(l.order or {}) do
@@ -848,7 +907,15 @@ K["guest-removed"] = takeOff
 
 K["link"] = function(G, e)
 	local pl = G.players[e.pid]
-	if pl and e.char then addChar(G, pl, e.char.name, e.char.class) end
+	local key = E.Key(type(e.char) == "table" and e.char.name or nil)
+	if not pl or not key then return end
+	-- an alt who was their own Player, with whatever spots they had (decision 219)
+	local own = type(e.own) == "table" and type(e.own.id) == "string" and G.players[e.own.id]
+	if own and own ~= pl and own.chars[key] then joinMain(G, own, pl) end
+	-- a character is one Player's: two officers who linked the same one apart leave it with the later
+	local was = G.charIndex[key] and G.players[G.charIndex[key]]
+	if was and was ~= pl and was.main ~= key then was.chars[key] = nil end
+	addChar(G, pl, e.char.name, e.char.class)
 end
 K["unlink"] = function(G, e)
 	local pl = G.players[e.pid]
@@ -1092,6 +1159,11 @@ MARK["undo"] = function(G, e)
 		if l.k == "award" and l.list == target.list then addMark(G, e, { k = "late-award", list = target.list }); return end
 	end
 end
+-- An alt's own spots gone from the Lists by one officer's link (decision 219): it takes no sign-offs, so it's easy to find
+MARK["link"] = function(G, e)
+	local took, removed = E.TookSpots(e)
+	if took then addMark(G, e, { k = "spots", moved = not removed or nil, who = { { pid = e.own.id, name = e.own.name } } }) end
+end
 -- A7: bids reset when the answers it cleared had a Need
 MARK["bids-reset"] = function(G, e)
 	local said = saidNeed(G, e.cleared)
@@ -1217,6 +1289,25 @@ local function madeBefore(G, pid, idx)
 	return false
 end
 
+-- Does a later entry make a Player of one of these characters, or link one again? With the link undone, two Players
+-- would have it (decision 219).
+local function usesChar(l, keys)
+	local function has(p)
+		if type(p) ~= "table" then return false end
+		if keys[E.Key(p.name) or ""] then return true end
+		for _, c in ipairs(type(p.alts) == "table" and p.alts or {}) do
+			if type(c) == "table" and keys[E.Key(c.name) or ""] then return true end
+		end
+		return false
+	end
+	if l.k == "link" then return has(l.char) or has(l.own) end
+	if l.k == "roll-in" then return type(l.p) == "table" and not l.p.known and has(l.p) end
+	if l.k == "create-set" then
+		for _, p in ipairs(type(l.players) == "table" and l.players or {}) do if has(p) then return true end end
+	end
+	return false
+end
+
 -- Why the entry at idx can't be undone by an Undo standing at upto in the Log (#log + 1 for a new one), or nil:
 -- "later": a later entry moved the same Players on a List it changed, or settled the same item again;
 -- with deps (Undo entries from beta4 on), entries from before beta4 that were made from what it did:
@@ -1235,6 +1326,12 @@ local function undoBlock(G, e, idx, upto, deps)
 	if e.k == "roll-in" and e.set then sets[e.set] = true end
 	local made = deps and e.k == "roll-in" and type(e.p) == "table" and e.p.id
 	if made and madeBefore(G, made, idx) then made = nil end
+	local chars
+	if E.TookSpots(e) then
+		chars = {}
+		for _, c in ipairs(type(e.own.alts) == "table" and e.own.alts or {}) do if type(c) == "table" and E.Key(c.name) then chars[E.Key(c.name)] = true end end
+		for _, n in ipairs({ e.own.name or false, type(e.char) == "table" and e.char.name or false }) do if n and E.Key(n) then chars[E.Key(n)] = true end end
+	end
 	for i = idx + 1, upto - 1 do
 		local l = G.log[i]
 		local skip = G.undone[l.id] or (l.k == "undo" and G.index[l.undoes] and G.index[l.undoes] >= idx)
@@ -1251,6 +1348,7 @@ local function undoBlock(G, e, idx, upto, deps)
 			end
 			-- a later Award on the same item key means it was settled again
 			if e.key and l.key == e.key and (l.k == "award" or l.k == "award-no-suicide") then return "later", l.id end
+			if chars and usesChar(l, chars) then return "linked-later", l.id end
 			if deps then
 				if l.k == "copy-set" and type(l.members) ~= "table" and sets[l.from] then return "copied", l.id end
 				if made and l.k == "create-set" and type(l.known) ~= "table" then
@@ -1273,7 +1371,7 @@ local function judgeUndo(G, e, i)
 	local ti = target and G.index[target.id]
 	local why, by
 	if not target or ti >= i then why = "unknown"
-	elseif not E.UNDOABLE[target.k] then why = "kind"
+	elseif not E.CanBeUndone(target) then why = "kind"
 	elseif G.undone[target.id] then why, by = "undone", G.undone[target.id]
 	else why, by = undoBlock(G, target, ti, i, e.deps) end
 	if why then G.notApplied[e.id] = { why = why, by = by } else G.undone[target.id] = e.id end
@@ -2350,7 +2448,8 @@ keepLists = function(G, now)
 		end
 	end
 	for pid, pl in pairs(G.players) do
-		players[pid] = { main = pl.main, chars = copy(pl.chars), note = pl.note ~= "" and pl.note or nil, since = pl.since, guest = pl.guest, imported = pl.imported }
+		-- (one who joined their main is only a name in the Log that goes, decision 219)
+		if not pl.into then players[pid] = { main = pl.main, chars = copy(pl.chars), note = pl.note ~= "" and pl.note or nil, since = pl.since, guest = pl.guest, imported = pl.imported } end
 	end
 	for rid, r in pairs(G.raids) do
 		if sets[r.set] and (not lastOf[r.set] or r.start > G.raids[lastOf[r.set]].start) then lastOf[r.set] = rid end
@@ -2746,7 +2845,7 @@ function E.CanUndo(G, id, ctx)
 	local e = G.byId[id]
 	if not e then return false, "unknown" end
 	if G.undone[id] then return false, "undone" end
-	if not E.UNDOABLE[e.k] then return false, "kind" end
+	if not E.CanBeUndone(e) then return false, "kind" end
 	if ctx and e.raid then
 		local r = G.raids[e.raid]
 		if r and E.IsRunning(G, e.raid, ctx.now) and r.lm ~= ctx.me then return false, "other-group" end
@@ -2826,15 +2925,75 @@ function E.RemoveGuest(G, ctx, sid, pid)
 	return E.Record(G, ctx, "guest-removed", { set = sid, pid = pid, name = E.PlayerName(G, pid), ch = takeOffChange(G, set, pid) })
 end
 
-function E.Link(G, ctx, pid, name, class)
+-- The Player a character is by itself, other than pid: one it's the main of. Also one still on the Lists whose character
+-- was linked or unlinked on a copy that hadn't heard of them.
+local function ownPlayer(G, pid, key)
+	local o = G.charIndex[key]
+	if o and o ~= pid then return G.players[o].main == key and G.players[o] or nil end
+	if G.players[pid].main == key then return nil end
+	for _, id in ipairs(sortedKeys(G.players)) do
+		local p = G.players[id]
+		if id ~= pid and p.main == key and not p.into then
+			for _, set in pairs(G.listSets) do if set.members[id] and not set.gone then return p end end
+		end
+	end
+	return nil
+end
+
+-- What linking a character to a Player takes with it when they're their own Player (decision 219), or nil: { id = , name = ,
+-- alts = { name }, sets = { { id = , name = , archived = , takes = the main isn't on it, so they take the spots,
+-- spots = { { list = , name = , at = } } } }, ch = the change to each List }
+function E.LinkPlan(G, pid, name)
+	local key = E.Key(name)
+	if not key or not G.players[pid] then return nil end
+	local own = ownPlayer(G, pid, key)
+	if not own then return nil end
+	local plan = { id = own.id, name = E.PlayerName(G, own.id), alts = {}, sets = {}, ch = {} }
+	for _, c in ipairs(E.Alts(G, own.id)) do if E.PlayerOfChar(G, c.name) == own.id then plan.alts[#plan.alts + 1] = c.name end end
+	for _, sid in ipairs(sortedKeys(G.listSets)) do
+		local set = G.listSets[sid]
+		if set.members[own.id] and not set.gone then
+			local takes = not set.members[pid]
+			local s = { id = sid, name = set.name, archived = set.deleted and true or nil, takes = takes or nil, spots = {} }
+			for _, lid in ipairs(set.lists) do
+				local l = G.lists[lid]
+				local at = l and indexOf(l.order, own.id)
+				if at then
+					plan.ch[lid] = { b = { own.id }, a = takes and { pid } or {}, at = takes and { [pid] = at } or nil, from = { [own.id] = at } }
+					if not l.deleted then s.spots[#s.spots + 1] = { list = lid, name = l.name, at = at } end
+				end
+			end
+			plan.sets[#plan.sets + 1] = s
+		end
+	end
+	sort(plan.sets, function(a, b) if a.name ~= b.name then return a.name < b.name end return a.id < b.id end)
+	return plan
+end
+
+-- Link a character to a Player as their alt. One who's their own Player with spots on the Lists loses those (decision
+-- 219), so that needs spots = true, once an officer has seen which: "own-spots" and E.LinkPlan's table until then. Not
+-- while a Raid runs on one of those List Sets.
+function E.Link(G, ctx, pid, name, class, spots)
 	local pl = G.players[pid]
 	if not pl then return nil, "no-player" end
 	local key = E.Key(name)
 	if not key then return nil, "no-name" end
 	local other = G.charIndex[key]
-	if other and other ~= pid then return nil, "linked-elsewhere" end
-	if other == pid then return nil, "already-linked" end
-	return E.Record(G, ctx, "link", { pid = pid, char = { name = E.Display(name), class = class }, main = E.PlayerName(G, pid) })
+	local plan = E.LinkPlan(G, pid, name)
+	local f = { pid = pid, char = { name = E.Display(name), class = class }, main = E.PlayerName(G, pid) }
+	if plan then
+		for _, r in ipairs(E.Running(G, ctx.now)) do
+			for _, s in ipairs(plan.sets) do if s.id == r.set then return nil, "spots-in-use" end end
+		end
+		if #plan.sets > 0 and not spots then return nil, "own-spots", plan end
+		f.own = record(G, plan.id)
+		-- spelled as they're known here, however an officer typed it
+		f.char.name, f.char.class = plan.name, class or f.own.class
+		if next(plan.ch) then f.ch = plan.ch end
+	elseif other then
+		return nil, other == pid and "already-linked" or "linked-elsewhere"
+	end
+	return E.Record(G, ctx, "link", f)
 end
 
 function E.Unlink(G, ctx, pid, name)

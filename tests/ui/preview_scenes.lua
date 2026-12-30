@@ -968,4 +968,37 @@ SCENES.player = function()
 	return size(ns, 980, 1060)
 end
 
+-- ---------------------------------------------------------------- 0.6.1 (decision 219)
+-- An alt who's on the Lists as their own Player, linked to their main through the main's Characters window
+local function linking(second)
+	local ns = afterTheRaid()
+	local g, E = ns.Guild(), ns.Engine
+	-- Corvin Ashveil is Kaelith Ashveil's alt; on the second List Set only the alt has spots
+	if second then
+		local names = {}
+		for _, m in ipairs({ A[2], B[1], A[4], A[5] }) do names[#names + 1] = { name = m[1] .. " " .. m[2], class = m[3] } end
+		ns.Record("CreateSet", "Hyjal Summit", { id = 9020, name = "Hyjal Summit" }, nil, names, "paste")
+	end
+	ns.Main.Open("lists"); M.Advance(0.2)
+	ns.Main.Characters(g, E.PlayerOfChar(g, "Kaelith Ashveil")); M.Advance(0.2)
+	CrownFallDialog.fields[1]:Type("Corvin Ashveil")
+	M.Click(CrownFallDialog, "^Link$"); M.Advance(0.2)
+	return ns
+end
+SCENES.linkask = function() linking(); return CrownFallDialog end
+SCENES.linkasktwo = function() linking(true); return CrownFallDialog end
+SCENES.linklog = function()
+	local ns = linking()
+	M.Click(CrownFallDialog, "^Link and remove spots$"); M.Advance(0.2)
+	ns.Main.Open("log"); M.Advance(0.2)
+	return size(ns, 980, 620)
+end
+SCENES.linklogtwo = function()
+	local ns = linking(true)
+	M.Click(CrownFallDialog, "^Link and remove spots$"); M.Advance(0.2)
+	ns.Main.Open("log"); M.Advance(0.2)
+	return size(ns, 780, 480)
+end
+SCENES.linkundo = function() SCENES.linklog(); M.Click(CrownFallMain, "^Undo$"); M.Advance(0.2); return CrownFallDialog end
+
 return S
