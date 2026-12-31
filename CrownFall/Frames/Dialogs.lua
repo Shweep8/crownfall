@@ -1639,7 +1639,7 @@ local np
 local TAGS = {
 	waiting = { L["Waiting for your answer"], "gold" }, need = { L["You said Need"], "green" },
 	pass = { L["You passed"], "grey" }, auto = { L["Passed automatically"], "blue" },
-	late = { L["You didn't answer in time"], "amber" }, waitlist = { L["On the Waitlist"], "lavender" },
+	late = { L["You didn't answer in time"], "amber" }, counted = { L["Counted as Need"], "green" }, waitlist = { L["On the Waitlist"], "lavender" },
 	reset = { L["Bids reset"], "teal" }, notasked = { L["Not asked"], "dim" },
 }
 UI.TAGS = TAGS
@@ -1700,6 +1700,9 @@ function D.MyTag()
 		return mine.a == "N" and "need" or "pass"
 	end
 	if call.myStatus and call.myStatus ~= "P" then return "notasked" end
+	-- they said Need in raid chat instead, and the Loot Master pressed it for them (decision 221)
+	local me = ns.Guild() and E.PlayerOfChar(ns.Guild(), ns.Me())
+	if me and call.pressed and call.pressed[me] then return "counted" end
 	if not call.open or call.timeUp then return "late" end
 	return "waiting"
 end
@@ -1863,7 +1866,9 @@ function D.AmongClasses(G, call)
 	if not (G and call and call.lid) or call.myUse == "cant" then return nil end
 	local item, me = ns.Sync.CallItem(call), E.PlayerOfChar(G, ns.Me())
 	if not me or ns.Raid.MyUse(item) == "cant" then return nil end
-	local n, l = E.PlaceAmongClasses(G, call.lid, me, item), G.lists[call.lid]
+	local l = G.lists[call.lid]
+	local alts = l and ns.Raid.Alts(G, l.set) or {}
+	local n = E.PlaceAmongClasses(G, call.lid, me, item, function(pid) return alts[pid] and alts[pid].class end)
 	return n and n ~= E.IndexOf(l.order, me) and n or nil
 end
 

@@ -12,7 +12,10 @@ local function printList(name)
 	local pick = lists[1]
 	for _, l in ipairs(lists) do if name and l.name:lower() == name:lower() then pick = l end end
 	if not pick then return end
-	for line in (C.ListText(G, pick.id) .. "\n"):gmatch("(.-)\n") do ns.Print(line) end
+	-- with a raid team on it, only the team, as in the window (decision 220)
+	local alts = ns.Raid.Alts(G, sid)
+	local text = C.ListText(G, pick.id, E.TeamOf(G, sid) and ns.Main and ns.Main.LeftOut(G, sid) or nil, function(pid) return alts[pid] and alts[pid].name or E.PlayerName(G, pid) end)
+	for line in (text .. "\n"):gmatch("(.-)\n") do ns.Print(line) end
 end
 
 local function printChecks()

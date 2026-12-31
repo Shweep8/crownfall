@@ -1001,4 +1001,138 @@ SCENES.linklogtwo = function()
 end
 SCENES.linkundo = function() SCENES.linklog(); M.Click(CrownFallMain, "^Undo$"); M.Advance(0.2); return CrownFallDialog end
 
+-- ---------------------------------------------------------------- raid teams (decision 220)
+-- Two teams of a guild on Barrow Deeps, ten on the first and ten on the second: Thalos is on both, and Kaelith Ashveil
+-- brings their alt, Corvin Ashveil, to the second. Team 2's List Set was made with everyone on it before there were
+-- teams. night: team 2's Raid is on, with Fenwick Hale from team 1 helping out.
+local function teams(night)
+	S.size = 20
+	local ns = S.Night({ loot = false })
+	local g, E, Main = ns.Guild(), ns.Engine, ns.Main
+	ns.Raid.End(ns.Raid.Mine().id, "end")
+	ns.Record("DeleteSet", S.sid)
+	local function who(list)
+		local t = {}
+		for _, m in ipairs(list) do t[#t + 1] = { name = m[1] .. " " .. m[2], class = m[3] } end
+		return t
+	end
+	local first, order, second = {}, {}, { A[1], B[1] }
+	for i = 1, 10 do first[i] = A[i] end
+	for _, i in ipairs({ 14, 3, 6, 18, 1, 11, 9, 15, 5, 12, 2, 17, 13, 8, 19, 10, 16, 4, 7, 20 }) do order[#order + 1] = A[i] end
+	for i = 11, 18 do second[#second + 1] = A[i] end
+	assert(ns.Record("Link", E.PlayerOfChar(g, "Kaelith Ashveil"), "Corvin Ashveil", "WARRIOR", true))
+	local inst = { id = 9010, name = "Barrow Deeps" }
+	local function set(name, list, team, members)
+		M.Advance(2)
+		local s = assert(ns.Record("CreateSet", name, inst, nil, who(list), "paste")).set.id
+		local t = assert(ns.Record("SaveTeam", nil, team, who(members), {})).team
+		assert(ns.Record("AssignTeam", s, t))
+		return s, t
+	end
+	local s1, t1 = set("Barrow Deeps, team 1", first, "Raid team 1", first)
+	local s2, t2 = set("Barrow Deeps, team 2", order, "Raid team 2", second)
+	M.instance = nil
+	if night then
+		M.instance = { name = "Barrow Deeps", type = "raid", id = 9010 }
+		local grp = { A[1], B[1], A[5] }
+		for _, i in ipairs({ 11, 12, 13, 14, 15, 17, 18 }) do grp[#grp + 1] = A[i] end
+		M.SetGroup(grp, true)
+		M.Fire("GROUP_ROSTER_UPDATE")
+		M.Advance(1)
+		Main.sid = s2
+		ns.Raid.Start(s2)
+		M.Advance(1)
+		for _, t in ipairs({ ns.Raid.joined, ns.Raid.left }) do for k in pairs(t) do t[k] = nil end end
+	end
+	Main.sid = s2
+	return ns, s1, s2, t1, t2
+end
+SCENES.teamsets = function()
+	local ns = teams()
+	ns.Main.Open("sets"); M.Advance(0.2); size(ns, 940, 470)
+	M.Click(CrownFallMain, "^Raid team$"); M.Advance(0.2)
+	return CrownFallMain
+end
+SCENES.teamsetssmall = function() local ns = teams(); ns.Main.Open("sets"); M.Advance(0.2); return size(ns, 780, 480) end
+SCENES.teams = function() local ns = teams(); ns.Main.Open("teams"); M.Advance(0.2); return size(ns, 940, 400) end
+SCENES.teamedit = function() local ns, _, _, _, t = teams(); ns.Main.EditTeam(t); M.Advance(0.2); return size(ns, 940, 720) end
+SCENES.teameditsmall = function() local ns, _, _, _, t = teams(); ns.Main.EditTeam(t); M.Advance(0.2); return size(ns, 780, 480) end
+SCENES.teamfind = function()
+	local ns, _, _, _, t = teams()
+	ns.Main.EditTeam(t); ns.Main.tm.find = "Hargan Tide"; M.Advance(0.2)
+	return size(ns, 940, 520)
+end
+-- saving someone who has no spot on the team's List Set asks first
+SCENES.teamask = function()
+	local ns, _, _, _, t = teams()
+	ns.Main.EditTeam(t); ns.Main.tm.find = "Hargan"; M.Advance(0.2); size(ns, 940, 520)
+	for _, c in ipairs(M.Find(CrownFallMain, "Hargan", "CheckButton")) do c:Click() end
+	M.Advance(0.2)
+	M.Click(CrownFallMain, "^Save team$"); M.Advance(0.2)
+	return CrownFallDialog
+end
+SCENES.teamnewset = function()
+	local ns, _, _, _, t = teams()
+	ns.Main.Open("newset")
+	local st = ns.Main.ns
+	st.how, st.team, st.name, st.inst = "team", t, "Onyxia's Lair, team 2", { id = 249, name = "Onyxia's Lair" }
+	return size(ns, 940, 720)
+end
+SCENES.teamlists = function() local ns = teams(true); ns.Main.Open("lists"); M.Advance(0.2); return size(ns, 980, 700) end
+SCENES.teamlistssmall = function() local ns = teams(true); ns.Main.Open("lists"); M.Advance(0.2); return size(ns, 780, 480) end
+SCENES.teamfilter = function()
+	local ns = teams()
+	ns.Main.Open("lists"); M.Advance(0.2); size(ns, 980, 700)
+	M.Click(CrownFallMain, "^Filter"); M.Advance(0.2)
+	return CrownFallMain
+end
+-- a call on team 2's night: Corvin, Kaelith's alt, says Need, and so does Fenwick, who's helping out
+local function teamCall(w, h)
+	local ns = teams(true)
+	ns.Raid.AddByHand(M.Item(17075, "Vis'kag the Bloodletter", 4, 2, 7, "INVTYPE_WEAPON")); M.Advance(0.5)
+	ns.Main.Open("lists"); M.Advance(0.2)
+	M.Click(CrownFallMain, "^Call for bids$"); M.Advance(0.3)
+	local id = ns.Sync.call.id
+	for _, m in ipairs({ B[1], A[5], A[11], A[12] }) do
+		ns.Sync:OnComm("CrownFall", "K|" .. id, "RAID", m[1] .. "-" .. m[2])
+		if m ~= A[12] then ns.Sync:OnComm("CrownFall", "A|" .. id .. (m == A[11] and "|P||" or "|N||"), "RAID", m[1] .. "-" .. m[2]) end
+	end
+	M.Advance(ns.Sync.ACK_WAIT)
+	ns.Sync.Answer("P")
+	ns.Sync.Close("now"); M.Advance(0.5)
+	if CrownFallNeedOrPass then CrownFallNeedOrPass:Hide() end
+	return size(ns, w, h)
+end
+SCENES.teamcall = function() return teamCall(980, 900) end
+SCENES.teamcallsmall = function() return teamCall(780, 700) end
+SCENES.teamattendance = function() local ns = teams(true); ns.Main.Open("attendance"); M.Advance(0.2); return size(ns, 980, 760) end
+SCENES.teamlog = function() local ns = teams(); ns.Main.Open("log"); M.Advance(0.2); return size(ns, 980, 620) end
+-- the call closed and someone with CrownFall never answered: Need for them too (decision 221)
+SCENES.didntanswer = function()
+	S.size = 10
+	local ns = S.Night()
+	S.Call(ns)
+	ns.Sync.Answer("P")
+	M.Advance(70)
+	if CrownFallNeedOrPass then CrownFallNeedOrPass:Hide() end
+	ns.Main.PopOut(true); M.Advance(0.2)
+	CrownFallBids:SetHeight(820); ns.Main.RenderPop(); M.Advance(0.2)
+	return CrownFallBids
+end
+SCENES.removeask = function()
+	local ns = afterTheRaid()
+	local g, sid = ns.Guild(), ns.Main.Set()
+	ns.Main.Open("lists"); M.Advance(0.2)
+	ns.Main.RemoveAsk(g, sid, ns.Engine.PlayerOfChar(g, "Varra Quillfeather")); M.Advance(0.2)
+	return CrownFallDialog
+end
+SCENES.newlist = function()
+	S.size = 10
+	local ns = S.Night({ loot = false })
+	ns.Raid.End(ns.Raid.Mine().id, "end"); M.instance = nil; M.Advance(1)
+	ns.Main.Open("lists"); M.Advance(0.2)
+	M.Click(CrownFallMain, "^New List$"); M.Advance(0.2)
+	return CrownFallDialog
+end
+
 return S

@@ -1808,7 +1808,12 @@ function Sync.OnCall(sender, p)
 	if G and r then
 		if E.Key(r.lm) ~= E.Key(sender) and E.IsRunning(G, r.id, ns.Now()) then ns.Check("call from someone else", false, sender); return end
 	elseif G and ns.IsOfficer(sender) == false then
-		return
+		-- I'm a Guest in another guild's Raid (decision 221): the call is from someone in my group who isn't in my guild.
+		-- Never while my own guild's Loot Master is in the group: a stranger there doesn't call for bids
+		local group = ns.Raid.Group()
+		local them = group[E.Key(sender)]
+		if not (them and them.guild == false) then return end
+		for _, o in ipairs(E.Running(G, ns.Now())) do if group[E.Key(o.lm)] then return end end
 	end
 	local call = Sync.call
 	if not call or call.id ~= c.cid then
@@ -1990,6 +1995,9 @@ function Sync.OnAnswer(sender, p, channel)
 	call.acks[key] = true
 	local G = ns.Guild()
 	if call.e and G then E.Answer(G, call.e, sender, a.a, a.rep, a.auto) end
+	-- their own answer wins over a Need pressed for them, on every copy, so a Take over agrees (decision 221)
+	local pid = G and G.charIndex[key]
+	if pid and call.pressed then call.pressed[pid] = nil end
 	ns.Signal("Call")
 	if call.e then Sync.MaybeCloseEarly() end
 end
@@ -2002,8 +2010,8 @@ function Sync.OnRelayed(sender, p)
 	Sync.OnAnswer(p[3], { "A", p[2], p[4], p[5], p[6] })
 end
 
--- The Loot Master pressed (or took back) Need for someone without CrownFall (decision 73): every copy in the group
--- keeps it, so a Take over carries it on (the self-audit's B7)
+-- The Loot Master pressed (or took back) Need for someone who said it in raid chat, without CrownFall (decision 73) or
+-- whose answer never came (decision 221): every copy in the group keeps it, so a Take over carries it on (the self-audit's B7)
 function Sync.PressNeed(pid)
 	local call = Sync.call
 	if not (call and call.e) or not E.PressNeed(call.e, pid) then return false end
@@ -2152,7 +2160,7 @@ function Sync.StillFighting(call)
 			local pid = name and E.Key(name) ~= me and E.PlayerOfChar(G, name)
 			if pid and asked[pid] and not seen[pid] and not hasAnswered(G, call, pid) and Sync.HasCF(G, pid) then
 				seen[pid] = true
-				out[#out + 1] = E.PlayerName(G, pid)
+				out[#out + 1] = name
 			end
 		end
 	end

@@ -186,9 +186,55 @@ function Raid.DefaultSet()
 	local cur = Raid.Current()
 	if cur then return cur.set end
 	local sid = Raid.SetForInstance()
-	if sid then return sid end
 	local sets = E.SetsInOrder(G, false)
-	return sets[1] and sets[1].id
+	sid = sid or sets[1] and sets[1].id
+	-- a raider opens on their own raid team's Lists, not on the other team's because they raided last (decision 220). An
+	-- officer picks for the Raid, so theirs is as it was.
+	local me = E.PlayerOfChar(G, ns.Me())
+	if sid and me and ns.IsOfficer(ns.Me()) ~= true and E.OffTeam(G, sid, me) then
+		local inst = G.listSets[sid].inst
+		local other
+		for _, s in ipairs(sets) do
+			if s.members[me] and not E.OffTeam(G, s.id, me) then
+				-- one for the same raid first
+				if E.SetIsFor(s.inst, inst) then return s.id end
+				other = other or s.id
+			end
+		end
+		return other or sid
+	end
+	return sid
+end
+
+-- Who to show for the Players on a List Set who aren't there with their main (decision 222): { [pid] = { name = , class =
+-- } }. In a Raid running on it, the character of theirs who's in the group; else the one they're on its team with.
+function Raid.Alts(G, sid)
+	local out = {}
+	local team = E.TeamOf(G, sid)
+	local who = team and E.TeamPlayers(G, team.id) or {}
+	for pid, key in pairs(who) do
+		local pl = G.players[pid]
+		if key ~= pl.main then out[pid] = pl.chars[key] end
+	end
+	local r = Raid.Current()
+	if not (r and r.set == sid) then return out end
+	-- only from inside that Raid's group: someone at home sees who's on it by their usual names, their own too
+	local here, group = {}, Raid.Group()
+	if not group[E.Key(r.lm)] then return out end
+	for key in pairs(group) do
+		local pid = G.charIndex[key]
+		if pid then here[pid] = here[pid] or {}; here[pid][key] = true end
+	end
+	for pid, keys in pairs(here) do
+		local pl = G.players[pid]
+		if not (who[pid] and keys[who[pid]]) then
+			if keys[pl.main] then out[pid] = nil
+			else
+				for _, c in ipairs(E.Alts(G, pid)) do if keys[E.Key(c.name)] then out[pid] = c; break end end
+			end
+		end
+	end
+	return out
 end
 
 -- ---------------------------------------------------------------- who joined or left the group (decision 46)
