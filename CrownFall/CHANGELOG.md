@@ -29,8 +29,8 @@ How raid teams work:
   on the other.
 - **Helping out for a night just works.** Someone from another team shows up on the Lists as usual, with a Not on team
   tag.
-- **The rest goes by the team too.** That's Attendance, Copy for Discord and missed weeks. Someone new to a team starts
-  with no missed weeks.
+- **The rest goes by the team too.** That's Attendance, Copy for Discord and missed weeks. Someone new to a team
+  starts with no missed weeks.
 - **New List Set can start from a raid team.**
 - **Any officer can make and change teams.** The Log shows who did.
 
