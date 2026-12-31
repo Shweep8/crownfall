@@ -16,19 +16,23 @@ New:
 - **Raid teams, if you have more than one.** On the List Sets page, press Raid teams to make a team and pick who's on
   it. Then give a List Set its team with Raid team, and its Lists only show that team. If you don't make any teams,
   nothing changes.
-  - Everyone else keeps their spot. The Filter shows them again whenever you want.
-  - Someone can be on more than one team, with their own spots for each. An alt can be on one team while the main is
-    on the other.
-  - Someone from another team helping out for the night shows up on the Lists as usual, with a Not on team tag.
-  - Attendance, Copy for Discord and missed weeks go by the team too. Someone new to a team starts with no missed
-    weeks.
-  - New List Set can start from a raid team.
-  - Any officer can make and change teams, and the Log shows who did.
 - **Need for someone who didn't answer.** If someone with CrownFall misses the call and says Need in raid chat, the
   Loot Master can press Need beside their name. Their own window says it counted. If you call again and they answer,
   their own answer is the one that counts.
 - **Alts show as the character who's there.** When someone raids on an alt, the Lists, the bids and the winner message
   use that character's name and class. The Log still uses the main's name.
+
+How raid teams work:
+
+- **Everyone else keeps their spot.** The Filter shows them again whenever you want.
+- **Someone can be on more than one team,** with their own spots for each. An alt can be on one team while the main is
+  on the other.
+- **Helping out for a night just works.** Someone from another team shows up on the Lists as usual, with a Not on team
+  tag.
+- **The rest goes by the team too.** That's Attendance, Copy for Discord and missed weeks. Someone new to a team starts
+  with no missed weeks.
+- **New List Set can start from a raid team.**
+- **Any officer can make and change teams.** The Log shows who did.
 
 Fixed:
 
