@@ -358,6 +358,9 @@ function MM.Render()
 		local call = Sync.call
 		local up = mine and E.UpNow(g, mine.id)
 		local item = (up and up.item) or (call and ns.Sync.CallItem(call))
+		-- by the character who's here, as in the main window (decision 222)
+		local alts = Raid.Alts(g, r.set)
+		local function name(pid) return ns.Main.NameNow(g, pid, alts) end
 		b:Label(L["Up for bids"], T.dim)
 		if item then
 			b:Row(24)
@@ -372,14 +375,14 @@ function MM.Render()
 			local bidders = E.Bidders(g, call.e)
 			local top = E.TopBidder(g, call.e)
 			local names = {}
-			for _, pid in ipairs(bidders) do names[#names + 1] = pid == top and UI.Color(E.PlayerName(g, pid), T.gold) or E.PlayerName(g, pid) end
+			for _, pid in ipairs(bidders) do names[#names + 1] = pid == top and UI.Color(name(pid), T.gold) or name(pid) end
 			b:Text(UI.Color(L["Bidders"] .. ": ", T.dim) .. (#names > 0 and table.concat(names, ", ") or L["none yet"]), { font = "small" })
 			if call.open then b:Dim(string.format(L["%d seconds left."], math.ceil(Sync.Left()))) end
 			-- held for raiders still in a fight (decision 158), or a fight paused it near its end (decision 157)
 			local note = Sync.HoldLine() or Sync.AfterFightLine()
 			if note then b:Text(note, { font = "small", color = T.gem2 }) end
 			if top and up and call.key == up.key then
-				b:Button(string.format(L["Award to %s"], E.First(E.PlayerName(g, top)) or "?"), function() ns.Main.DoAward(g, mine, up, call, top) end,
+				b:Button(string.format(L["Award to %s"], E.First(name(top)) or "?"), function() ns.Main.DoAward(g, mine, up, call, top) end,
 					{ style = "primary", h = 26, disabled = call.open or locked, why = call.open and L["You can award once the call closes. Close now ends it early."] or nil })
 			end
 			-- the Loot Master is asked too (decision 52): their own window comes back from here (self-audit C9)
@@ -420,7 +423,7 @@ function MM.Render()
 				if r.status[pid] == "P" then
 					b:Row(18)
 					b:Text(C.Ordinal(pos), { font = "small", color = T.dim, width = 34 })
-					b:Text(UI.ClassName(E.PlayerName(g, pid), E.PlayerClass(g, pid)), { font = "bold" })
+					b:Text(alts[pid] and UI.ClassName(alts[pid].name, alts[pid].class) or UI.ClassName(E.PlayerName(g, pid), E.PlayerClass(g, pid)), { font = "bold" })
 					b:EndRow()
 					n = n + 1
 					if n >= 5 then break end

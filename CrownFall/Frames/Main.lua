@@ -12,7 +12,8 @@ local Raid, Sync = ns.Raid, ns.Sync
 
 M.tab = "lists"
 M.pick = {}            -- the List picked for an item key (decision 34)
-M.filter = { can = false, guests = false }
+-- everyone: { [List Set id] = true } where people not on its raid team are shown too (decision 220)
+M.filter = { can = false, guests = false, everyone = {} }
 M.log = { find = "", just = false, mine = false, kind = "all", list = nil, hideUndone = false, every = false, marked = false, limit = 100 }
 M.MIN_W, M.MIN_H = 780, 480
 M.W, M.H = 940, 660
@@ -40,6 +41,7 @@ local WHY = {
 	["no-change"] = L["Nothing changed."],
 	["set-in-use"] = L["A Raid is running on this List Set."],
 	["name-taken"] = L["That name is taken."],
+	["team-deleted"] = L["That raid team was deleted."],
 	["name-deleted"] = L["An archived List Set has that name. Restore it, or pick another name."],
 	["no-name"] = L["Add a name first."],
 	locked = L["Locked while a Raid is running."],
@@ -118,10 +120,21 @@ local function canList(sid) return canAct() and not M.LookingAt(sid) end
 local function G() return ns.Guild() end
 local function fight() return ns.InFight() end
 
-local function pname(g, pid) return E.PlayerName(g, pid) end
-local function cname(g, pid)
-	return UI.ClassName(E.PlayerName(g, pid), E.PlayerClass(g, pid))
+-- alts: Raid.Alts' answer, for someone who's here on an alt or on the raid team with one: then it's that character's
+-- name and class (decision 222). The Log keeps the main's name.
+local function pname(g, pid, alts)
+	local c = alts and alts[pid]
+	return c and c.name or E.PlayerName(g, pid)
 end
+local function pclass(g, pid, alts)
+	local c = alts and alts[pid]
+	if c then return c.class end
+	return E.PlayerClass(g, pid)
+end
+local function cname(g, pid, alts)
+	return UI.ClassName(pname(g, pid, alts), pclass(g, pid, alts))
+end
+M.NameNow = pname
 
 -- ---------------------------------------------------------------- the window
 
@@ -565,7 +578,7 @@ function M.Toggle()
 	if win and win:IsShown() then win:Hide() else M.Open() end
 end
 
--- tab: lists, attendance, log, settings, sets, newset; sub: a Settings sub tab
+-- tab: lists, attendance, log, settings, sets, newset, teams, team; sub: a Settings sub tab
 function M.Open(tab, sub)
 	-- decision 212 (asked for on CurseForge: "Allow opening the addon in combat, just to look at things"): opened by
 	-- hand it's there at once, boss fights included, with everything that changes something greyed until the fight's
@@ -610,6 +623,9 @@ function M.Set()
 	return M.sid
 end
 
+-- The pages behind the Lists tab
+M.LIST_PAGES = { sets = true, newset = true, teams = true, team = true }
+
 function M.Render()
 	if not win or not win:IsShown() then return end
 	M.RaidBar()
@@ -628,7 +644,8 @@ function M.Render()
 		M.pinH = pinBefore
 	end
 	-- the Lists draw the strip under the page as they go (decision 176), keeping its height until then
-	if not (M.tab == "lists" and G()) then M.pinBotH = 0 end
+	-- (a raid team's page keeps Save team there the same way)
+	if not ((M.tab == "lists" or M.tab == "team") and G()) then M.pinBotH = 0 end
 	local placed, placedBot = M.pinH, M.pinBotH or 0
 	M.Layout()
 	if win.pin.scroll.bar then win.pin.scroll.bar:Hide() end
@@ -665,7 +682,7 @@ function M.Render()
 			fs:SetPoint("CENTER", 0, 0)
 			UI.FitButton(b, 64)
 		end
-		UI.Select(b, b.key == M.tab or (b.key == "lists" and (M.tab == "sets" or M.tab == "newset")))
+		UI.Select(b, b.key == M.tab or (b.key == "lists" and M.LIST_PAGES[M.tab]))
 		b.dot:SetShown(b.key == "settings" and M.DraftCount(g) > 0)
 	end
 	M.Footer(g)
@@ -680,6 +697,8 @@ function M.Render()
 		elseif M.tab == "settings" then M.Settings(left, g)
 		elseif M.tab == "sets" then M.SetsPage(left, g)
 		elseif M.tab == "newset" then M.NewSetPage(left, g)
+		elseif M.tab == "teams" then M.TeamsPage(left, g)
+		elseif M.tab == "team" then M.TeamPage(left, g)
 		end
 		left:End()
 		if M.HasPanel() then
@@ -864,14 +883,8 @@ function M.FinishedTask(f)
 	local g = G()
 	local s, by = g and g.listSets[f.sid], g and g.listSets[f.by]
 	if not (s and by) then return end
-	local why
-	if f.why == "moved-on" and E.LastRaidOf(g, s.id) then
-		why = string.format(L["%s has had Raids in %d raid weeks since the last Raid on %s."], by.name, f.n, s.name)
-	elseif f.why == "moved-on" then
-		why = string.format(L["%s has had Raids in %d raid weeks since %s was made, and %s has had none."], by.name, f.n, s.name, s.name)
-	else
-		why = string.format(L["Everyone on %s is on %s too, made after it, and %s has had a Raid since."], s.name, by.name, by.name)
-	end
+	local why = E.LastRaidOf(g, s.id) and string.format(L["%s has had Raids in %d raid weeks since the last Raid on %s."], by.name, f.n, s.name)
+		or string.format(L["%s has had Raids in %d raid weeks since %s was made, and %s has had none."], by.name, f.n, s.name, s.name)
 	D.Show({ title = string.format(L["Tidy %s?"], s.name), width = 460,
 		text = why .. " " .. L["Archiving it tidies the List Sets page for everyone. Its Lists, Positions and Log are kept, and an officer can restore it. Once it's archived and you've saved a backup string since, CrownFall offers to delete it for good."],
 		buttons = {
@@ -1029,13 +1042,13 @@ end
 
 local function since(t) return ns.Clock(t) end
 
--- Present, Waitlist and Absent over the List Set's Players
+-- Present, Waitlist and Absent over the List Set's Players; with a raid team on it, only the team is Absent
 function M.StatusCounts(g, r)
 	local n = { P = 0, W = 0, A = 0 }
 	local set = g.listSets[r.set]
 	for pid in pairs(set and set.members or {}) do
 		local st = r.status[pid] or "A"
-		n[st] = (n[st] or 0) + 1
+		if st ~= "A" or not E.OffTeam(g, r.set, pid) then n[st] = (n[st] or 0) + 1 end
 	end
 	return n
 end
@@ -1252,14 +1265,16 @@ local function filterItem()
 	return call and call.itemRec or nil
 end
 
--- Away Guests: Guests who aren't Present or on the Waitlist in a running Raid of the set
+-- Away Guests: Guests who aren't Present or on the Waitlist in a running Raid of the set. One put on its raid team is
+-- one of the team (decision 220)
 local function awayGuests(g, sid)
 	local r = Raid.Current()
 	local away = {}
 	local set = g.listSets[sid]
+	local team = E.TeamOf(g, sid)
 	for pid in pairs(set and set.members or {}) do
 		local pl = g.players[pid]
-		if pl and pl.guest then
+		if pl and pl.guest and not (team and E.TeamPlayers(g, team.id)[pid]) then
 			local here = false
 			for _, run in ipairs(E.Running(g, ns.Now())) do
 				if run.set == sid and run.status[pid] and run.status[pid] ~= "A" then here = true end
@@ -1271,9 +1286,33 @@ local function awayGuests(g, sid)
 	return away
 end
 
+-- Those a List Set with a raid team leaves out: everyone not on it, unless they're Present or on the Waitlist in a Raid
+-- running on it (decision 220). every: whatever the Filter says. Their spots stay as they are. Guests have their own
+-- rule (awayGuests).
+function M.NotOnTeam(g, sid, every)
+	local out, n = {}, 0
+	if not E.TeamOf(g, sid) or (M.filter.everyone[sid] and not every) then return out, 0 end
+	local here = {}
+	for _, r in ipairs(E.Running(g, ns.Now())) do
+		if r.set == sid then for pid, st in pairs(r.status) do if st == "P" or st == "W" then here[pid] = true end end end
+	end
+	for pid in pairs(g.listSets[sid].members) do
+		local pl = g.players[pid]
+		if not here[pid] and not (pl and pl.guest) and E.OffTeam(g, sid, pid) then out[pid] = true; n = n + 1 end
+	end
+	return out, n
+end
+
+-- Who the List as text leaves out: the Guests who aren't here, and those not on its raid team, as the window does
+function M.LeftOut(g, sid)
+	local out = M.NotOnTeam(g, sid)
+	for pid in pairs(awayGuests(g, sid)) do out[pid] = true end
+	return out
+end
+
 -- Who a List hides now: { [pid] = true } and how many
 function M.Hidden(g, sid)
-	local hidden, n = {}, 0
+	local hidden, n = M.NotOnTeam(g, sid), 0
 	local r = Raid.Current()
 	local me = E.PlayerOfChar(g, ns.Me())
 	if ns.you.ourRaid and r and r.set == sid then
@@ -1284,8 +1323,9 @@ function M.Hidden(g, sid)
 	end
 	local item = M.filter.can and filterItem()
 	if item then
+		local alts = Raid.Alts(g, sid)
 		for pid in pairs(g.listSets[sid].members) do
-			if E.CanUse(E.PlayerClass(g, pid), item) == "cant" then hidden[pid] = true end
+			if E.CanUse(pclass(g, pid, alts), item) == "cant" then hidden[pid] = true end
 		end
 	end
 	if not M.filter.guests then
@@ -1302,8 +1342,10 @@ function M.FilterMenu(anchor)
 		local item = filterItem()
 		local away = 0
 		if g and sid then for _ in pairs(awayGuests(g, sid)) do away = away + 1 end end
+		local team = g and sid and E.TeamOf(g, sid)
+		local off = team and select(2, M.NotOnTeam(g, sid, true)) or 0
 		-- decision 131: a choice that can't apply now says why in a few words, and a count of none isn't shown
-		return {
+		local items = {
 			{ text = L["Only our raid"], checked = ns.you.ourRaid and true or false, keep = true, disabled = not r, why = L["Only during a Raid"],
 				tip = L["Shows Present and Waitlist Players. Hides Absent Players and the other group."],
 				fn = function(on) ns.you.ourRaid = on; M.Dirty() end },
@@ -1313,6 +1355,13 @@ function M.FilterMenu(anchor)
 				checked = M.filter.guests, keep = true, disabled = away == 0, why = L["No Guests are away"],
 				fn = function(on) M.filter.guests = on; M.Dirty() end },
 		}
+		-- only on a List Set with a raid team, so guilds without one never see it (decision 220)
+		if team then
+			table.insert(items, 1, { text = off > 0 and string.format(L["Show Players not on %s (%d)"], team.name, off) or string.format(L["Show Players not on %s"], team.name),
+				checked = M.filter.everyone[sid] or false, keep = true, disabled = off == 0, why = L["Everyone is on the team"],
+				fn = function(on) M.filter.everyone[sid] = on or nil; M.Dirty() end })
+		end
+		return items
 	end, 260, { fight = true })
 end
 
@@ -1415,8 +1464,9 @@ local function makeRow(parent)
 	return b
 end
 
-local function playerTip(g, sid, pid, ask)
-	local t = { E.PlayerName(g, pid) }
+local function playerTip(g, sid, pid, ask, shown)
+	local t = { pname(g, pid, shown) }
+	if shown[pid] then t[2] = string.format(L["An alt of %s. It uses their spot."], cname(g, pid)) end
 	local alts = E.Alts(g, pid)
 	if #alts > 0 then
 		local n = {}
@@ -1441,6 +1491,8 @@ local function playerTip(g, sid, pid, ask)
 		if flagged then text = text .. " " .. L["CrownFall marks them Flagged. Any move is up to an officer."] end
 		t[#t + 1] = text
 	end
+	local team = E.TeamOf(g, sid)
+	if team and E.OffTeam(g, sid, pid) then t[#t + 1] = string.format(L["Not on %s. Their spot on these Lists is kept."], team.name) end
 	-- decision 163: what the row's "Taking off?" tag means, for raiders too
 	if ask then
 		t[#t + 1] = string.format(L["%s asked to remove them from this List Set. %d of %d officers have signed off."], ask.rec, #ask.signs, E.AskNeed(ask))
@@ -1485,6 +1537,18 @@ function M.Lists(b, g, sid)
 		b:EndRow()
 		b:BoxEnd()
 	end
+	-- someone on the raid team with no spot here yet, such as one put on it before they were on any List (decision 220)
+	local team = E.TeamOf(g, sid)
+	local without = team and canList(sid) and E.NotOnSet(g, sid, E.TeamList(g, team.id)) or {}
+	if #without > 0 then
+		b:BoxStart("notice", { gap = 8 })
+		b:Text(M.NoSpotWords(without, set.name) .. " " .. string.format(L["They're on %s."], team.name))
+		b:Row(28)
+		b:Button(#without == 1 and L["Give them a spot"] or L["Give them spots"], function() M.AskSpots(g, { sid }, without, nil, L["Give spots"]) end,
+			{ h = 26, disabled = fight(), why = WHY.combat })
+		b:EndRow()
+		b:BoxEnd()
+	end
 	local hint
 	if looking then hint = nil
 	elseif not officer() then hint = L["Read-only. Only officers can change these Lists."]
@@ -1501,17 +1565,21 @@ function M.Lists(b, g, sid)
 	end
 	-- decision 139: help that's always the same goes in an (i), so the page keeps its room for the List
 	if hint and officer() then b:InfoTip(L["Lists"], hint, { gap = 8 }); hint = nil end
-	local on = (ns.you.ourRaid and Raid.Current() and 1 or 0) + (M.filter.can and filterItem() and 1 or 0) + (M.filter.guests and 1 or 0)
+	-- chips
+	local chips = {}
+	if team then
+		if M.filter.everyone[sid] then chips[1] = { L["Everyone shown"], function() M.filter.everyone[sid] = nil end }
+		else chips[1] = { team.name, function() M.filter.everyone[sid] = true end } end
+	end
+	if ns.you.ourRaid and Raid.Current() then chips[#chips + 1] = { L["Our raid"], function() ns.you.ourRaid = false end } end
+	if M.filter.can and filterItem() then chips[#chips + 1] = { L["Can use it"], function() M.filter.can = false end } end
+	if M.filter.guests then chips[#chips + 1] = { L["Guests shown"], function() M.filter.guests = false end } end
+	local on = #chips
 	b:Button(on > 0 and string.format(L["Filter (%d)"], on) or L["Filter"], function(self) M.FilterMenu(self) end,
 		{ h = 30, right = true, icon = UI.ICON.filter, iconSize = 13, style = "ghost" })
 	b:EndRow()
 	if hint then b:Dim(hint) end
 	local hidden, nHidden = M.Hidden(g, sid)
-	-- chips
-	local chips = {}
-	if ns.you.ourRaid and Raid.Current() then chips[#chips + 1] = { L["Our raid"], function() ns.you.ourRaid = false end } end
-	if M.filter.can and filterItem() then chips[#chips + 1] = { L["Can use it"], function() M.filter.can = false end } end
-	if M.filter.guests then chips[#chips + 1] = { L["Guests shown"], function() M.filter.guests = false end } end
 	if #chips > 0 or nHidden > 0 then
 		b:Row()
 		for _, c in ipairs(chips) do b:Button(c[1] .. "  " .. UI.Color("x", T.dim), function() c[2](); M.Dirty() end, { h = 24, style = "chip" }) end
@@ -1544,6 +1612,7 @@ function M.Lists(b, g, sid)
 		top = E.TopBidder(g, call.e)
 	end
 	local item = filterItem()
+	local alts = Raid.Alts(g, sid)
 	local missOn = g.settings.missedOn
 	-- Players an officer has asked to take off this List Set (decision 118)
 	local offAsked = {}
@@ -1592,18 +1661,22 @@ function M.Lists(b, g, sid)
 			local tags = {}
 			if pid == top then tags[#tags + 1] = { L["Wins"], "wins" } elseif bidders[pid] then tags[#tags + 1] = { L["Bid"], "tag" } end
 			if pid == me and not Raid.Mine() then tags[#tags + 1] = { L["You"], "you" } end
-			if pl and pl.guest then tags[#tags + 1] = { L["Guest"], "guest" } end
+			-- who they are when it's not their main on the row, and who's here without being on its raid team (decisions 220, 222)
+			if alts[pid] then tags[#tags + 1] = { string.format(L["%s's alt"], E.First(E.PlayerName(g, pid)) or "?"), "tag" } end
+			local off = team and E.OffTeam(g, sid, pid)
+			if pl and pl.guest then tags[#tags + 1] = { L["Guest"], "guest" }
+			elseif off then tags[#tags + 1] = { L["Not on team"], "guest" } end
 			if offAsked[pid] then tags[#tags + 1] = { L["Removing?"], "amber" } end
-			local cant = item and E.CanUse(E.PlayerClass(g, pid), item) == "cant"
+			local cant = item and E.CanUse(pclass(g, pid, alts), item) == "cant"
 			if cant then tags[#tags + 1] = { L["Can't use"], "no" } end
 			local st = onSet and (other[pid] and "O" or r.status[pid] or "A") or nil
 			local missed, flagged = E.Missed(g, sid, pid, cur)
 			local faded = cant and 0.42 or ((st == "A" or st == "O") and 0.5) or 1
 			local look = pid == top and "win" or bidders[pid] and "bid" or (pid == me and "me") or nil
-			row:Fill(pos, cname(g, pid), tags, st, missOn and not (pl and pl.guest) and missed or nil, flagged, look, faded)
+			row:Fill(pos, cname(g, pid, alts), tags, st, missOn and not (pl and pl.guest) and not off and missed or nil, flagged, look, faded)
 			row.sep:SetShown(not first)
 			first = false
-			row.tip = playerTip(g, sid, pid, offAsked[pid])
+			row.tip = playerTip(g, sid, pid, offAsked[pid], alts)
 			row:SetScript("OnClick", function(self) if canList(sid) then M.PlayerMenu(self, g, sid, l.id, pid) end end)
 		end
 	end
@@ -1612,8 +1685,9 @@ function M.Lists(b, g, sid)
 	local foot = win.pinBottom
 	foot:Begin()
 	foot:Row()
-	foot:Button(L["Copy for Discord"], function() D.ShowText(L["Copy for Discord"], C.ListText(g, l.id, awayGuests(g, sid))) end,
-		{ icon = UI.ICON.copy, iconSize = 13, tip = L["The List as numbered lines, ready to paste into Discord. Guests who aren't here are left out."] })
+	foot:Button(L["Copy for Discord"], function() D.ShowText(L["Copy for Discord"], C.ListText(g, l.id, M.LeftOut(g, sid), function(pid) return pname(g, pid, alts) end)) end,
+		{ icon = UI.ICON.copy, iconSize = 13, tip = L["The List as numbered lines, ready to paste into Discord. Guests who aren't here are left out."]
+			.. (team and not M.filter.everyone[sid] and " " .. string.format(L["So is anyone not on %s."], team.name) or "") })
 	if canList(sid) then
 		-- decision 107: Lists shuffle only until the List Set's first Raid, with a reason
 		local canShuffle = E.CanShuffle(g, l.id)
@@ -1710,7 +1784,7 @@ function M.NewList(g, sid)
 		from[k[1]] = now
 		checks[#checks + 1] = { C.ItemKindName(k[1]), k[1] }
 	end
-	D.Show({ title = L["New List"], text = L["Every Player in the List Set goes on it."],
+	D.Show({ title = L["New List"], text = string.format(L["Every Player in %s goes on it. For a second raid team, make a new List Set instead."], g.listSets[sid].name),
 		fields = { { L["Name"], "" } }, fieldsFirst = true, choices = choices, choicesLabel = L["How it starts:"], width = 560,
 		checksLabel = L["Kinds of items that start on this List:"], checks = checks, checkCols = 3, checksSummary = function(picked) return M.KindsMoving(g, sid, from, picked) end, buttons = {
 			{ L["Make the List"], function(name, choice, _, picked)
@@ -1732,15 +1806,28 @@ end
 
 -- An officer's menu for a Player on a List
 function M.PlayerMenu(anchor, g, sid, lid, pid)
-	local name = E.PlayerName(g, pid)
+	local name = pname(g, pid, Raid.Alts(g, sid))
 	local items = { { title = true, text = name } }
+	-- n places past the Players on screen: those a filter hides don't count, or "up 1" could look like nothing happened
+	-- (decision 222). As far as the last one on screen when there are fewer.
+	local function places(n, dir)
+		local hidden, order = M.Hidden(g, sid), g.lists[lid].order
+		local from = E.IndexOf(order, pid)
+		local at, i = from, from and from + dir
+		while i and order[i] and n > 0 do
+			if not hidden[order[i]] then at = i; n = n - 1 end
+			i = i + dir
+		end
+		return at and at - from or 0
+	end
 	local function move(dir)
-		D.Show({ title = dir < 0 and L["Move up"] or L["Move down"], text = string.format(L["Move %s on the %s List. Add a reason for the Log."], name, g.lists[lid].name),
+		D.Show({ title = dir < 0 and L["Move up"] or L["Move down"], text = string.format(L["Move %s on the %s List. Add a reason for the Log."], name, g.lists[lid].name)
+				.. (select(2, M.Hidden(g, sid)) > 0 and " " .. L["Only the Players on screen count as places."] or ""),
 			fields = { { L["How many places"], "1" }, { L["Reason"], "" } }, buttons = {
 				{ dir < 0 and L["Move up"] or L["Move down"], function(_, _, v)
 					local n = tonumber(v[1])
 					if not n or n < 1 then ns.Print(L["Type how many places, as a number."]); return true end
-					local e = act("Move", lid, pid, dir * math.floor(n), v[2])
+					local e = act("Move", lid, pid, places(math.floor(n), dir), v[2])
 					return not e
 				end },
 				{ L["Cancel"], nil, focus = true },
@@ -1757,6 +1844,23 @@ function M.PlayerMenu(anchor, g, sid, lid, pid)
 	end }
 	items[#items + 1] = { text = L["Characters..."], fn = function() M.Characters(g, pid) end }
 	local pl = g.players[pid]
+	-- on or off the raid team these Lists show (decision 220)
+	local team = E.TeamOf(g, sid)
+	if team then
+		local on = E.TeamPlayers(g, team.id)[pid]
+		items[#items + 1] = { text = string.format(on and L["Take off %s"] or L["Add to %s"], team.name), disabled = fight(), fn = function()
+			local add, del
+			if on then
+				del = {}
+				for key in pairs(team.who) do if g.charIndex[key] == pid then del[#del + 1] = key end end
+			else
+				local c = Raid.Alts(g, sid)[pid] or pl.chars[pl.main]
+				add = { { name = c.name, class = c.class } }
+			end
+			local e = act("SaveTeam", team.id, team.name, add, del)
+			if e then ns.Print(C.Describe(G(), e)) end
+		end }
+	end
 	if pl and pl.guest and ns.roster[pl.main] then
 		items[#items + 1] = { text = L["Mark as a guild member"], fn = function() act("GuestJoined", pid) end }
 	end
@@ -1778,6 +1882,10 @@ end
 function M.RemoveAsk(g, sid, pid)
 	local name, set, n = E.PlayerName(g, pid), g.listSets[sid], E.Need(g)
 	local q = n <= 1 and string.format(L["Remove %s from every List in %s?"], name, set.name) or string.format(L["Ask to remove %s from every List in %s?"], name, set.name)
+	-- which ones, by name: someone on CurseForge took it for one List's Remove
+	local names = {}
+	for _, l in ipairs(E.SetLists(g, sid)) do names[#names + 1] = l.name end
+	if #names > 0 then q = q .. " " .. string.format(L["That's %s."], C.AndList(names)) end
 	D.Show({ title = L["Remove"], width = 460,
 		text = q .. " " .. needWords(n, L["Sign-offs needed is 1, so they're removed as soon as you confirm."]) .. " " .. L["The Player then loses their Positions. Any reason you add goes in the Log."],
 		fields = { { L["Reason"], "" } }, buttons = {
@@ -1915,8 +2023,9 @@ function M.WinnerLine(g, e, noNext)
 	local r = g.raids[e.raid]
 	if e.k == "award" then
 		local nx = not noNext and nextUp(g, r, e.list)
-		local line = string.format(L["%s wins %s on the %s List."], E.PlayerName(g, e.to), itemText(e.item), g.lists[e.list] and g.lists[e.list].name or "?")
-		if nx then line = line .. " " .. string.format(L["Next up: %s."], E.PlayerName(g, nx)) end
+		local alts = r and Raid.Alts(g, r.set)
+		local line = string.format(L["%s wins %s on the %s List."], pname(g, e.to, alts), itemText(e.item), g.lists[e.list] and g.lists[e.list].name or "?")
+		if nx then line = line .. " " .. string.format(L["Next up: %s."], pname(g, nx, alts)) end
 		return line
 	end
 	local to = e.to and e.to ~= "" and string.format(L[" Given to %s."], e.to) or ""
@@ -2099,10 +2208,11 @@ end
 -- or an Award Without Suicide's note and who it was given to
 function M.SuicideLine(g, e, newest)
 	if e.k == "award" then
-		local l = g.lists[e.list]
-		local line = string.format(L["%s on the %s List."], E.PlayerName(g, e.to), l and l.name or "?")
-		local nx = newest and nextUp(g, g.raids[e.raid], e.list)
-		if nx then line = line .. " " .. string.format(L["Next up: %s."], E.PlayerName(g, nx)) end
+		local l, r = g.lists[e.list], g.raids[e.raid]
+		local alts = r and Raid.Alts(g, r.set)
+		local line = string.format(L["%s on the %s List."], pname(g, e.to, alts), l and l.name or "?")
+		local nx = newest and nextUp(g, r, e.list)
+		if nx then line = line .. " " .. string.format(L["Next up: %s."], pname(g, nx, alts)) end
 		return line
 	end
 	local note = e.note or ""
@@ -2125,7 +2235,7 @@ end
 local REASONS = { cant = L["can't use it"], armor = L["not their armor type"] }
 function M.Reason(code) return code and (REASONS[code] or code) end
 
-local function answerLists(g, r, call)
+local function answerLists(g, r, call, alts)
 	local out = { waiting = {}, passed = {}, auto = {}, none = {}, nocf = {}, unknown = {}, cant = {} }
 	-- for the first few seconds of a call, nobody counts as without CrownFall yet (decision 189)
 	local nocf = Sync.AckWaiting(call) and {} or Sync.NoCF(g, call)
@@ -2143,7 +2253,7 @@ local function answerLists(g, r, call)
 	for key, u in pairs(call.e.unknown) do
 		if not g.charIndex[key] then out.unknown[#out.unknown + 1] = u end
 	end
-	local function byName(a, b) return E.PlayerName(g, a.pid or a) < E.PlayerName(g, b.pid or b) end
+	local function byName(a, b) return pname(g, a.pid or a, alts) < pname(g, b.pid or b, alts) end
 	table.sort(out.waiting, byName); table.sort(out.none, byName); table.sort(out.nocf, byName)
 	table.sort(out.passed, byName); table.sort(out.auto, byName); table.sort(out.cant, byName)
 	local _ = r
@@ -2278,9 +2388,9 @@ function M.PopButtonWords()
 	return L["Pop out bids"], L["Opens the bid panel in its own window that you can move anywhere. The Lists then fill the main window."]
 end
 
-local function namesOf(g, list)
+local function namesOf(g, list, alts)
 	local n = {}
-	for _, x in ipairs(list) do n[#n + 1] = cname(g, x.pid or x) end
+	for _, x in ipairs(list) do n[#n + 1] = cname(g, x.pid or x, alts) end
 	return n
 end
 
@@ -2525,14 +2635,14 @@ function M.LMPanel(b, g, r)
 	else
 		M.CallBox(b, g, r, up, call, locked)
 	end
-	local top = call and E.TopBidder(g, call.e)
+	local top, alts = call and E.TopBidder(g, call.e), Raid.Alts(g, r.set)
 	local waits = call and call.open
 	local waitWhy = L["You can award once the call closes. Close now ends it early."]
 	b:Gap(2)
 	b:Row(30)
-	b:Button(top and string.format(L["Award to %s"], E.First(E.PlayerName(g, top)) or "?") or L["Award"], function() if top then M.DoAward(g, r, up, call, top) end end,
+	b:Button(top and string.format(L["Award to %s"], E.First(pname(g, top, alts)) or "?") or L["Award"], function() if top then M.DoAward(g, r, up, call, top) end end,
 		{ style = "primary", h = 30, disabled = locked or waits or not top, why = waits and waitWhy or nil,
-		  tip = top and string.format(L["%s drops to the bottom among tonight's Present Players on the %s List."], E.PlayerName(g, top), call.list or "?") or nil })
+		  tip = top and string.format(L["%s drops to the bottom among tonight's Present Players on the %s List."], pname(g, top, alts), call.list or "?") or nil })
 	if call then
 		b:Button("", function()
 			-- decision 77: it asks first, in place; the focus starts on Keep them
@@ -2581,6 +2691,7 @@ end
 
 -- The call box, then the bidders and their warnings (decisions 52, 66, 73)
 function M.CallBox(b, g, r, up, call, locked)
+	local alts = Raid.Alts(g, r.set)
 	b:BoxStart("panel", { padX = 11, padY = 9 })
 	-- the status line, set off by a thin rule
 	b:Row(22)
@@ -2608,7 +2719,7 @@ function M.CallBox(b, g, r, up, call, locked)
 			{ font = "small", color = T.no })
 		b:BoxEnd()
 	end
-	local lists = answerLists(g, r, call)
+	local lists = answerLists(g, r, call, alts)
 	local any = #lists.waiting + #lists.passed + #lists.auto + #lists.cant + #lists.nocf + #lists.none + #lists.unknown > 0
 	local waitlist = false
 	for _, st in pairs(r.status) do if st == "W" then waitlist = true; break end end
@@ -2631,11 +2742,15 @@ function M.CallBox(b, g, r, up, call, locked)
 			if note then b:Dim(note) end
 			b:Gap(2)
 		end
-		local function needRows(label, pids, note)
+		-- key: a list that can be long, such as when the call closed on half the raid: cut as the others are
+		local function needRows(label, pids, note, key)
 			b:Label(label, T.dim, { after = 2 })
-			for _, pid in ipairs(pids) do
+			local long = key and #pids > UI.MORE_AT
+			local open = long and M.moreOpen[call.id .. key]
+			for i, pid in ipairs(pids) do
+				if long and not open and i > UI.MORE_SHOW then break end
 				b:Row(26)
-				b:Text(cname(g, pid), { color = T.no })
+				b:Text(cname(g, pid, alts), { color = T.no })
 				-- decision 166: "+ Need" is a button until it's pressed; then it's how things stand, a green Need pill,
 				-- with Take back beside it, so what can be pressed looks pressable and the call's own buttons stand apart
 				if call.e.pressed[pid] then
@@ -2648,23 +2763,29 @@ function M.CallBox(b, g, r, up, call, locked)
 				end
 				b:EndRow()
 			end
+			if long then
+				b:Button(open and L["Show fewer"] or string.format(L["+%d more"], #pids - UI.MORE_SHOW), function() M.moreOpen[call.id .. key] = not open or nil; M.Render() end,
+					{ style = "link", h = 18 })
+			end
 			b:Dim(note)
 			b:Gap(2)
 		end
-		if #lists.waiting > 0 then group("waiting", L["Waiting on"], namesOf(g, lists.waiting), T.gold) end
+		if #lists.waiting > 0 then group("waiting", L["Waiting on"], namesOf(g, lists.waiting, alts), T.gold) end
 		if #lists.passed > 0 then
 			local n = {}
-			for _, x in ipairs(lists.passed) do n[#n + 1] = cname(g, x.pid) .. (x.changed and (" " .. UI.Color(L["(changed from Need)"], T.dim)) or "") end
+			for _, x in ipairs(lists.passed) do n[#n + 1] = cname(g, x.pid, alts) .. (x.changed and (" " .. UI.Color(L["(changed from Need)"], T.dim)) or "") end
 			group("passed", L["Passed"], n, T.dim)
 		end
 		if #lists.auto > 0 then
 			local n = {}
-			for _, x in ipairs(lists.auto) do n[#n + 1] = cname(g, x.pid) .. " " .. UI.Color("(" .. x.why .. ")", T.dim) end
+			for _, x in ipairs(lists.auto) do n[#n + 1] = cname(g, x.pid, alts) .. " " .. UI.Color("(" .. x.why .. ")", T.dim) end
 			group("auto", L["Passed automatically"], n, T.gem2)
 		end
 		if #lists.cant > 0 then needRows(L["Couldn't reach"], lists.cant, L["The game didn't let CrownFall ask them. If they say Need in raid chat, press Need."]) end
 		if #lists.nocf > 0 then needRows(L["No CrownFall"], lists.nocf, L["If they say Need in raid chat, press Need."]) end
-		if #lists.none > 0 then group("none", L["Didn't answer"], namesOf(g, lists.none), T.dim) end
+		-- they have CrownFall and no answer came: a Need said in raid chat can count for them too (decision 221; asked for
+		-- on CurseForge)
+		if #lists.none > 0 then needRows(L["Didn't answer"], lists.none, L["If they say Need in raid chat, press Need."], "none") end
 		if waitlist then b:Dim(L["The Waitlist isn't asked."]) end
 		if #lists.unknown > 0 then
 			local n = {}
@@ -2710,8 +2831,8 @@ function M.CallBox(b, g, r, up, call, locked)
 	b:Text(string.format(L["Bidders on the %s List"], UI.Color(l and l.name or call.list or "?", T.white)), { font = "section", color = T.no })
 	if #bidders == 0 then
 		if call.open then b:Dim(L["No Needs yet."])
-		elseif elsewhere then b:Text(L["Nobody said Need. If someone without CrownFall says it in raid chat, press Need beside their name. You can also call it on another List, or use Award Without Suicide."], { color = T.amber, font = "small" })
-		else b:Text(L["Nobody said Need. If someone without CrownFall says it in raid chat, press Need beside their name. Or use Award Without Suicide."], { color = T.amber, font = "small" }) end
+		elseif elsewhere then b:Text(L["Nobody said Need. If someone says it in raid chat, press Need beside their name. You can also call it on another List, or use Award Without Suicide."], { color = T.amber, font = "small" })
+		else b:Text(L["Nobody said Need. If someone says it in raid chat, press Need beside their name. Or use Award Without Suicide."], { color = T.amber, font = "small" }) end
 	end
 	local inRaid = Raid.Group()
 	local warnings = {}
@@ -2719,15 +2840,15 @@ function M.CallBox(b, g, r, up, call, locked)
 		local tags = {}
 		local st = r.status[pid]
 		if st == "W" then tags[#tags + 1] = { L["Waitlist"], "W" }
-		elseif st ~= "P" then warnings[#warnings + 1] = { text = string.format(L["%s is Absent, so they can't win"], E.PlayerName(g, pid)), attendance = true } end
-		local use = E.CanUse(E.PlayerClass(g, pid), up.item)
+		elseif st ~= "P" then warnings[#warnings + 1] = { text = string.format(L["%s is Absent, so they can't win"], pname(g, pid, alts)), attendance = true } end
+		local use = E.CanUse(pclass(g, pid, alts), up.item)
 		if use == "cant" then tags[#tags + 1] = { L["Can't use it"], "no" }
 		elseif use == "armor" then tags[#tags + 1] = { L["Not their armor type"], "lc" } end
 		if not E.HasRaided(g, pid, r.id) then tags[#tags + 1] = { L["First raid"], "lc" } end
 		if st == "P" and pid == top then
 			local inGroup = false
 			for key in pairs(g.players[pid] and g.players[pid].chars or {}) do if inRaid[key] then inGroup = true end end
-			if not inGroup then warnings[#warnings + 1] = { text = string.format(L["%s isn't in the raid group. They can still win, but need to rejoin to get the item."], E.PlayerName(g, pid)) } end
+			if not inGroup then warnings[#warnings + 1] = { text = string.format(L["%s isn't in the raid group. They can still win, but need to rejoin to get the item."], pname(g, pid, alts)) } end
 		end
 		local a = call.e.answers[pid]
 		local sub
@@ -2737,7 +2858,7 @@ function M.CallBox(b, g, r, up, call, locked)
 		b:BoxStart(isTop and "winRow" or "row", { gap = 4 })
 		b:Row(22)
 		b:Text(C.Ordinal(l and E.IndexOf(l.order, pid) or 0), { color = T.dim, width = 30, justify = "RIGHT" })
-		b:Text(cname(g, pid), { font = "bold" })
+		b:Text(cname(g, pid, alts), { font = "bold" })
 		for _, t in ipairs(tags) do b:Tag(t[1], t[2], { gap = 6 }) end
 		if isTop then b:Text(L["Wins"], { font = "bold", color = T.white, right = true })
 		elseif st == "P" or st == "W" then
@@ -2775,14 +2896,16 @@ end
 -- Award to a bidder who isn't the top bidder (decision 187): it asks why, and Award waits until there's a reason. An
 -- LC item is the loot council's pick, so it only asks first, as before.
 function M.AwardOver(g, r, up, call, pid, top, l)
+	local alts = Raid.Alts(g, r.set)
+	local name, topName = pname(g, pid, alts), top and pname(g, top, alts) or "?"
 	local ask = string.format(L["Award %s to %s? %s is the top bidder. %s drops to the bottom among tonight's Present Players on the %s List."],
-		C.ItemName(up.item) or "?", E.PlayerName(g, pid), top and E.PlayerName(g, top) or "?", E.PlayerName(g, pid), l and l.name or "?")
+		C.ItemName(up.item) or "?", name, topName, name, l and l.name or "?")
 	if E.IsLC(g, up.item) or not top or top == pid then
 		D.Confirm(L["Award"], ask, L["Award"], function() M.DoAward(g, r, up, call, pid) end, L["Not now"])
 		return
 	end
 	D.Show({ title = L["Award"], text = ask,
-		fields = { { string.format(L["Why %s and not %s? Raiders can see it in the Log."], E.First(E.PlayerName(g, pid)) or "?", E.First(E.PlayerName(g, top)) or "?"), "" } },
+		fields = { { string.format(L["Why %s and not %s? Raiders can see it in the Log."], E.First(name) or "?", E.First(topName) or "?"), "" } },
 		buttons = {
 			{ L["Award"], function(why) M.DoAward(g, r, up, call, pid, why) end,
 			  needs = function(v) if (v[1] or ""):match("%S") then return true end; return false, L["Say why first. They aren't the top bidder."] end },
@@ -2795,8 +2918,8 @@ end
 function M.GroupNameFor(g, r, typed)
 	typed = (typed or ""):lower()
 	if typed == "" then return nil end
-	local names = {}
-	for pid, st in pairs(r and r.status or {}) do if st == "P" then names[#names + 1] = E.PlayerName(g, pid) end end
+	local names, alts = {}, r and Raid.Alts(g, r.set)
+	for pid, st in pairs(r and r.status or {}) do if st == "P" then names[#names + 1] = pname(g, pid, alts) end end
 	table.sort(names)
 	local more = {}
 	for key in pairs(Raid.Group()) do more[#more + 1] = E.Display(key) end
@@ -2863,13 +2986,13 @@ function M.RaiderPanel(b, g, r)
 	end
 	-- Where you stand: your Position on each List, and among those here tonight
 	local me = E.PlayerOfChar(g, ns.Me())
-	local set = g.listSets[r.set]
+	local set, alts = g.listSets[r.set], Raid.Alts(g, r.set)
 	b:Heading(L["Where you stand"])
 	if not (me and set and set.members[me]) then
 		b:Dim(L["You're not on these Lists yet. An officer adds you in Attendance."])
 	else
 		local st = r.status[me]
-		b:Dim(string.format(L["%s, %s tonight"], E.PlayerName(g, me), C.STATUS[st or "A"] or "?"))
+		b:Dim(string.format(L["%s, %s tonight"], pname(g, me, alts), C.STATUS[st or "A"] or "?"))
 		for _, l in ipairs(E.SetLists(g, r.set)) do
 			local pos = E.IndexOf(l.order, me)
 			if pos then
@@ -2888,7 +3011,7 @@ function M.RaiderPanel(b, g, r)
 				b:BoxEnd()
 			end
 		end
-		if g.settings.missedOn and not (g.players[me] and g.players[me].guest) then
+		if g.settings.missedOn and not (g.players[me] and g.players[me].guest) and not E.OffTeam(g, r.set, me) then
 			local missed = E.Missed(g, r.set, me, ns.CurWeek())
 			b:Dim(string.format(L["Missed weeks in a row: %d. This week is counted at the weekly reset."], missed or 0))
 		end
@@ -2944,7 +3067,7 @@ function M.RaiderPanel(b, g, r)
 		local l = call.lid and g.lists[call.lid]
 		for key, a in pairs(call.raw) do
 			local pid = g.charIndex[key]
-			local name = pid and cname(g, pid) or a.name
+			local name = pid and cname(g, pid, alts) or a.name
 			if a.a == "N" then
 				need[#need + 1] = { name = name, pos = (l and pid) and E.IndexOf(l.order, pid) or nil, rep = a.rep }
 			elseif a.auto then auto[#auto + 1] = name .. " " .. UI.Color("(" .. (REASONS[a.auto] or a.auto) .. ")", T.dim)
@@ -3002,7 +3125,7 @@ function M.RaiderPanel(b, g, r)
 		local raid = g.raids[e.raid]
 		local qr, qg, qb = Raid.QualityColor(e.item and e.item.q)
 		local list = g.lists[e.list]
-		local line = string.format(L["%s won %s"], cname(g, e.to), UI.Color(C.ItemName(e.item) or "?", { qr, qg, qb }))
+		local line = string.format(L["%s won %s"], cname(g, e.to, alts), UI.Color(C.ItemName(e.item) or "?", { qr, qg, qb }))
 		local where = string.format(L["on %s"], list and list.name or "?")
 		if raid.id ~= r.id then where = where .. ", " .. string.format(L["%s's group"], raid.lm or "?") end
 		b:Rule({ color = T.sep })
@@ -3180,6 +3303,20 @@ function M.Attendance(b, g, sid)
 	for _, o in ipairs(E.Running(g, ns.Now())) do
 		if o.id ~= r.id then for pid, st in pairs(o.status) do if st ~= "A" then other[pid] = o end end end
 	end
+	-- with a raid team on it, those not on the team show only when they're here (decision 220): in the group, or marked in
+	-- this Raid. The other team's Raid at the same time doesn't put them here
+	local team = E.TeamOf(g, r.set)
+	local offTeam, nOff = {}, 0
+	for pid in pairs(team and set and set.members or {}) do
+		if E.OffTeam(g, r.set, pid) and (r.status[pid] or "A") == "A" and (outside or not inGroup(g, pid, group)) then
+			offTeam[pid] = true
+			nOff = nOff + 1
+		end
+	end
+	if nOff > 0 then
+		b:Check(string.format(L["Show Players not on %s (%d)"], team.name, nOff), M.filter.everyone[r.set] or false,
+			function(on) M.filter.everyone[r.set] = on or nil; M.Dirty() end)
+	end
 	if next(other) then
 		b:Check(L["Hide the other group"], ns.you.hideOther, function(on) ns.you.hideOther = on; M.Dirty() end)
 	end
@@ -3220,7 +3357,8 @@ function M.Attendance(b, g, sid)
 			b:Button(sug and L["Someone else..."] or L["Link as an alt..."], function() M.LinkAsAlt(g, r, m) end, { h = 28, disabled = locked,
 				tip = sug and L["Link them as someone else's alt."] or nil })
 			b:EndRow()
-			b:Dim(string.format(L["A new member gets a random spot below the top %d on each List. An alt uses its main's spots."], g.settings.topN or 5))
+			b:Dim(string.format(L["A new member gets a random spot below the top %d on each List. An alt uses its main's spots."], g.settings.topN or 5)
+				.. (E.TeamOf(g, r.set) and " " .. string.format(L["To put them on %s too, click their name on the Lists."], E.TeamOf(g, r.set).name) or ""))
 			b:BoxEnd()
 		end
 	end
@@ -3230,7 +3368,7 @@ function M.Attendance(b, g, sid)
 	end
 	local rows = {}
 	for pid in pairs(set and set.members or {}) do
-		if not (ns.you.hideOther and other[pid]) then rows[#rows + 1] = pid end
+		if not (ns.you.hideOther and other[pid]) and not (offTeam[pid] and not M.filter.everyone[r.set]) then rows[#rows + 1] = pid end
 	end
 	table.sort(rows, function(x, y) return E.PlayerName(g, x) < E.PlayerName(g, y) end)
 	local me = E.PlayerOfChar(g, ns.Me())
@@ -3261,6 +3399,7 @@ function M.Attendance(b, g, sid)
 		for key, c in pairs(pl and pl.chars or {}) do if key ~= pl.main then alts[#alts + 1] = UI.ClassName(c.name, c.class) end end
 		table.sort(alts)
 		if #alts > 0 then lines[#lines + 1] = (#alts == 1 and L["Alt:"] or L["Alts:"]) .. " " .. table.concat(alts, ", ") end
+		if E.OffTeam(g, r.set, pid) and not (pl and pl.guest) then lines[#lines + 1] = string.format(L["Not on %s"], team.name) end
 		local missed, flagged = E.Missed(g, r.set, pid, cur)
 		if missed > 0 then
 			local text = missed == 1 and L["Missed last week"] or string.format(L["Missed %d weeks in a row"], missed)
@@ -3362,7 +3501,8 @@ local KINDS = {
 		["main-swap"] = true, note = true, ["guest-joined-guild"] = true },
 	raids = { ["raid-start"] = true, ["raid-end"] = true, ["raid-take-over"] = true },
 	settings = { setting = true, ["lc-mark"] = true, ["loot-rule"] = true, ["create-set"] = true, ["copy-set"] = true, ["create-list"] = true, rename = true,
-		["change-raid"] = true, ["delete-list"] = true, ["restore-list"] = true, ["delete-set"] = true, ["restore-set"] = true, shuffle = true, import = true, ["take-copy"] = true },
+		["change-raid"] = true, ["delete-list"] = true, ["restore-list"] = true, ["delete-set"] = true, ["restore-set"] = true, shuffle = true, import = true, ["take-copy"] = true,
+		["raid-team"] = true, ["raid-team-deleted"] = true, ["raid-team-assigned"] = true },
 }
 local KIND_NAMES = { { "all", L["Everything"] }, { "awards", L["Awards"] }, { "loot", L["Loot"] }, { "attendance", L["Attendance and characters"] },
 	{ "raids", L["Raid starts and ends"] }, { "settings", L["Settings and List Sets"] } }
@@ -3380,6 +3520,9 @@ local function involves(g, e)
 		for _, pid in ipairs(c.b or {}) do add(pid) end
 	end
 	for _, a in ipairs(e.answers or e.cleared or {}) do add(a.p) end
+	-- put on a raid team, or taken off one (decision 220)
+	for _, m in ipairs(e.add or {}) do add(type(m) == "table" and g.charIndex[E.Key(m.name) or ""]) end
+	for _, n in ipairs(e.del or {}) do add(g.charIndex[E.Key(n) or ""]) end
 	return s
 end
 
@@ -5132,6 +5275,9 @@ function M.SetsPage(b, g)
 	b:InfoTip(L["List Sets"], need <= 1 and L["Anyone can read the List Sets. Officers make new ones, and copy, rename and archive them. An officer can restore an archived List Set or delete one for good."]
 		or string.format(L["Anyone can read the List Sets. Officers make new ones, and copy, rename and archive them. An officer can restore an archived List Set. Deleting one for good needs %d officers to sign off, but one officer can delete a List Set for testing."], need))
 	if canAct() then b:Button(L["New List Set"], function() M.ns = nil; M.Open("newset") end, { style = "primary", h = 28, right = true, disabled = fight() }) end
+	if canAct() or next(g.teams) then
+		b:Button(L["Raid teams"], function() M.Open("teams") end, { h = 28, right = true, tip = L["Optional. For a guild with more than one raid team."] })
+	end
 	b:EndRow()
 	if not canAct() then b:Dim(L["Read-only."]) end
 	local all = E.SetsInOrder(g, false)
@@ -5183,11 +5329,17 @@ function M.SetsPage(b, g)
 			tip = L["Pick another raid for this List Set, or All raids. Its Lists and Positions stay as they are."],
 			why = inUse[s.id] and string.format(L["%s is in use tonight. You can change its raid once no Raid is using it."], s.name) or nil })
 	end
+	-- decision 220: the raid team its Lists show, none to begin with
+	local function raidTeam(s)
+		b:Button(L["Raid team"], function(self) M.TeamMenu(self, s.id) end, { style = "link", h = 20, right = true, disabled = fight(),
+			tip = L["Pick the team these Lists show. Everyone else keeps their spot."] })
+	end
 	local function setRow(s, first, archived)
 		if not first then b:Rule({ color = T.sep }) end
 		b:Row(24)
 		if archived then b:Text(s.name, { font = "bold", color = T.dim })
 		else b:Button(s.name, function() M.sid = s.id; M.lid = nil; M.Open("lists") end, { style = "name", h = 22, tip = L["Open its Lists."] }) end
+		if E.TeamOf(g, s.id) then b:Tag(E.TeamOf(g, s.id).name, "lavender") end
 		if inUse[s.id] then b:Tag(L["In use tonight"], "up") end
 		if archived then
 			if canAct() then
@@ -5206,6 +5358,7 @@ function M.SetsPage(b, g)
 				D.Ask(L["Rename"], string.format(L["A new name for %s."], s.name), s.name, L["Rename"], function(t) return not act("RenameSet", s.id, t) end)
 			end, { style = "link", h = 20, right = true, disabled = fight() })
 			changeRaid(s)
+			raidTeam(s)
 		elseif canAct() then
 			b:Button(L["Archive"], function()
 				D.Confirm(L["Archive"], string.format(L["Archive %s? It moves to Archived List Sets, which only officers see. Its Lists, Positions and Log are kept, and an officer can restore it."], s.name), L["Archive"], function() act("DeleteSet", s.id) end, L["Keep it"])
@@ -5215,6 +5368,7 @@ function M.SetsPage(b, g)
 				D.Ask(L["Rename"], string.format(L["A new name for %s."], s.name), s.name, L["Rename"], function(t) return not act("RenameSet", s.id, t) end)
 			end, { style = "link", h = 20, right = true, disabled = fight() })
 			changeRaid(s)
+			raidTeam(s)
 		end
 		b:EndRow()
 		local names, n = {}, 0
@@ -5300,6 +5454,306 @@ local function guildPick(g, st)
 	table.sort(out, function(a, b) return a.name < b.name end)
 	return out
 end
+
+-- ---------------------------------------------------------------- raid teams (decision 220)
+
+-- Asked for on CurseForge by a guild with two raid teams, some people on both. All of it is optional: with no team on a
+-- List Set, nothing anywhere is different. Any officer makes, edits and picks teams, with no sign-offs, since nobody's
+-- spot changes by it. Shweep okayed the mockups, 30 Dec.
+
+-- "Gale Marrow isn't on Barrow Deeps yet.", for people with no spot on a List Set
+function M.NoSpotWords(list, sname)
+	local names = {}
+	for i, m in ipairs(list) do names[i] = m.name end
+	if #names == 1 then return string.format(L["%s has no spot on %s yet."], names[1], sname) end
+	if #names > UI.MORE_AT then
+		return string.format(L["%s and %d more have no spot on %s yet."], (UI.Shorten(names)), select(2, UI.Shorten(names)), sname)
+	end
+	return string.format(L["%s have no spot on %s yet."], C.AndList(names), sname)
+end
+
+-- Those on the list with no spot on these List Sets get one, asked first. lead: what else the yes does; go: does it, and
+-- stops here when it returns false. With nobody missing a spot there's nothing to ask.
+function M.AskSpots(g, sids, list, lead, yes, go)
+	local todo, words, n = {}, {}, 0
+	for _, sid in ipairs(sids) do
+		local out = E.NotOnSet(g, sid, list)
+		if #out > 0 then
+			todo[#todo + 1] = { sid = sid, list = out }
+			words[#words + 1] = M.NoSpotWords(out, g.listSets[sid].name)
+			n = n + #out
+		end
+	end
+	if #todo == 0 then return go and go() end
+	local text = (lead and lead .. "\n\n" or "") .. table.concat(words, "\n") .. "\n\n"
+		.. string.format(n == 1 and L["They get a random spot below the team's top %d on each List."] or L["Each gets a random spot below the team's top %d on each List."], g.settings.topN or 5)
+	D.Confirm(L["Raid team"], text, yes, function()
+		if go and go() == false then return end
+		local mine = Raid.Mine()
+		for _, x in ipairs(todo) do
+			for _, m in ipairs(x.list) do
+				local e, why = ns.Record("RollIn", x.sid, { id = m.pid, name = m.name, class = m.class }, night(), mine and mine.set == x.sid and mine.id or nil)
+				if not e and why ~= "already-on" then ns.Print(M.Why(why)); M.Dirty(); return end
+			end
+		end
+		M.Dirty()
+	end, L["Not now"])
+end
+
+-- The team a List Set shows; tid nil for everyone
+function M.AssignTeam(sid, tid)
+	local g = G()
+	local set, cur = g and g.listSets[sid], g and E.TeamOf(g, sid)
+	if not set or (cur and cur.id) == tid then return end
+	local function go()
+		local e = act("AssignTeam", sid, tid)
+		if not e then return false end
+		ns.Print(C.Describe(G(), e))
+	end
+	if not tid then return go() end
+	M.AskSpots(g, { sid }, E.TeamList(g, tid), string.format(L["%s will only show %s. Everyone else keeps their spot."], set.name, g.teams[tid].name), L["Pick this team"], go)
+end
+
+function M.TeamMenu(anchor, sid)
+	local g = G()
+	local cur = g and E.TeamOf(g, sid)
+	local items = { { title = true, text = L["Raid team"] },
+		{ text = L["No team, show everyone"], checked = not cur, radio = true, fn = function() M.AssignTeam(sid, nil) end } }
+	for _, t in ipairs(g and E.TeamsInOrder(g) or {}) do
+		items[#items + 1] = { text = t.name, checked = cur ~= nil and cur.id == t.id, radio = true, fn = function() M.AssignTeam(sid, t.id) end }
+	end
+	items[#items + 1] = { rule = true }
+	items[#items + 1] = { text = L["New team..."], fn = function() M.EditTeam(nil, sid) end }
+	UI.Menu(anchor, items, 220, nil, { maxH = 320 })
+end
+
+local function countWords(n) return n == 1 and L["1 Player."] or string.format(L["%d Players."], n) end
+
+function M.TeamsPage(b, g)
+	b:Row(28)
+	b:Button(L["Back"], function() M.Open("sets") end, { h = 26, tip = L["Back to the List Sets"] })
+	b:Text(L["Raid teams"], { font = "heading", color = T.gold })
+	b:InfoTip(L["Raid teams"], L["Make a team, then pick it for a List Set with Raid team on the List Sets page. Someone can be on more than one team, with their own spots for each. An alt can be on one team while the main is on the other."])
+	if canAct() then b:Button(L["New team"], function() M.EditTeam(nil) end, { style = "primary", h = 28, right = true, disabled = fight() }) end
+	b:EndRow()
+	b:Dim(L["Optional. Give a List Set a team and its Lists only show that team. Everyone else keeps their spot."])
+	local teams = E.TeamsInOrder(g)
+	if #teams == 0 then b:Dim(L["No raid teams yet."]); return end
+	b:BoxStart("card", { padX = 10, padY = 6, gap = 10 })
+	for i, t in ipairs(teams) do
+		local list, used, names = E.TeamList(g, t.id), {}, {}
+		for _, s in ipairs(E.TeamSets(g, t.id)) do used[#used + 1] = s.name end
+		for j, m in ipairs(list) do names[j] = UI.ClassName(m.name, m.class) end
+		if i > 1 then b:Rule({ color = T.sep }) end
+		b:Row(24)
+		if canAct() then
+			b:Button(t.name, function() M.EditTeam(t.id) end, { style = "name", h = 22, tipTitle = t.name, tip = #names > 0 and table.concat(names, ", ") or nil })
+			b:Button(L["Delete"], function()
+				local text = string.format(L["Delete %s? Nobody loses a spot."], t.name)
+				if #used > 0 then text = text .. " " .. string.format(#used == 1 and L["%s then shows everyone again."] or L["%s then show everyone again."], C.AndList(used)) end
+				D.Confirm(L["Delete"], text, L["Delete"], function() act("DeleteTeam", t.id) end, L["Keep it"])
+			end, { style = "link", h = 20, right = true, disabled = fight() })
+			b:Button(L["Edit"], function() M.EditTeam(t.id) end, { style = "link", h = 20, right = true, disabled = fight() })
+		else b:Text(t.name, { font = "bold" }) end
+		b:EndRow()
+		b:Dim(countWords(#list) .. " " .. (#used > 0 and string.format(L["Used by %s."], C.AndList(used)) or L["Not used by a List Set yet."]))
+		-- a raider can't open it, so it's all here for them
+		if not canAct() and #names > 0 then b:Text(table.concat(names, ", "), { font = "small" }) end
+	end
+	b:BoxEnd()
+end
+
+-- One team's page works on a draft, so nothing changes until Save team, and only what changed is saved. on: { [character
+-- key] = { name = , class = } }; was: who was on it when the page opened. forSet: a List Set that gets the new team.
+function M.EditTeam(tid, forSet)
+	local g = G()
+	if not g then return end
+	local t = tid and g.teams[tid]
+	local d = { tid = t and tid or nil, name = t and t.name, on = {}, was = {}, find = "", forSet = forSet }
+	for key, m in pairs(t and t.who or {}) do d.on[key] = { name = m.name, class = m.class }; d.was[key] = true end
+	if not t then
+		local n = 1
+		while E.TeamNameNo(g, nil, string.format(L["Raid team %d"], n)) do n = n + 1 end
+		d.name = string.format(L["Raid team %d"], n)
+	end
+	M.tm = d
+	M.Open("team")
+end
+
+-- Who's on a draft: { pid = or nil, key = , name = , class = } each, a Player once, by the character they bring
+local function draftList(g, d)
+	local by, out = {}, {}
+	local saved = d.tid and g.teams[d.tid] and E.TeamPlayers(g, d.tid) or {}
+	for key, m in pairs(d.on) do
+		local pid = g.charIndex[key]
+		local x = by[pid or key]
+		-- with two of their characters on it, the one the saved team shows
+		if not x or saved[pid] == key then
+			if not x then x = {}; by[pid or key] = x; out[#out + 1] = x end
+			local c = pid and g.players[pid].chars[key]
+			x.pid, x.key, x.name, x.class = pid, key, c and c.name or m.name, c and c.class or m.class
+		end
+	end
+	for _, x in ipairs(out) do x.label = x.pid and E.PlayerName(g, x.pid) or x.name end
+	table.sort(out, function(a, c) return a.label < c.label end)
+	return out
+end
+local function draftOff(g, d, x)
+	d.on[x.key] = nil
+	if x.pid then for key in pairs(d.on) do if g.charIndex[key] == x.pid then d.on[key] = nil end end end
+end
+
+function M.SaveTeam(g, d)
+	local no = E.TeamNameNo(g, d.tid, d.name)
+	if no then ns.Print(M.Why(no)); return end
+	local add, del = {}, {}
+	for key, m in pairs(d.on) do if not d.was[key] then add[#add + 1] = m end end
+	for key in pairs(d.was) do if not d.on[key] then del[#del + 1] = key end end
+	table.sort(add, function(a, b) return a.name < b.name end)
+	table.sort(del)
+	local sids = d.forSet and { d.forSet } or {}
+	for _, s in ipairs(d.tid and E.TeamSets(g, d.tid) or {}) do sids[#sids + 1] = s.id end
+	M.AskSpots(g, sids, draftList(g, d), nil, L["Save team"], function()
+		local e, why = ns.Record("SaveTeam", d.tid, d.name, add, del)
+		if not e and why ~= "no-change" then ns.Print(M.Why(why)); M.Dirty(); return false end
+		if e then ns.Print(string.format(L["%s saved."], e.name)) end
+		if d.forSet and e then
+			local a = act("AssignTeam", d.forSet, e.team)
+			if a then ns.Print(C.Describe(G(), a)) end
+		end
+		M.tm = nil
+		M.Open(d.forSet and "sets" or "teams")
+	end)
+end
+
+-- How many people outside the List Sets a search on the page lists
+M.FIND_MAX = 20
+function M.TeamPage(b, g)
+	local d = M.tm
+	if not d or not canAct() then M.tab = "teams"; M.pinBotH = 0; return M.TeamsPage(b, g) end
+	b:Row(28)
+	b:Button(L["Back"], function() M.tm = nil; M.Open(d.forSet and "sets" or "teams") end, { h = 26, tip = L["Back, without saving"] })
+	b:Text(d.tid and g.teams[d.tid] and g.teams[d.tid].name or L["New team"], { font = "heading", color = T.gold })
+	b:EndRow()
+	b:BoxStart("panel", { gap = 12 })
+	b:Label(L["Team name"], T.dim, { after = 3 })
+	b:Row(28)
+	b:Edit(d.name or "", function(t) d.name = t end, { w = 260, keep = true, id = "team name" })
+	b:EndRow()
+	b:BoxEnd()
+	local on = draftList(g, d)
+	local here = {}
+	for _, x in ipairs(on) do here[x.pid or x.key] = true end
+	b:BoxStart("group", { gap = 12 })
+	b:Row(28)
+	b:Text(L["Who's on it"], { font = "section" })
+	b:InfoTip(L["Who's on it"], L["Someone can be on more than one team, with their own spots for each. For someone with alts, pick which of their characters this team gets."])
+	b:Text(#on == 1 and L["1 Player"] or string.format(L["%d Players"], #on), { color = T.dim, font = "small" })
+	b:Edit(d.find, function(t) d.find = t; M.Dirty() end, { w = 180, right = true, keep = true, id = "team find", hint = L["Find or add a name"] })
+	b:Button(L["Add by rank"], function(self)
+		local items = { { title = true, text = L["Add everyone of a rank"] } }
+		for _, rk in ipairs(ns.Ranks()) do
+			items[#items + 1] = { text = string.format(L["%s (%d)"], rk.name, rk.count), disabled = rk.count == 0, fn = function()
+				for _, m in ipairs(guildPick(g, { ranks = { [rk.n] = true } })) do
+					-- not an alt whose main is in the same rank, as their guild note says
+					if not m.altOf and not here[m.pid or m.key] then
+						d.on[E.Key(m.name)] = { name = m.name, class = m.pid and E.PlayerClass(g, m.pid) or m.class }
+					end
+				end
+				M.Dirty()
+			end }
+		end
+		UI.Menu(self, items, 220, nil, { maxH = 320 })
+	end, { h = 26, right = true })
+	b:EndRow()
+	local others = {}
+	for _, t in ipairs(E.TeamsInOrder(g)) do if t.id ~= d.tid then others[#others + 1] = t end end
+	local find = d.find:match("^%s*(.-)%s*$"):lower()
+	local function fits(name) return find == "" or name:lower():find(find, 1, true) ~= nil end
+	local function row(x, ticked)
+		b:Row(26)
+		b:Check(UI.ClassName(x.label, x.pid and E.PlayerClass(g, x.pid) or x.class), ticked, function(v)
+			if v then d.on[x.key] = { name = x.name, class = x.class } else draftOff(g, d, x) end
+			M.Dirty()
+		end, { w = 210 })
+		local also = {}
+		for _, t in ipairs(others) do
+			if x.pid and E.TeamPlayers(g, t.id)[x.pid] or t.who[x.key] then also[#also + 1] = t.name end
+		end
+		if #also > 0 then b:Dim(string.format(L["Also on %s"], C.AndList(also))) end
+		if ticked and x.pid and #E.Alts(g, x.pid) > 0 then
+			b:Button(string.format(L["Brings %s"], UI.ClassName(x.name, x.class)), function(self)
+				local pl = g.players[x.pid]
+				local items = { { title = true, text = L["Who they bring"] } }
+				local chars = E.Alts(g, x.pid)
+				table.insert(chars, 1, pl.chars[pl.main])
+				for _, c in ipairs(chars) do
+					items[#items + 1] = { text = UI.ClassName(c.name, c.class), radio = true, checked = E.Key(c.name) == x.key, fn = function()
+						draftOff(g, d, x)
+						d.on[E.Key(c.name)] = { name = c.name, class = c.class }
+						M.Dirty()
+					end }
+				end
+				UI.Menu(self, items, 220)
+			end, { h = 24, right = true, icon = UI.ICON.down, iconSize = 10 })
+		end
+		b:EndRow()
+	end
+	-- someone matches by any of their characters' names
+	local function known(pid)
+		for _, c in pairs(g.players[pid].chars) do if fits(c.name) then return true end end
+		return false
+	end
+	b:Label(L["On the team"], T.P, { after = 2 })
+	local shown = 0
+	for _, x in ipairs(on) do if x.pid and known(x.pid) or fits(x.name) then row(x, true); shown = shown + 1 end end
+	if shown == 0 then b:Dim(#on == 0 and L["Nobody yet. Check a name below."] or L["Nobody on the team has that in their name."]) end
+	b:Gap(4)
+	-- everyone on a List Set who isn't on the team; with something in Find, the rest of the guild too
+	local onList, off, more = {}, {}, {}
+	for _, s in pairs(g.listSets) do if not s.deleted and not s.gone then for pid in pairs(s.members) do onList[pid] = true end end end
+	for pid, pl in pairs(g.players) do
+		if not here[pid] and not pl.into and (onList[pid] or find ~= "") and known(pid) then
+			local c = pl.chars[pl.main]
+			local t = onList[pid] and off or more
+			if c then t[#t + 1] = { pid = pid, key = pl.main, name = c.name, class = c.class, label = c.name } end
+		end
+	end
+	local exact = false
+	if find ~= "" then
+		for key, m in pairs(ns.roster) do
+			if not g.charIndex[key] and not here[key] and fits(m.name) then more[#more + 1] = { key = key, name = m.name, class = m.class, label = m.name } end
+		end
+		local key = E.Key(d.find)
+		exact = g.charIndex[key] ~= nil or here[key] ~= nil or ns.roster[key] ~= nil
+	end
+	local function byLabel(a, c) return a.label < c.label end
+	table.sort(off, byLabel)
+	table.sort(more, byLabel)
+	b:Label(L["Not on the team"], T.dim, { after = 2 })
+	for _, x in ipairs(off) do row(x, false) end
+	for i, x in ipairs(more) do if i <= M.FIND_MAX then row(x, false) end end
+	if #more > M.FIND_MAX then b:Dim(string.format(L["%d more in the guild. Type more of the name."], #more - M.FIND_MAX)) end
+	if find ~= "" and not exact then
+		if find:find("[%s%-]") then
+			local name = E.Display(d.find)
+			b:Button(string.format(L["Add %s"], name), function() d.on[E.Key(name)] = { name = name }; d.find = ""; M.Dirty() end, { h = 26, icon = UI.ICON.plus, iconSize = 12,
+				tip = L["Someone CrownFall doesn't know yet. They get a spot on the team's Lists when you save."] })
+		elseif #off + #more == 0 then b:Dim(L["Nobody by that name. For someone new, type their full name."]) end
+	elseif #off + #more == 0 then b:Dim(L["Everyone on your Lists is on it."]) end
+	b:BoxEnd()
+	-- Save team stays put under the page while the names scroll, as the Lists' own buttons do (decision 176)
+	local foot = win.pinBottom
+	foot:Begin()
+	foot:Row()
+	foot:Button(L["Save team"], function() M.SaveTeam(g, d) end, { style = "primary", h = 28, disabled = fight(), why = WHY.combat })
+	foot:Button(L["Cancel"], function() M.tm = nil; M.Open(d.forSet and "sets" or "teams") end, { h = 28 })
+	foot:EndRow()
+	foot:End()
+	M.pinBotH = math.floor(foot.content:GetHeight() + 0.5)
+end
+
+-- ---------------------------------------------------------------- New List Set's page
 
 -- How a new List Set's Lists start (decision 107)
 function M.StartRule(how)
@@ -5459,7 +5913,7 @@ function M.NewSetPage(b, g)
 	M.ns = M.ns or { how = "paste", name = "", text = "", ranks = {}, skip = {} }
 	local st = M.ns
 	st.ranks, st.skip = st.ranks or {}, st.skip or {}
-	if st.how ~= "copy" and st.how ~= "guild" then st.how = "paste" end
+	if st.how ~= "copy" and st.how ~= "guild" and not (st.how == "team" and next(g.teams)) then st.how = "paste" end
 	b:Row(28)
 	b:Button(L["Back"], function() M.ns = nil; M.Open("sets") end, { h = 26, tip = L["Back to the List Sets"] })
 	b:Text(L["New List Set"], { font = "heading", color = T.gold })
@@ -5495,16 +5949,19 @@ function M.NewSetPage(b, g)
 	radio(b, L["A copy of a List Set"], st.how == "copy", function() st.how = "copy" end)
 	radio(b, L["Pasted names"], st.how == "paste", function() st.how = "paste" end)
 	radio(b, L["The guild's ranks"], st.how == "guild", function() st.how = "guild" end)
+	if next(g.teams) then radio(b, L["A raid team"], st.how == "team", function() st.how = "team" end) end
 	-- no import here (decision 147; Shweep, 9 Dec: "remove import for list sets, agreed"): a CrownFall string brings
 	-- back the whole Log, not one List Set, so it lives under Settings, Export
 	b:BoxEnd()
 	b:BoxStart("group", { gap = 12 })
-	local create, rule
+	local create, rule, team
 	if st.how == "copy" then
 		b:Dim(L["The same Players, in the same order on every List."])
 		for _, s in ipairs(E.SetsInOrder(g, false)) do
 			radio(b, s.name, st.from == s.id, function() st.from = s.id end)
 		end
+		-- the copy shows the same raid team, if it has one (decision 220)
+		team = st.from and E.TeamOf(g, st.from)
 		create = function() return act("CopySet", st.from, st.name, M.SaveInstance(g, st) or false) end
 	elseif st.how == "paste" then
 		b:Row()
@@ -5560,6 +6017,30 @@ function M.NewSetPage(b, g)
 			if #list == 0 then ns.Print(L["Check a rank first."]); return end
 			return act("CreateSet", st.name, M.SaveInstance(g, st), nil, list, "guild")
 		end
+	elseif st.how == "team" then
+		b:Dim(L["Everyone on the team goes on it, and its Lists only show that team."])
+		local teams = E.TeamsInOrder(g)
+		if not g.teams[st.team or ""] then st.team = #teams == 1 and teams[1].id or nil end
+		for _, t in ipairs(teams) do
+			radio(b, string.format(L["%s (%d)"], t.name, E.TeamSize(g, t.id)), st.team == t.id, function() st.team = t.id end)
+		end
+		team = g.teams[st.team or ""]
+		local list = team and E.TeamList(g, team.id) or {}
+		if team then
+			local names = {}
+			for i, m in ipairs(list) do
+				local main = m.pid and E.PlayerName(g, m.pid)
+				names[i] = main and main ~= m.name and string.format(L["%s (alt of %s)"], m.name, main) or m.name
+			end
+			if #names > 0 then b:Text(table.concat(names, ", "), { font = "small" }) end
+			b:Text(string.format(L["%d Players."], #list), { font = "bold" })
+			rule = M.StartRule("guild")
+		end
+		create = function()
+			if not team then ns.Print(L["Pick a raid team first."]); return end
+			if #list == 0 then ns.Print(L["Nobody is on that raid team yet."]); return end
+			return act("CreateSet", st.name, M.SaveInstance(g, st), nil, list, "guild")
+		end
 	end
 	b:BoxEnd()
 	-- decision 107: how the Lists start, before Create, and again once it's made
@@ -5576,6 +6057,7 @@ function M.NewSetPage(b, g)
 			local e = create()
 			if e then
 				local sid = e.set and e.set.id
+				if team then act("AssignTeam", sid, team.id) end
 				local text = rule and string.format(L["%s is ready. %s"], e.set.name, rule)
 					or string.format(L["%s is ready, with the same Players in the same order on every List."], e.set.name)
 				ns.Print(text)

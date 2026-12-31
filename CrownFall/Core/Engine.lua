@@ -272,15 +272,16 @@ function E.NameNow(G, name)
 end
 
 -- A Player's place on a List among those whose class can use an item with a Classes line, like a tier token (decision
--- 211), by each Player's main. nil for any other item, and for someone who isn't on the List.
-function E.PlaceAmongClasses(G, lid, pid, item)
+-- 211), by each Player's main, or by the class classOf(pid) says: an alt who's here in its place (decision 222). nil
+-- for any other item, and for someone who isn't on the List.
+function E.PlaceAmongClasses(G, lid, pid, item, classOf)
 	if type(item) ~= "table" or type(item.classes) ~= "table" or not next(item.classes) then return nil end
 	local l = G.lists[lid]
 	local pos = l and pid and E.IndexOf(l.order, pid)
 	if not pos then return nil end
 	local n = 1
 	for i = 1, pos - 1 do
-		if E.CanUse(E.PlayerClass(G, l.order[i]), item) ~= "cant" then n = n + 1 end
+		if E.CanUse(classOf and classOf(l.order[i]) or E.PlayerClass(G, l.order[i]), item) ~= "cant" then n = n + 1 end
 	end
 	return n
 end
@@ -391,10 +392,12 @@ end
 E.DERIVED = { "players", "listSets", "lists", "raids", "lcItems", "lootRules", "open", "cache", "settings", "settingBy",
 	"byId", "index", "undone", "lastOn", "settled", "conflicts", "pending", "heldApplied", "prevSeen", "charIndex",
 	"autoEnded", "settingClash", "notApplied", "listSetOf", "asks", "era", "byClock", "broken", "lastT", "mine", "vouchBy",
-	"marks", "needs", "eraVouch" }
+	"marks", "needs", "eraVouch", "teams" }
 
 local function reset(G)
 	G.players, G.listSets, G.lists, G.raids, G.lcItems, G.lootRules = {}, {}, {}, {}, {}, {}
+	-- the raid teams (decision 220)
+	G.teams = {}
 	-- the Raids not ended yet, so a replay doesn't walk every Raid ever for each entry (the scale profiling)
 	G.open, G.cache = {}, nil
 	G.settings = copy(E.DEFAULTS)
@@ -838,6 +841,90 @@ K["restore-set"] = function(G, e)
 	end
 end
 
+-- ---------------------------------------------------------------- raid teams (decision 220)
+
+-- A raid team is a name and the characters on it, and a List Set can have one: then its Lists show that team. Nobody's
+-- spot changes by it. It holds characters, not Players: someone can be on two teams with their main on one and an alt
+-- on the other, a link carries over by itself, and a name can be on a team before it's on any List. G.teams[id] =
+-- { id = , name = , who = { [character key] = { name = , class = , at = when they were put on it } } }
+
+-- The Players on a team, each with the key of the character they're on it with: the one put on last, and their main
+-- when that says nothing. Second result: the names on it who aren't Players yet.
+local function teamWho(G, team)
+	local who, new = {}, {}
+	for _, key in ipairs(sortedKeys(team and team.who)) do
+		local m, pid = team.who[key], G.charIndex[key]
+		if not pid then new[#new + 1] = m
+		else
+			local had = who[pid] and team.who[who[pid]]
+			if not had or m.at > had.at or (m.at == had.at and G.players[pid].main == key) then who[pid] = key end
+		end
+	end
+	return who, new
+end
+
+-- Since when each member's missed weeks count on a List Set: since they joined it, or were put on its team. Those not
+-- on its team aren't in it: they don't miss its Raids.
+local function countsSince(G, set)
+	local who = set.team and G.teams[set.team] and teamWho(G, G.teams[set.team])
+	local r = {}
+	for pid, m in pairs(set.members) do
+		if not who or who[pid] then r[pid] = math.max(m.t or 0, set.from and set.from[pid] or 0) end
+	end
+	return r
+end
+
+-- An entry that can change who's on a team, or which team a List Set has: whoever starts to count by it counts from
+-- then, not for the weeks before. own: the Player who joined another by it (decision 219), whose weeks go on.
+local function keepCounts(G, e, own, apply)
+	if next(G.teams) == nil then return apply() end
+	local before = {}
+	for sid, set in pairs(G.listSets) do before[sid] = countsSince(G, set) end
+	apply()
+	for sid, set in pairs(G.listSets) do
+		local was = before[sid]
+		for pid in pairs(countsSince(G, set)) do
+			if not was[pid] then
+				set.from = set.from or {}
+				set.from[pid] = own and pid == e.pid and was[own] or e.t
+			end
+		end
+	end
+end
+
+-- Made, or changed: only what changed is in it, so two officers at one team at once don't undo each other
+K["raid-team"] = function(G, e)
+	if not word(e.team) then return end
+	local team = G.teams[e.team]
+	if not team and not e.new then G.notApplied[e.id] = { why = "team-deleted" }; return end
+	keepCounts(G, e, nil, function()
+		if not team then team = { id = e.team, name = "?", who = {}, t = e.t, by = e.rec }; G.teams[e.team] = team end
+		if word(e.name) then team.name = cleanName(e.name) end
+		for _, m in ipairs(e.add or {}) do
+			local key = type(m) == "table" and word(m.name) and E.Key(m.name)
+			if key then team.who[key] = { name = E.Display(m.name), class = type(m.class) == "string" and m.class or nil, at = e.t } end
+		end
+		for _, n in ipairs(e.del or {}) do
+			local key = word(n) and E.Key(n)
+			if key then team.who[key] = nil end
+		end
+	end)
+end
+K["raid-team-deleted"] = function(G, e)
+	if not word(e.team) or not G.teams[e.team] then return end
+	keepCounts(G, e, nil, function()
+		G.teams[e.team] = nil
+		for _, set in pairs(G.listSets) do if set.team == e.team then set.team = nil end end
+	end)
+end
+-- The team a List Set has; none when the entry names none
+K["raid-team-assigned"] = function(G, e)
+	local set = G.listSets[e.set]
+	if not set then return end
+	if e.team and not G.teams[e.team] then G.notApplied[e.id] = { why = "team-deleted" }; return end
+	keepCounts(G, e, nil, function() set.team = e.team end)
+end
+
 local function applyAll(G, e)
 	if not e.ch then return end
 	for lid, c in pairs(e.ch) do
@@ -911,18 +998,22 @@ K["link"] = function(G, e)
 	if not pl or not key then return end
 	-- an alt who was their own Player, with whatever spots they had (decision 219)
 	local own = type(e.own) == "table" and type(e.own.id) == "string" and G.players[e.own.id]
-	if own and own ~= pl and own.chars[key] then joinMain(G, own, pl) end
-	-- a character is one Player's: two officers who linked the same one apart leave it with the later
-	local was = G.charIndex[key] and G.players[G.charIndex[key]]
-	if was and was ~= pl and was.main ~= key then was.chars[key] = nil end
-	addChar(G, pl, e.char.name, e.char.class)
+	keepCounts(G, e, own and own.id, function()
+		if own and own ~= pl and own.chars[key] then joinMain(G, own, pl) end
+		-- a character is one Player's: two officers who linked the same one apart leave it with the later
+		local was = G.charIndex[key] and G.players[G.charIndex[key]]
+		if was and was ~= pl and was.main ~= key then was.chars[key] = nil end
+		addChar(G, pl, e.char.name, e.char.class)
+	end)
 end
 K["unlink"] = function(G, e)
 	local pl = G.players[e.pid]
 	local key = E.Key(e.char and e.char.name or e.char)
 	if pl and key and pl.main ~= key then
-		pl.chars[key] = nil
-		if G.charIndex[key] == pl.id then G.charIndex[key] = nil end
+		keepCounts(G, e, nil, function()
+			pl.chars[key] = nil
+			if G.charIndex[key] == pl.id then G.charIndex[key] = nil end
+		end)
 	end
 end
 K["main-swap"] = function(G, e)
@@ -1881,12 +1972,20 @@ function E.Attended(G, sid, pid, week)
 	return false
 end
 
+-- { [pid] = since when their missed weeks count here }, for everyone whose do (the table is shared: read it only)
+function E.CountsSince(G, sid)
+	return cached(G, "since:" .. tostring(sid), function() return G.listSets[sid] and countsSince(G, G.listSets[sid]) or {} end)
+end
+
 -- Missed weeks in a row, as of the last weekly reset; 0 for Guests or with missed weeks off
 function E.Missed(G, sid, pid, curWeek)
 	if not G.settings.missedOn then return 0, false end
 	local pl, set = G.players[pid], G.listSets[sid]
 	if not pl or pl.guest or not set or not set.members[pid] then return 0, false end
-	local joined = E.Week(set.members[pid].t or 0, G.anchor)
+	-- a List Set with a raid team counts only that team, each from when they were put on it (decision 220)
+	local since = E.CountsSince(G, sid)[pid]
+	if not since then return 0, false end
+	local joined = E.Week(since, G.anchor)
 	local n = 0
 	for _, w in ipairs(E.RaidWeeks(G, sid, curWeek)) do
 		if weekBefore(w, joined) then break end
@@ -1904,9 +2003,9 @@ function E.MissedThatWeek(G, sid, week)
 	local any = false
 	for _, raid in pairs(G.raids) do if raid.set == sid and E.SameWeek(raid.week, week) then any = true end end
 	if not any then return out end
-	for pid, m in pairs(set.members) do
+	for pid, since in pairs(E.CountsSince(G, sid)) do
 		local pl = G.players[pid]
-		if pl and not pl.guest and not weekBefore(week, E.Week(m.t or 0, G.anchor)) and not E.Attended(G, sid, pid, week) then
+		if pl and not pl.guest and not weekBefore(week, E.Week(since, G.anchor)) and not E.Attended(G, sid, pid, week) then
 			out[#out + 1] = pid
 		end
 	end
@@ -1953,10 +2052,10 @@ end
 E.MOVED_ON_WEEKS = 3
 local finishedSets
 
--- The List Sets that look finished, from what the Log shows and never from time alone. Each { sid, by, why, n }:
--- "moved-on": by, another List Set for the same instance, has had Raids in n raid weeks (E.MOVED_ON_WEEKS or more)
---   since this one's last Raid, or since it was made if it never had one;
--- "everyone": by, made after it for the same instance, has everyone on it and n Raids since this one's last.
+-- The List Sets that look finished, from what the Log shows and never from time alone. Each { sid, by, n }: by, another
+-- List Set for the same instance, has had Raids in n raid weeks (E.MOVED_ON_WEEKS or more) since this one's last Raid,
+-- or since it was made if it never had one. Two raid teams' List Sets never say it of each other (decision 220). Until
+-- 0.7.0 one made later with the same Players said it after a single Raid, which a second team's copy always did.
 -- Archived List Sets, those in use and those with no instance aren't. By name.
 -- Worked out once for the state as it stands and the Raids running (the tasks list asks on every render).
 function E.FinishedSets(G, now)
@@ -1975,10 +2074,9 @@ finishedSets = function(G, inUse)
 		if not last[r.set] or r.start > last[r.set] then last[r.set] = r.start end
 	end
 	local function inst(s) return not s.deleted and not s.gone and type(s.inst) == "table" and s.inst.id ~= nil and tostring(s.inst.id) or nil end
-	-- the List Set that has moved on furthest: "moved-on" first, then the most, then the one made last, then by id
+	-- the List Set that has moved on furthest: the most weeks, then the one made last, then by id
 	local function better(f, best)
 		if not best then return true end
-		if (f.why == "moved-on") ~= (best.why == "moved-on") then return f.why == "moved-on" end
 		if f.n ~= best.n then return f.n > best.n end
 		local a, b = G.listSets[f.by].created or 0, G.listSets[best.by].created or 0
 		if a ~= b then return a > b end
@@ -1990,23 +2088,13 @@ finishedSets = function(G, inUse)
 			local since = last[sid] or s.created or 0
 			local best
 			for oid, o in pairs(G.listSets) do
-				if oid ~= sid and inst(o) == key then
-					local weeks, nw, n = {}, 0, 0
+				if oid ~= sid and inst(o) == key and not (s.team and o.team and s.team ~= o.team) then
+					local weeks, nw = {}, 0
 					-- Raids that have ended: one still running doesn't count yet
 					for _, r in ipairs(raids[oid] or {}) do
-						if r.ended and r.start > since then
-							n = n + 1
-							if not weeks[r.week] then weeks[r.week] = true; nw = nw + 1 end
-						end
+						if r.ended and r.start > since and not weeks[r.week] then weeks[r.week] = true; nw = nw + 1 end
 					end
-					local f
-					if nw >= E.MOVED_ON_WEEKS then
-						f = { sid = sid, by = oid, why = "moved-on", n = nw }
-					elseif n > 0 and (o.created or 0) > (s.created or 0) then
-						local all = true
-						for pid in pairs(s.members) do if not o.members[pid] then all = false; break end end
-						if all then f = { sid = sid, by = oid, why = "everyone", n = n } end
-					end
+					local f = nw >= E.MOVED_ON_WEEKS and { sid = sid, by = oid, n = nw }
 					if f and better(f, best) then best = f end
 				end
 			end
@@ -2019,6 +2107,70 @@ finishedSets = function(G, inUse)
 		return a.sid < b.sid
 	end)
 	return out
+end
+
+-- ---------------------------------------------------------------- raid teams, read (decision 220)
+
+-- The team a List Set has, or nil
+function E.TeamOf(G, sid)
+	local set = G.listSets[sid]
+	return set and set.team and G.teams[set.team] or nil
+end
+-- { [pid] = the key of the character they're on the team with }, and the names on it who aren't Players yet, each
+-- { name = , class = } (both are shared: read them only)
+function E.TeamPlayers(G, tid)
+	local r = cached(G, "team:" .. tostring(tid), function() return { teamWho(G, G.teams[tid]) } end)
+	return r[1], r[2]
+end
+-- Is this Player outside the team a List Set has? Never on one with no team
+function E.OffTeam(G, sid, pid)
+	local team = E.TeamOf(G, sid)
+	return team ~= nil and not E.TeamPlayers(G, team.id)[pid]
+end
+-- How many are on it: Players, and names who aren't Players yet
+function E.TeamSize(G, tid)
+	local who, new = E.TeamPlayers(G, tid)
+	local n = #new
+	for _ in pairs(who) do n = n + 1 end
+	return n
+end
+-- Every team, by name
+function E.TeamsInOrder(G)
+	local r = {}
+	for _, t in pairs(G.teams) do r[#r + 1] = t end
+	sort(r, function(a, b)
+		local x, y = a.name:lower(), b.name:lower()
+		if x ~= y then return x < y end
+		return a.id < b.id
+	end)
+	return r
+end
+-- The List Sets that have a team, archived ones left out, in the order List Sets show
+function E.TeamSets(G, tid)
+	local r = {}
+	for _, s in ipairs(E.SetsInOrder(G, false)) do if s.team == tid then r[#r + 1] = s end end
+	return r
+end
+-- Who's on a team, by name: { name = , class = , pid = or nil } for each, with the character they're on it with
+function E.TeamList(G, tid)
+	local r = {}
+	local who, new = E.TeamPlayers(G, tid)
+	for pid, key in pairs(who) do
+		local c = G.players[pid].chars[key]
+		r[#r + 1] = { name = c.name, class = c.class or G.teams[tid].who[key].class, pid = pid }
+	end
+	for _, m in ipairs(new) do r[#r + 1] = { name = m.name, class = m.class } end
+	sort(r, function(a, b) return a.name < b.name end)
+	return r
+end
+-- Those of a team, or of a list like E.TeamList's, with no spot on a List Set
+function E.NotOnSet(G, sid, list)
+	local set, r = G.listSets[sid], {}
+	for _, m in ipairs(set and list or {}) do
+		local pid = m.pid or G.charIndex[E.Key(m.name) or ""]
+		if not (pid and set.members[pid]) then r[#r + 1] = m end
+	end
+	return r
 end
 
 -- ---------------------------------------------------------------- roll-in (decision 51)
@@ -2440,7 +2592,8 @@ keepLists = function(G, now)
 	local sets, lists, players, raids, lastOf = {}, {}, {}, {}, {}
 	for sid, s in pairs(G.listSets) do
 		if not s.gone then
-			sets[sid] = { name = s.name, inst = copy(s.inst), lists = copy(s.lists), members = copy(s.members), created = s.created, by = s.by, deleted = copy(s.deleted) }
+			sets[sid] = { name = s.name, inst = copy(s.inst), lists = copy(s.lists), members = copy(s.members), created = s.created, by = s.by, deleted = copy(s.deleted),
+				team = s.team, from = copy(s.from) }
 			for _, lid in ipairs(s.lists) do
 				local l = G.lists[lid]
 				if l then lists[lid] = { name = l.name, set = sid, order = copy(l.order), deleted = copy(l.deleted), was = copy(l.was) } end
@@ -2462,6 +2615,7 @@ keepLists = function(G, now)
 		end
 	end
 	k.sets, k.lists, k.players, k.raids = sets, lists, players, raids
+	k.teams = next(G.teams) and copy(G.teams) or nil
 	return k
 end
 -- ... and puts it back, the same on every copy: in id order, each List holding only its List Set's members
@@ -2481,6 +2635,19 @@ local function restoreLists(G, e, keep)
 			end
 		end
 	end
+	local teams = tbl(keep.teams)
+	for _, tid in ipairs(sortedKeys(teams)) do
+		local t = teams[tid]
+		if type(t) == "table" and word(t.name) then
+			local team = { id = tid, name = cleanName(t.name), who = {}, t = finite(t.t) and t.t or e.t, by = type(t.by) == "string" and t.by or nil }
+			for key, m in pairs(tbl(t.who)) do
+				if type(m) == "table" and word(m.name) and E.Key(m.name) == key then
+					team.who[key] = { name = m.name, class = type(m.class) == "string" and m.class or nil, at = finite(m.at) and m.at or e.t }
+				end
+			end
+			G.teams[tid] = team
+		end
+	end
 	local sets, lists = tbl(keep.sets), tbl(keep.lists)
 	for _, sid in ipairs(sortedKeys(sets)) do
 		local s = sets[sid]
@@ -2490,6 +2657,10 @@ local function restoreLists(G, e, keep)
 				deleted = type(s.deleted) == "table" and s.deleted or nil }
 			for pid, m in pairs(tbl(s.members)) do
 				if G.players[pid] then set.members[pid] = { t = type(m) == "table" and finite(m.t) and m.t or e.t } end
+			end
+			if type(s.team) == "string" and G.teams[s.team] then set.team = s.team end
+			for pid, t in pairs(tbl(s.from)) do
+				if set.members[pid] and finite(t) then set.from = set.from or {}; set.from[pid] = t end
 			end
 			G.listSets[sid] = set
 			for _, lid in ipairs(tbl(s.lists)) do
@@ -2864,6 +3035,56 @@ function E.Undo(G, ctx, id)
 	return E.Record(G, ctx, "undo", { undoes = id, raid = e.raid, of = e.k, deps = true })
 end
 
+-- Why a raid team can't have this name (tid nil for a new one), or nil when it can
+function E.TeamNameNo(G, tid, name)
+	if tid and not G.teams[tid] then return "team-deleted" end
+	name = E.CleanName(name)
+	if not name then return "no-name" end
+	for id, t in pairs(G.teams) do if id ~= tid and t.name:lower() == name:lower() then return "name-taken" end end
+	return nil
+end
+
+-- Make a raid team (tid nil) or change one (decision 220). add: { { name = , class = } }, del: { name }; the entry
+-- keeps only what changes.
+function E.SaveTeam(G, ctx, tid, name, add, del)
+	local team = tid and G.teams[tid]
+	local no = E.TeamNameNo(G, tid, name)
+	if no then return nil, no end
+	name = E.CleanName(name)
+	local a, d, seen = {}, {}, {}
+	for _, m in ipairs(add or {}) do
+		local key = E.Key(m.name)
+		if key and not seen[key] and not (team and team.who[key]) then
+			seen[key] = true
+			a[#a + 1] = { name = E.Display(m.name), class = m.class }
+		end
+	end
+	for _, n in ipairs(del or {}) do
+		local key = E.Key(n)
+		if key and not seen[key] and team and team.who[key] then seen[key] = true; d[#d + 1] = team.who[key].name end
+	end
+	if team and #a == 0 and #d == 0 and name == team.name then return nil, "no-change" end
+	return E.Record(G, ctx, "raid-team", { team = tid or E.NewId("t", ctx, 0), new = not tid or nil, name = name,
+		was = team and team.name ~= name and team.name or nil, add = #a > 0 and a or nil, del = #d > 0 and d or nil })
+end
+
+function E.DeleteTeam(G, ctx, tid)
+	local team = G.teams[tid]
+	if not team then return nil, "team-deleted" end
+	return E.Record(G, ctx, "raid-team-deleted", { team = tid, name = team.name })
+end
+
+-- The team a List Set shows; tid nil for everyone. Nobody's spot changes, so it can change during a Raid too.
+function E.AssignTeam(G, ctx, sid, tid)
+	local set, why = needSet(G, sid)
+	if not set then return nil, why end
+	local team = tid and G.teams[tid]
+	if tid and not team then return nil, "team-deleted" end
+	local was = E.TeamOf(G, sid)
+	if (was and was.id) == tid then return nil, "no-change" end
+	return E.Record(G, ctx, "raid-team-assigned", { set = sid, team = tid or nil, name = team and team.name or nil, was = was and was.name or nil })
+end
+
 -- Move a Player up (delta < 0) or down (delta > 0) by N places, with a reason
 function E.Move(G, ctx, lid, pid, delta, reason)
 	local l = G.lists[lid]
@@ -2904,15 +3125,25 @@ function E.RollIn(G, ctx, sid, p, night, rid, st)
 	else
 		local name = E.Display(p.name)
 		if not name then return nil, "no-name" end
-		pid = E.NewId("p", ctx, 1)
+		-- several people get their spots in one go when a raid team is saved, so never an id someone has
+		local n = 1
+		repeat pid = E.NewId("p", ctx, n); n = n + 1 until not G.players[pid]
 		player = { id = pid, name = name, class = p.class, guest = p.guest or nil }
 	end
 	local r = rid and G.raids[rid]
 	local topN = E.Fixed(G, r, "topN") or 5
 	local ch = {}
+	-- with a raid team on it, below the team's top N: the rest of the List doesn't count (decision 220)
+	local who = set.team and G.teams[set.team] and teamWho(G, G.teams[set.team])
 	for _, lid in ipairs(set.lists) do
 		local order = G.lists[lid].order
-		local at = E.RollSpot((E.Key(player.name) or pid) .. "|" .. tostring(night) .. "|" .. G.lists[lid].name, #order, topN)
+		local seed = (E.Key(player.name) or pid) .. "|" .. tostring(night) .. "|" .. G.lists[lid].name
+		local at
+		if who then
+			local spots = {}
+			for i, id in ipairs(order) do if who[id] then spots[#spots + 1] = i end end
+			at = spots[E.RollSpot(seed, #spots, topN)] or #order + 1
+		else at = E.RollSpot(seed, #order, topN) end
 		-- the spot number only: replay puts them there, counted from the top (decision 99)
 		ch[lid] = { b = {}, a = { pid }, at = { [pid] = at } }
 	end
@@ -3188,10 +3419,13 @@ function E.Answer(G, call, sender, ans, rep, auto)
 	if prev and prev.a == ans and (prev.auto or false) == (auto or false) then return false, "duplicate" end
 	if prev and prev.a == "N" and ans == "P" then call.changed[pid] = true end
 	call.answers[pid] = { a = ans, rep = rep, auto = auto, by = E.Display(sender) }
+	-- their own answer wins over a Need the Loot Master pressed for them (decision 221)
+	call.pressed[pid] = nil
 	return true
 end
 
--- The Loot Master's Need for someone without CrownFall (decision 73); pressing again takes it back
+-- The Loot Master's Need for someone who said it in raid chat: without CrownFall (decision 73), or whose answer never
+-- came (decision 221); pressing again takes it back
 function E.PressNeed(call, pid)
 	if not call then return false end
 	call.pressed[pid] = (not call.pressed[pid]) or nil
@@ -3282,6 +3516,7 @@ local FIELD = {
 	from = "sn", to = "sn", inst = "snt", week = "n", on = "b", reset = "b", v = "n",
 	set = "st", list = "st", st = "st", char = "st", item = "stn",
 	p = "t", items = "t", boss = "t", players = "t", lists = "t", answers = "t", cleared = "t", fixed = "t", vals = "t",
+	team = "s", add = "t", del = "t",
 }
 local LETTER = { string = "s", number = "n", table = "t", boolean = "b" }
 function E.ValidEntry(e, now)

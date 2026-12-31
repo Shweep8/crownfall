@@ -1,5 +1,53 @@
 # CrownFall changelog
 
+## 0.7.0 (31 Dec 2026)
+
+Raid teams, and a fix for Guests. Both come from your comments on CurseForge, so thank you.
+
+*Before you update:*
+
+- *0.7.0 works with 0.5.0 through 0.6.1, so your raid doesn't have to update at the same time.*
+- *A Guest who doesn't get the Need or Pass window needs 0.7.0 themselves. The fix is on their side.*
+- *If you use raid teams, have every officer update. Until they do, they still see everyone on the Lists. If a guild
+  master on an older version trims the Log, you'll need to make the teams again. Lists and spots are kept.*
+
+New:
+
+- **Raid teams, if you have more than one.** On the List Sets page, press Raid teams to make a team and pick who's on
+  it. Then give a List Set its team with Raid team, and its Lists only show that team. If you don't make any teams,
+  nothing changes.
+- **Need for someone who didn't answer.** If someone with CrownFall misses the call and says Need in raid chat, the
+  Loot Master can press Need beside their name. Their own window says it counted. If you call again and they answer,
+  their own answer is the one that counts.
+- **Alts show as the character who's there.** When someone raids on an alt, the Lists, the bids and the winner message
+  use that character's name and class. The Log still uses the main's name.
+
+How raid teams work:
+
+- **Everyone else keeps their spot.** The Filter shows them again whenever you want.
+- **Someone can be on more than one team,** with their own spots for each. An alt can be on one team while the main is
+  on the other.
+- **Helping out for a night just works.** Someone from another team shows up on the Lists as usual, with a Not on team
+  tag.
+- **The rest goes by the team too.** That's Attendance, Copy for Discord and missed weeks. Someone new to a team
+  starts with no missed weeks.
+- **New List Set can start from a raid team.**
+- **Any officer can make and change teams.** The Log shows who did.
+
+Fixed:
+
+- **Guests with their own guild get Need or Pass.** If a Guest's own guild used CrownFall too, their copy ignored your
+  calls. Now they're asked like everyone else.
+- **CrownFall no longer calls a second team's List Set finished.** It used to suggest archiving the first List Set
+  once a copy with the same people had a Raid. Now it waits until 3 raid weeks go by without one.
+
+Changed:
+
+- **Copy for Discord uses real Positions.** The numbers match the ones in the window, so they skip anyone left out.
+- **Move up and Move down count the Players you can see.** Before, someone hidden by the Filter could use up a place.
+- **Clearer words.** New List says to make a new List Set for a second raid team, and Remove names every List the
+  Player would be removed from.
+
 ## 0.6.1 (30 Dec 2026)
 
 Thank you to the player on CurseForge who told us about this one.

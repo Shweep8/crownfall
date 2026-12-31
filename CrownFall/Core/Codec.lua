@@ -699,6 +699,7 @@ local KIND = {
 	["raid-end"] = L["Raid ended"], ["raid-take-over"] = L["Take over"], attendance = L["Attendance"],
 	["guest-joined-guild"] = L["Joined the guild"], ["guest-removed"] = L["Guest removed"], ["lc-mark"] = L["LC item"],
 	setting = L["Setting changed"], import = L["Import"], ["take-copy"] = L["Took a copy"], ["loot-rule"] = L["Loot exception"],
+	["raid-team"] = L["Raid team"], ["raid-team-deleted"] = L["Raid team deleted"], ["raid-team-assigned"] = L["Raid team"],
 	ask = L["Sign-offs requested"], sign = L["Signed off"], ["ask-close"] = L["Request canceled"], ["start-over"] = L["Lists and history erased"],
 }
 C.KIND = KIND
@@ -793,6 +794,29 @@ end
 -- A link in two parts: the link, and what it did to the alt's own spots or nil. The Log shows the second in amber.
 function C.LinkWords(G, e)
 	return format(L["%s linked as an alt of %s."], e.char and e.char.name or "?", e.main or pname(G, e.pid)), E.TookSpots(e) and linkedSpots(G, e) or nil
+end
+
+-- What an entry did to a raid team (decision 220): made, renamed, who was added and who was taken off
+local function teamWords(e)
+	local function names(list)
+		local r = {}
+		for _, m in ipairs(type(list) == "table" and list or {}) do
+			local n = type(m) == "table" and m.name or m
+			if type(n) == "string" then r[#r + 1] = E.Display(n) or n end
+		end
+		sort(r)
+		return r
+	end
+	local add, del, name = names(e.add), names(e.del), e.name or "?"
+	if e.new then
+		if #add == 0 then return format(L["New raid team: %s, with nobody on it yet."], name) end
+		return format(L["New raid team: %s, with %s."], name, C.AndList(add))
+	end
+	local out = {}
+	if e.was then out[1] = format(L["Raid team %s renamed to %s."], e.was, name) end
+	if #add > 0 then out[#out + 1] = format(L["Added to %s: %s."], name, C.AndList(add)) end
+	if #del > 0 then out[#out + 1] = format(L["Taken off %s: %s."], name, C.AndList(del)) end
+	return concat(out, " ")
 end
 
 -- One line in plain words for a Log entry
@@ -961,6 +985,15 @@ local function describe(G, e)
 		return C.SignOffLine(G, e)
 	elseif k == "take-copy" then
 		return format(L["Took %s's copy."], e.from or "?")
+	elseif k == "raid-team" then
+		return teamWords(e)
+	elseif k == "raid-team-deleted" then
+		return format(L["Raid team %s deleted. Everyone on it keeps their spots."], e.name or "?")
+	elseif k == "raid-team-assigned" then
+		local set = G.listSets[e.set]
+		local sname = set and set.name or "?"
+		if e.team then return format(L["%s shows only %s now."], sname, e.name or "?") end
+		return format(L["%s shows everyone again."], sname)
 	end
 	return KIND[k] or k
 end
@@ -1215,6 +1248,8 @@ local function notAppliedWords(G, a, e)
 		return L["Not applied: a Raid was running on this List Set."]
 	elseif why == "last-list" then
 		return L["Not applied: it was the List Set's last List by then."]
+	elseif why == "team-deleted" then
+		return L["Not applied: that raid team had been deleted by then."]
 	elseif why == "name-taken" then
 		return L["Not applied: another List had that name by then."]
 	end
@@ -1295,16 +1330,16 @@ end
 
 -- ---------------------------------------------------------------- text for Discord (decisions 43 and 44)
 
-function C.ListText(G, lid, hidden)
+-- hidden: who the window hides, so the text has the same people with the same numbers (decision 220). nameOf(pid): the
+-- name it shows them by, an alt's when that's who is on the team or here.
+function C.ListText(G, lid, hidden, nameOf)
 	local l = G.lists[lid]
 	if not l then return "" end
 	local set = G.listSets[l.set]
 	local out = { format(L["%s List (%s)"], l.name, set and set.name or "?") }
-	local n = 0
-	for _, pid in ipairs(l.order) do
+	for i, pid in ipairs(l.order) do
 		if not (hidden and hidden[pid]) then
-			n = n + 1
-			out[#out + 1] = format("%d. %s", n, E.PlayerName(G, pid))
+			out[#out + 1] = format("%d. %s", i, nameOf and nameOf(pid) or E.PlayerName(G, pid))
 		end
 	end
 	return concat(out, "\n")
